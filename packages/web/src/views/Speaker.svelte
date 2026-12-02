@@ -3,16 +3,16 @@
   import type { Connection } from '../lib/conn.svelte';
   import { racerName, resultText, laneLabel, secSv } from '../lib/format';
   import Readout from '../components/Readout.svelte';
+  import { bracketOf, multiClass } from '../lib/classes';
 
   let { conn }: { conn: Connection } = $props();
   const s = $derived(conn.state);
-  const b = $derived(s?.bracket ?? null);
   const cur = $derived(s?.current ?? null);
+  const b = $derived(cur ? bracketOf(s, cur.slot.classId) : null);
 
   const title = $derived.by(() => {
     if (!b || !cur) return '';
-    const h = getHeat(b, cur.slot.heatId);
-    return `${h.bronze ? 'Lilla finalen' : `${roundName(b.size, h.round)} · Heat ${h.index + 1}`} · Åk ${cur.slot.runIndex + 1}`;
+    return `Heat ${cur.slot.heatNo} · ${multiClass(s) ? `${cur.className} · ` : ''}${cur.heatLabel} · Åk ${cur.slot.runIndex + 1}`;
   });
 
   /** Vad åkaren gjorde i förra omgången, för speakern att berätta. */
@@ -58,13 +58,16 @@
   <section class="bottom">
     {#if last}
       <div class="card"><div class="muted">Förra paret</div>
-        <div class="big">{last.heatLabel} åk {last.runIndex + 1}: {racerName(b, last.first === 'blue' ? last.blue.racerId : last.red.racerId)} före</div>
+        <div class="big">Heat {last.heatNo} åk {last.runIndex + 1}: {racerName(bracketOf(s, last.classId), last.first === 'blue' ? last.blue.racerId : last.red.racerId)} före</div>
         {#if last.diffUs !== null}<div>Differens {secSv(last.diffUs, 3)}</div>{/if}</div>
     {/if}
     {#if next}
-      {@const h = getHeat(b, next.heatId)}
+      {@const nb = bracketOf(s, next.classId)}
+      {@const h = nb ? getHeat(nb, next.heatId) : null}
+      {#if nb && h}
       <div class="card"><div class="muted">Nästa par på start</div>
-        <div class="big">{h.bronze ? 'Lilla finalen' : `Heat ${h.index + 1}`} åk {next.runIndex + 1}: {racerName(b, h.top, 'short')} – {racerName(b, h.bottom, 'short')}</div></div>
+        <div class="big">Heat {next.heatNo}{multiClass(s) ? ` (${s?.classes.find(c => c.id === next.classId)?.name})` : ''} åk {next.runIndex + 1}: {racerName(nb, h.top, 'short')} – {racerName(nb, h.bottom, 'short')}</div></div>
+      {/if}
     {/if}
     <div class="card"><div class="muted">Regel att nämna</div>
       Ett fel i åk 1 kostar tidspåslaget {secSv(s!.penaltyUs)}. Ett fel i åk 2 förlorar heatet.</div>

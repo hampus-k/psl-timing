@@ -1,15 +1,17 @@
 <script lang="ts">
-  import type { Lane, Status, Slot } from '@psl/core';
-  import { getHeat, roundName } from '@psl/core';
+  import type { Lane, Status, ScheduledRun as Slot } from '@psl/core';
+  import { getHeat } from '@psl/core';
   import type { Connection } from '../lib/conn.svelte';
   import { laneLabel, racerName, resultText, timeOfDay, secSv } from '../lib/format';
+  import { bracketOf, classNameOf, multiClass, racerById } from '../lib/classes';
   import Readout from '../components/Readout.svelte';
 
   let { conn }: { conn: Connection } = $props();
 
   const s = $derived(conn.state);
-  const b = $derived(s?.bracket ?? null);
   const cur = $derived(s?.current ?? null);
+  const b = $derived(cur ? bracketOf(s, cur.slot.classId) : null);
+  const hasComp = $derived((s?.classes.length ?? 0) > 0);
   const v = $derived(cur?.view ?? null);
   const busy = $derived(!!v && v.phase !== 'idle');
 
@@ -20,11 +22,10 @@
   let manualText = $state('');
 
   function heatText(slot: Slot): string {
-    if (!b) return '';
-    const h = getHeat(b, slot.heatId);
-    return `${h.bronze ? 'Lilla finalen' : `Heat ${h.index + 1}`} · åk ${slot.runIndex + 1}`;
+    return `Heat ${slot.heatNo}${multiClass(s) ? ` · ${classNameOf(s, slot.classId)}` : ''} · åk ${slot.runIndex + 1}`;
   }
   function lanesOf(slot: Slot): { red: string; blue: string } {
+    const b = bracketOf(s, slot.classId);
     if (!b) return { red: '', blue: '' };
     const h = getHeat(b, slot.heatId);
     const top = racerName(b, h.top, 'short'), bottom = racerName(b, h.bottom, 'short');
@@ -35,12 +36,10 @@
   }
 
   const heading = $derived.by(() => {
-    if (!b || !cur) return null;
-    const h = getHeat(b, cur.slot.heatId);
-    const inRound = b.heats.filter(x => !x.bronze && x.round === h.round).length;
+    if (!cur) return null;
     return {
-      title: h.bronze ? 'Lilla finalen' : `Heat ${h.index + 1}`,
-      info: h.bronze ? 'Om plats 3–4' : `${roundName(b.size, h.round)} · heat ${h.index + 1} av ${inRound}`,
+      title: `Heat ${cur.slot.heatNo}`,
+      info: [multiClass(s) ? cur.className : '', cur.heatLabel].filter(Boolean).join(' · '),
     };
   });
 
@@ -50,11 +49,11 @@
   const arm = () => run(() => conn.send({ t: 'arm' }));
   const confirm = () => run(() => conn.send({ t: 'confirm' }));
   const back = () => run(() => conn.send({ t: 'reset' }));
-  const swap = () => cur && run(() => conn.send({ t: 'swapLanes', heatId: cur.slot.heatId }));
-  const pick = (sl: Slot) => run(() => conn.send({ t: 'select', heatId: sl.heatId, runIndex: sl.runIndex }));
+  const swap = () => cur && run(() => conn.send({ t: 'swapLanes', classId: cur.slot.classId, heatId: cur.slot.heatId }));
+  const pick = (sl: Slot) => run(() => conn.send({ t: 'select', classId: sl.classId, heatId: sl.heatId, runIndex: sl.runIndex }));
   const status = (lane: Lane, st: Status) => run(() => conn.send({ t: 'status', lane, status: st }));
   const assign = (id: string, lane: Lane) => run(() => conn.send({ t: 'assign', unpairedId: id, lane }));
-  const undo = (heatId: string) => run(() => conn.send({ t: 'undo', heatId }));
+  const undo = (classId: string, heatId: string) => run(() => conn.send({ t: 'undo', classId, heatId }));
   let jury = $state<Lane | null>(null);
   const confirmJury = () => jury && run(() => conn.send({ t: 'confirm', juryWinner: jury! }));
 
@@ -84,14 +83,14 @@
 
 {#if !s}
   <p class="pad">Ansluter till servern…</p>
-{:else if !b}
+{:else if !hasComp}
   <p class="pad">Ingen startlista inläst. <a href="#/start">Läs in startlistan</a>.</p>
 {:else}
 <main>
   <section class="track">
     <div class="queue">
       <div class="qhead"><strong>Start · står i kö</strong><span>Längst bak överst</span></div>
-      {#each queue as q (q.heatId + q.runIndex)}
+      {#each queue as q (q.classId + q.heatId + q.runIndex)}
         {@const l = lanesOf(q)}
         <div class="pair qrow">
           <div class="qcell red"><span class="qname">{l.red}</span><span class="qheat">{heatText(q)}</span></div>
@@ -104,7 +103,7 @@
       <div class="gate">Startgrind</div>
     </div>
 
-    {#if cur && heading}
+    {#if cur && heading && b}
       <div class="heading">
         <div><span class="num h1">{heading.title}</span> <span class="num h2">Åk {cur.slot.runIndex + 1}</span></div>
         <span class="muted">{heading.info} · tidspåslag {secSv(s.penaltyUs)}</span>
@@ -113,7 +112,7 @@
       <div class="grid2">
         {#each ['red', 'blue'] as const as lane}
           {@const id = cur.lanes[lane]}
-          {@const racer = b.racers[id]}
+          {@const racer = racerById(s, id)}
           {@const res = v ? v[lane] : { status: 'OK' as Status }}
           {@const rt = v ? resultText(v[lane], v[lane === 'red' ? 'blue' : 'red']) : { text: '—', tone: 'none' }}
           <article class="lane">
@@ -175,15 +174,15 @@
     <div class="finish">
       <div class="gate">Mållinje</div>
       <strong class="muted small">Senast i mål · nyast överst</strong>
-      {#each s.recent as f, i (f.heatId + f.runIndex)}
+      {#each s.recent as f, i (f.classId + f.heatId + f.runIndex)}
         {@const rr = resultText(f.red.result, f.blue.result)}
         {@const br = resultText(f.blue.result, f.red.result)}
         <div class="fin">
-          <div class="muted small">{f.heatLabel} · åk {f.runIndex + 1}
-            {#if i === 0 && !busy}<button class="link" onclick={() => undo(f.heatId)}>Ångra</button>{/if}</div>
+          <div class="muted small">Heat {f.heatNo} · {multiClass(s) ? `${f.className} · ` : ''}{f.heatLabel} · åk {f.runIndex + 1}
+            {#if i === 0 && !busy}<button class="link" onclick={() => undo(f.classId, f.heatId)}>Ångra</button>{/if}</div>
           <div class="pair">
-            <div class="frow red"><span>{racerName(b, f.red.racerId, 'short')}</span><strong class="tabular {rr.tone}">{rr.text}</strong></div>
-            <div class="frow blue"><span>{racerName(b, f.blue.racerId, 'short')}</span><strong class="tabular {br.tone}">{br.text}</strong></div>
+            <div class="frow red"><span>{racerName(bracketOf(s, f.classId), f.red.racerId, 'short')}</span><strong class="tabular {rr.tone}">{rr.text}</strong></div>
+            <div class="frow blue"><span>{racerName(bracketOf(s, f.classId), f.blue.racerId, 'short')}</span><strong class="tabular {br.tone}">{br.text}</strong></div>
           </div>
         </div>
       {:else}

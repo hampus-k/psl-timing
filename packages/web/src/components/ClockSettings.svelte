@@ -39,7 +39,7 @@
 </script>
 
 <section class="card">
-  <h2>3. Klocka</h2>
+  <h2>Klocka</h2>
   {#if conn.clock === null}
     <p class="muted">Servern startar inte bryggan själv. Starta den med <code>npm run bridge</code>.</p>
   {:else}

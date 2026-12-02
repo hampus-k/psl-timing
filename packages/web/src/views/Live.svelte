@@ -3,11 +3,22 @@
   import { formatSeconds, roundCount, roundName, scoreRun } from '@psl/core';
   import type { Connection } from '../lib/conn.svelte';
   import { racerName, secSv } from '../lib/format';
+  import { slotLabel, racerById } from '../lib/classes';
 
   let { conn }: { conn: Connection } = $props();
   const s = $derived(conn.state);
-  const b = $derived(s?.bracket ?? null);
-  let tab = $state<'stege' | 'resultat'>('stege');
+  let classId = $state('');
+  const cls = $derived(s?.classes.find(c => c.id === classId) ?? s?.classes[0] ?? null);
+  const b = $derived(cls?.bracket ?? null);
+  $effect(() => { if (!s?.classes.some(c => c.id === classId) && s?.classes[0]) classId = s.classes[0].id; });
+  let tab = $state<'stege' | 'resultat' | 'schema'>('stege');
+  /** Heatnummer i körordning för vald klass. */
+  const heatNo = $derived(new Map((s?.schedule ?? []).filter(r => r.classId === cls?.id).map(r => [r.heatId, r.heatNo])));
+  const runs = $derived((s?.schedule ?? []).map(r => {
+    const bb = s?.classes.find(c => c.id === r.classId)?.bracket;
+    const h = bb?.heats.find(x => x.id === r.heatId);
+    return { ...r, label: slotLabel(s, r), done: !!h?.runs[r.runIndex], top: racerById(s, h?.top), bottom: racerById(s, h?.bottom) };
+  }));
 
   const rounds = $derived.by(() => {
     if (!b) return [];
@@ -37,10 +48,16 @@
 {:else}
 <main>
   <div class="head">
-    <h1>{s?.name}</h1>
+    <h1>{s?.name}{#if (s?.classes.length ?? 0) > 1 && tab !== 'schema'} · {cls?.name}{/if}</h1>
     <div class="tabs no-print">
+      {#if (s?.classes.length ?? 0) > 1}
+        <select bind:value={classId} aria-label="Klass">
+          {#each s!.classes as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
+        </select>
+      {/if}
       <button class="btn small" aria-pressed={tab === 'stege'} onclick={() => (tab = 'stege')}>Stege</button>
       <button class="btn small" aria-pressed={tab === 'resultat'} onclick={() => (tab = 'resultat')}>Resultatlista</button>
+      <button class="btn small" aria-pressed={tab === 'schema'} onclick={() => (tab = 'schema')}>Körschema</button>
       <button class="btn small" onclick={() => print()}>Skriv ut / spara som PDF</button>
     </div>
   </div>
@@ -52,6 +69,7 @@
           <h2>{r.name}</h2>
           {#each r.heats as h (h.id)}
             <div class="heat" class:done={!!h.winner}>
+              {#if heatNo.get(h.id)}<div class="no">Heat {heatNo.get(h.id)}</div>{/if}
               {#each [h.top, h.bottom] as id}
                 <div class="slot" class:winner={!!id && h.winner === id} class:loser={!!id && h.loser === id}>
                   <span>{id ? racerName(b, id, 'short') : h.walkover ? '—' : '…'}</span>
@@ -67,6 +85,7 @@
         <section class="round">
           <h2>Lilla finalen</h2>
           <div class="heat">
+            {#if heatNo.get(bronze.id)}<div class="no">Heat {heatNo.get(bronze.id)}</div>{/if}
             {#each [bronze.top, bronze.bottom] as id}
               <div class="slot" class:winner={!!id && bronze.winner === id}><span>{id ? racerName(b, id, 'short') : '…'}</span></div>
             {/each}
@@ -75,11 +94,21 @@
         </section>
       {/if}
     </div>
+  {:else if tab === 'schema'}
+    <table>
+      <thead><tr><th>Heat</th><th>Åk</th><th>Klass och omgång</th><th>Röd/blå</th><th></th></tr></thead>
+      <tbody>
+        {#each runs as r (r.classId + r.heatId + r.runIndex)}
+          <tr class:muted={r.done}><td class="tabular">{r.heatNo}</td><td>{r.runIndex + 1}</td><td>{r.label}</td>
+            <td>{r.top ? `${r.top.bib} ${r.top.lastName}` : '…'} – {r.bottom ? `${r.bottom.bib} ${r.bottom.lastName}` : '…'}</td><td>{r.done ? 'Kört' : ''}</td></tr>
+        {/each}
+      </tbody>
+    </table>
   {:else}
     <table>
       <thead><tr><th>Plac</th><th>Startnr</th><th>Namn</th><th>Klubb</th><th>Utslagen i</th><th>Differens</th></tr></thead>
       <tbody>
-        {#each s!.ranking as r (r.racerId)}
+        {#each cls?.ranking ?? [] as r (r.racerId)}
           <tr><td class="tabular">{r.place}</td><td class="tabular">{r.bib}</td><td>{r.name}</td><td>{r.club}</td><td>{r.stage}</td>
             <td class="tabular">{r.totalUs !== null ? secSv(r.totalUs, 3) : ''}</td></tr>
         {:else}
@@ -106,6 +135,7 @@
   .slot { padding: 6px 10px; border-bottom: 1px solid var(--line-2); }
   .winner { font-weight: 700; background: #ecfdf3; }
   .loser { color: var(--muted); }
+  .no { padding: 2px 10px; font-size: 12px; color: var(--muted); background: var(--line-2); }
   .runs { padding: 4px 10px; font-size: 12px; color: var(--muted); }
   .small { font-size: 14px; }
   @media print {

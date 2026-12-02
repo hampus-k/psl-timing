@@ -22,7 +22,7 @@ describe('Competition', () => {
     const c = new Competition();
     c.apply(setup);
     const s0 = c.snapshot();
-    expect(s0.current?.slot).toEqual({ heatId: 'R0H0', runIndex: 0 });
+    expect(s0.current?.slot).toMatchObject({ heatId: 'R0H0', runIndex: 0 });
     expect(s0.current?.lanes).toEqual({ red: 'r1', blue: 'r4' });
     c.apply({ t: 'arm' });
     c.apply(time(1, T0));
@@ -38,7 +38,7 @@ describe('Competition', () => {
     c.apply({ t: 'confirm' });
     const s = c.snapshot();
     expect(s.recent[0]).toMatchObject({ heatId: 'R0H0', runIndex: 0, first: 'blue', diffUs: 120_000 });
-    expect(s.current?.slot).toEqual({ heatId: 'R0H1', runIndex: 0 });
+    expect(s.current?.slot).toMatchObject({ heatId: 'R0H1', runIndex: 0 });
   });
 
   it('ignorerar dubbletter av samma impuls', () => {
@@ -93,7 +93,7 @@ describe('Competition', () => {
     c.apply(time(2, T0 + 1)); c.apply(time(3, T0 + 2)); c.apply({ t: 'confirm' });
     expect(c.snapshot().current!.slot.heatId).toBe('R0H0');
     c.apply({ t: 'undo', heatId: 'R0H1' });
-    expect(c.snapshot().current!.slot).toEqual({ heatId: 'R0H1', runIndex: 0 });
+    expect(c.snapshot().current!.slot).toMatchObject({ heatId: 'R0H1', runIndex: 0 });
     expect(c.snapshot().recent).toHaveLength(0);
   });
 
@@ -103,6 +103,43 @@ describe('Competition', () => {
     const v = c.version;
     expect(() => c.apply({ t: 'confirm' })).toThrow();
     expect(c.version).toBe(v);
+  });
+});
+
+describe('Flera klasser', () => {
+  const cls = (id: string, n: number, bib0: number) => ({
+    id, name: `Klass ${id}`,
+    racers: Array.from({ length: n }, (_, i) => ({ id: `${id}${i + 1}`, bib: bib0 + i, rank: i + 1, firstName: 'F', lastName: `E${i}`, club: 'SK' })),
+  });
+  const multi: CompetitionEvent = { t: 'setup', name: 'MSR', penaltyUs: 500_000, channels: { red: 2, blue: 3 }, classes: [cls('S', 6, 50), cls('L', 12, 100)] };
+
+  it('kör den stora klassen först och numrerar heaten i körordning', () => {
+    const c = new Competition();
+    c.apply(multi);
+    const s = c.snapshot();
+    expect(s.classes.map(x => x.id)).toEqual(['L', 'S']); // största stegen först
+    expect(s.current?.slot).toMatchObject({ classId: 'L', heatNo: 1 });
+    expect(s.current?.className).toBe('Klass L');
+    // 12 i 16-stege: 4 walk over, 4 riktiga heat i första omgången (nivå 4).
+    expect(s.schedule.filter(x => x.classId === 'L' && x.heatId.startsWith('R0'))).toHaveLength(8);
+    const firstS = s.schedule.find(x => x.classId === 'S')!;
+    expect(firstS.heatNo).toBe(9); // S börjar efter L:s kvartsfinaler 5–8 (samma nivå)
+  });
+
+  it('klassordningen kan ändras före start men inte efter', () => {
+    const c = new Competition();
+    c.apply(multi);
+    c.apply({ t: 'classOrder', order: ['S', 'L'] });
+    expect(c.snapshot().classes.map(x => x.id)).toEqual(['S', 'L']);
+    c.apply({ t: 'arm' }); c.apply(time(2, T0 + 1)); c.apply(time(3, T0 + 2)); c.apply({ t: 'confirm' });
+    expect(() => c.apply({ t: 'classOrder', order: ['L', 'S'] })).toThrow(/börjat/);
+    expect(c.snapshot().recent[0]).toMatchObject({ classId: 'L', heatNo: 1 });
+  });
+
+  it('samma åkare i två klasser avvisas', () => {
+    const c = new Competition();
+    const bad = { ...multi, classes: [cls('S', 4, 50), { ...cls('L', 4, 50), racers: cls('S', 4, 50).racers }] } as CompetitionEvent;
+    expect(() => c.apply(bad)).toThrow(/flera klasser/);
   });
 });
 

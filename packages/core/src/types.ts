@@ -27,6 +27,11 @@ export interface Racer {
   id: RacerId;
   /** Startnummer = placering i kvalet, behålls hela tävlingen (618.16). */
   bib: number;
+  /**
+   * Placering i rankingen (1 = bäst). Styr seedningen i stegen, banvalet i
+   * åk 1 och sista utslagsregeln. Saknas den används startnumret (618.16).
+   */
+  rank?: number;
   firstName: string;
   lastName: string;
   club: string;

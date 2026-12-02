@@ -74,7 +74,7 @@ export function ladderSizeFor(count: number): LadderSize {
 }
 
 export function createBracket(racers: Racer[], penaltyUs: number, size?: LadderSize): Bracket {
-  const sorted = [...racers].sort((x, y) => x.bib - y.bib);
+  const sorted = [...racers].sort((x, y) => (x.rank ?? x.bib) - (y.rank ?? y.bib) || x.bib - y.bib);
   const n = size ?? ladderSizeFor(sorted.length);
   if (sorted.length > n) throw new Error(`${sorted.length} åkare får inte plats i en stege på ${n}`);
   const bibs = new Set<number>();
@@ -89,7 +89,7 @@ export function createBracket(racers: Racer[], penaltyUs: number, size?: LadderS
   }
   if (rounds >= 2) b.heats.push(newHeat(rounds - 1, 1, true));
 
-  // Seed = position i sorterad lista (startnummer kan ha luckor).
+  // Seed = position i sorterad lista (ranking eller startnummer, kan ha luckor).
   const bySeed = new Map(sorted.map((r, i) => [i + 1, r.id] as const));
   const order = seedOrder(n);
   for (let i = 0; i < n / 2; i++) {
@@ -139,15 +139,16 @@ function feedersDone(b: Bracket, h: Heat): boolean {
   });
 }
 
-function bib(b: Bracket, id: RacerId): number {
+/** Seedningsvärde: ranking om den finns, annars startnummer. Lägst är bäst. */
+export function seedOf(b: Bracket, id: RacerId): number {
   const r = b.racers[id];
   if (!r) throw new Error(`Okänd åkare ${id}`);
-  return r.bib;
+  return r.rank ?? r.bib;
 }
 
-/** Lägst startnummer överst (används för banval i åk 1). */
+/** Bäst seedad överst (används för banval i åk 1). */
 function normalize(b: Bracket, h: Heat): void {
-  if (h.top && h.bottom && bib(b, h.bottom) < bib(b, h.top)) [h.top, h.bottom] = [h.bottom, h.top];
+  if (h.top && h.bottom && seedOf(b, h.bottom) < seedOf(b, h.top)) [h.top, h.bottom] = [h.bottom, h.top];
 }
 
 function advance(b: Bracket, h: Heat): void {
@@ -193,7 +194,7 @@ export function confirmRun(b: Bracket, id: string, runIndex: 0 | 1, run: RunReco
   const lanes = lanesFor(b, h, runIndex);
   if (lanes.red !== run.red || lanes.blue !== run.blue) throw new Error('Åkarna står i fel bana för detta åk');
   h.runs[runIndex] = run;
-  const d = decideHeat(h.top!, h.bottom!, h.runs, b.penaltyUs, x => bib(b, x));
+  const d = decideHeat(h.top!, h.bottom!, h.runs, b.penaltyUs, x => seedOf(b, x));
   if (d.decided) {
     h.winner = d.winner; h.loser = d.loser; h.reason = d.reason;
     advance(b, h);

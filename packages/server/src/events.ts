@@ -31,11 +31,28 @@ export interface ClockTime {
   source: string;
 }
 
+/** En klass med sina åkare. `rank` på åkarna styr seedningen (MSR), annars startnumret. */
+export interface ClassSetup {
+  id: string;
+  name: string;
+  racers: Racer[];
+}
+
 export type CompetitionEvent =
-  | { t: 'setup'; name: string; penaltyUs: number; racers: Racer[]; channels: ChannelMap; /** Ny tävling även om den gamla har börjat (historiken finns kvar i loggen). */ fresh?: boolean }
+  | {
+      t: 'setup'; name: string; penaltyUs: number; channels: ChannelMap;
+      classes?: ClassSetup[];
+      /** Klassernas ordning inom varje nivå; saknas den används standardordningen. */
+      order?: string[];
+      /** Äldre form: en enda klass. */
+      racers?: Racer[];
+      /** Ny tävling även om den gamla har börjat (historiken finns kvar i loggen). */
+      fresh?: boolean;
+    }
   | { t: 'channels'; channels: ChannelMap }
-  | { t: 'select'; heatId: string; runIndex: 0 | 1 }
-  | { t: 'swapLanes'; heatId: string }
+  | { t: 'classOrder'; order: string[] }
+  | { t: 'select'; classId?: string; heatId: string; runIndex: 0 | 1 }
+  | { t: 'swapLanes'; classId?: string; heatId: string }
   | { t: 'arm' }
   | { t: 'reset' }
   | { t: 'impulse'; time: ClockTime }
@@ -43,7 +60,7 @@ export type CompetitionEvent =
   | { t: 'assign'; unpairedId: string; lane: Lane }
   | { t: 'status'; lane: Lane; status: Status }
   | { t: 'confirm'; juryWinner?: Lane }
-  | { t: 'undo'; heatId: string };
+  | { t: 'undo'; classId?: string; heatId: string };
 
 export type EventType = CompetitionEvent['t'];
 
