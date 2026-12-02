@@ -30,6 +30,10 @@
   let rosterDone = $state(false);
   let bibText = $state('');
   let rosterMsg = $state('');
+  /** Vilka klasser som är utfällda. Sparas så att listan inte fälls ihop när en åkare bockas ur. */
+  let openCls = $state<Record<string, boolean>>({});
+  const isOpen = (key: string, def: boolean) => openCls[key] ?? def;
+  const onToggle = (key: string) => (e: Event) => { openCls[key] = (e.currentTarget as HTMLDetailsElement).open; };
 
   let filled = false;
   $effect(() => {
@@ -212,7 +216,7 @@
         {#if rosterMsg}<p class="muted" role="status">{rosterMsg}</p>{/if}
         {#each entryClasses as cls (cls)}
           {@const list = entries.filter(e => e.className === cls).sort((a, b) => a.bib - b.bib)}
-          <details open={entryClasses.length <= 2}>
+          <details open={isOpen(`a:${cls}`, entryClasses.length <= 2)} ontoggle={onToggle(`a:${cls}`)}>
             <summary><strong>{cls}</strong> · {list.filter(e => e.psl && !e.struck).length} av {list.length} med</summary>
             <div class="row"><button class="btn small" onclick={() => setClassPsl(cls, true)}>Alla anmälda</button>
               <button class="btn small" onclick={() => setClassPsl(cls, false)}>Ingen anmäld</button></div>
@@ -244,7 +248,7 @@
       <h2>3. Ranking per klass (MSR PSL)</h2>
       <p class="muted">Rankingen: ¼ av stegen på åk 1, ¼ på åk 2, ¼ på åk 1, resten på åk 2, sist lottning på startnummer. Bockar du ur någon här flyttar alla under upp ett steg.</p>
       {#each rankings as c (c.className)}
-        <details open={rankings.length <= 2}>
+        <details open={isOpen(`r:${c.className}`, rankings.length <= 2)} ontoggle={onToggle(`r:${c.className}`)}>
           <summary><strong>{c.className}</strong> · {c.ranked.length} åkare · {c.ranked.length >= 2 ? `${c.ladderSize}-stege` : 'för få för en stege'}{c.prequalSlots ? ` · förkval om ${c.prequalSlots} platser` : ''}{c.excluded.length ? ` · ${c.excluded.length} ej med` : ''}</summary>
           <div class="scroll">
             <table>
