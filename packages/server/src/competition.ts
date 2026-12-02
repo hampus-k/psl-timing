@@ -154,6 +154,7 @@ export class Competition {
         break;
       }
       case 'assign': this.timer.assignUnpairedById(e.unpairedId, e.lane); break;
+      case 'discard': this.timer.discardUnpaired(e.unpairedId); break;
       case 'status':
         if (!this.timerSlot) throw new Error('Tryck Tidtagning redo först');
         this.timer.setStatus(e.lane, e.status);

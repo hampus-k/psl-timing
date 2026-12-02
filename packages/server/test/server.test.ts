@@ -64,6 +64,21 @@ describe('Competition', () => {
     expect(s.unpaired).toHaveLength(1);
   });
 
+  it('raderar en oparad tid eller alla, och raderade kommer inte tillbaka', () => {
+    const c = new Competition();
+    c.apply(setup); c.apply({ t: 'arm' });
+    const first = time(9, T0 + 10);
+    c.apply(first); c.apply(time(9, T0 + 20)); c.apply(time(9, T0 + 30));
+    const u = c.snapshot().unpaired;
+    c.apply({ t: 'discard', unpairedId: u[0]!.id });
+    expect(c.snapshot().unpaired.map(x => x.id)).toEqual([u[1]!.id, u[2]!.id]);
+    c.apply(first); // samma impuls igen vid nedladdning
+    expect(c.snapshot().unpaired).toHaveLength(2);
+    expect(() => c.apply({ t: 'discard', unpairedId: 'finns-inte' })).toThrow();
+    c.apply({ t: 'discard' });
+    expect(c.snapshot().unpaired).toHaveLength(0);
+  });
+
   it('backa till start behåller tiderna som oparade', () => {
     const c = new Competition();
     c.apply(setup); c.apply({ t: 'arm' });

@@ -53,6 +53,7 @@
   const pick = (sl: Slot) => run(() => conn.send({ t: 'select', classId: sl.classId, heatId: sl.heatId, runIndex: sl.runIndex }));
   const status = (lane: Lane, st: Status) => run(() => conn.send({ t: 'status', lane, status: st }));
   const assign = (id: string, lane: Lane) => run(() => conn.send({ t: 'assign', unpairedId: id, lane }));
+  const discard = (id?: string) => run(() => conn.send(id ? { t: 'discard', unpairedId: id } : { t: 'discard' }));
   const undo = (classId: string, heatId: string) => run(() => conn.send({ t: 'undo', classId, heatId }));
   let jury = $state<Lane | null>(null);
   const confirmJury = () => jury && run(() => conn.send({ t: 'confirm', juryWinner: jury! }));
@@ -193,7 +194,8 @@
 
   <aside>
     <div class="card">
-      <h2>Oparade tider</h2>
+      <div class="row"><h2>Oparade tider</h2>
+        {#if s.unpaired.length > 1}<button class="btn small" onclick={() => discard()}>Rensa alla</button>{/if}</div>
       <p class="muted small">Impulser som inte hör till något åk. Tilldela en till en bana för att rätta en måltid.</p>
       {#each [...s.unpaired].reverse() as u (u.id)}
         <div class="unp">
@@ -202,6 +204,7 @@
           <div class="row">
             <button class="btn red small" disabled={!busy} onclick={() => assign(u.id, 'red')}>Till röd</button>
             <button class="btn blue small" disabled={!busy} onclick={() => assign(u.id, 'blue')}>Till blå</button>
+            <button class="btn small" onclick={() => discard(u.id)} aria-label="Radera tiden {timeOfDay(u.stampUs)}">Radera</button>
           </div>
         </div>
       {:else}

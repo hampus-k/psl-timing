@@ -58,6 +58,8 @@ export type CompetitionEvent =
   | { t: 'impulse'; time: ClockTime }
   | { t: 'manualFinish'; lane: Lane; stampUs: number }
   | { t: 'assign'; unpairedId: string; lane: Lane }
+  /** Radera en oparad tid, eller alla om unpairedId saknas. */
+  | { t: 'discard'; unpairedId?: string }
   | { t: 'status'; lane: Lane; status: Status }
   | { t: 'confirm'; juryWinner?: Lane }
   | { t: 'undo'; classId?: string; heatId: string };

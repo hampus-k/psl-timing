@@ -100,6 +100,14 @@ export class RunTimer {
     this.assignUnpaired(i, lane);
   }
 
+  /** Radera en oparad tid, eller alla om inget id ges. Raderade tider kommer inte tillbaka vid ny nedladdning. */
+  discardUnpaired(id?: string): void {
+    if (id === undefined) { this.unpaired.length = 0; return; }
+    const i = this.unpaired.findIndex(x => x.id === id);
+    if (i < 0) throw new Error('Den oparade tiden finns inte');
+    this.unpaired.splice(i, 1);
+  }
+
   /** Nytt åk med de oparade tiderna kvar. */
   next(): RunTimer {
     const t = new RunTimer();
