@@ -20,6 +20,7 @@ import type { Protocol, Transport } from './types.js';
 const { values } = parseArgs({
   options: {
     list: { type: 'boolean', default: false },
+    json: { type: 'boolean', default: false },
     protocol: { type: 'string', default: 'fds-binary' },
     port: { type: 'string' },
     baud: { type: 'string', default: '9600' },
@@ -31,7 +32,9 @@ const { values } = parseArgs({
 });
 
 if (values.list) {
-  for (const p of await SerialTransport.list()) console.log(`${p.path}\t${p.label}`);
+  const ports = await SerialTransport.list();
+  if (values.json) console.log(JSON.stringify(ports));
+  else for (const p of ports) console.log(`${p.path}\t${p.label}`);
   process.exit(0);
 }
 

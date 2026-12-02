@@ -6,13 +6,16 @@
  * - Tidssynk mot servern (NTP-liknande ping) så att den rullande tiden blir
  *   rätt även på en mobil eller surfplatta vars klocka går fel.
  */
-import type { CompetitionEvent, ServerMessage, Snapshot, BridgeStatus } from '@psl/server';
+import type { CompetitionEvent, ServerMessage, Snapshot, BridgeStatus, ClockConfig, PortInfo } from '@psl/server';
 
 type Cmd = Exclude<CompetitionEvent, { t: 'impulse' }>;
 
 class Connection {
   state = $state<Snapshot | null>(null);
   bridge = $state<BridgeStatus | null>(null);
+  /** Klockans anslutning som servern startar bryggan med (null = servern styr inte bryggan). */
+  clock = $state<ClockConfig | null>(null);
+  private portWaiters = new Map<number, (r: { ports: PortInfo[]; error?: string }) => void>();
   online = $state(false);
   error = $state<string | null>(null);
   /** Serverns Date.now() − klientens Date.now(), ms. */
@@ -55,6 +58,13 @@ class Connection {
     switch (m.type) {
       case 'state': this.state = m.state; break;
       case 'bridge': this.bridge = m.status; break;
+      case 'clock-config': this.clock = m.config; break;
+      case 'ports': {
+        const w = this.portWaiters.get(m.id);
+        this.portWaiters.delete(m.id);
+        w?.({ ports: m.ports, ...(m.error ? { error: m.error } : {}) });
+        break;
+      }
       case 'ack': {
         const p = this.pending.get(m.id);
         if (!p) break;
@@ -78,14 +88,34 @@ class Connection {
   }
 
   /** Skicka ett kommando. Felet visas i gränssnittet och kastas vidare. */
-  async send(event: Cmd): Promise<void> {
+  send(event: Cmd): Promise<void> {
+    return this.request(id => ({ type: 'cmd', id, event }));
+  }
+
+  /** Välj klockans anslutning; servern startar om bryggan. */
+  setClock(config: ClockConfig): Promise<void> {
+    return this.request(id => ({ type: 'clock-config', id, config }));
+  }
+
+  async listPorts(): Promise<{ ports: PortInfo[]; error?: string }> {
+    const ws = this.ws;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return { ports: [], error: 'Ingen förbindelse med servern' };
+    const id = this.nextId++;
+    return new Promise(res => {
+      this.portWaiters.set(id, res);
+      ws.send(JSON.stringify({ type: 'list-ports', id }));
+      setTimeout(() => { if (this.portWaiters.delete(id)) res({ ports: [], error: 'Inget svar från servern' }); }, 8000);
+    });
+  }
+
+  private async request(make: (id: number) => unknown): Promise<void> {
     const ws = this.ws;
     if (!ws || ws.readyState !== WebSocket.OPEN) { this.error = 'Ingen förbindelse med servern'; throw new Error(this.error); }
     const id = this.nextId++;
     try {
       await new Promise<void>((resolve, reject) => {
         this.pending.set(id, { resolve, reject });
-        ws.send(JSON.stringify({ type: 'cmd', id, event }));
+        ws.send(JSON.stringify(make(id)));
       });
       this.error = null;
     } catch (e) {

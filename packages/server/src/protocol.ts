@@ -7,6 +7,8 @@
  *   { type: 'time', id, time }           bryggan skickar en klocktid
  *   { type: 'bridge-status', status }    bryggan rapporterar anslutningsläge
  *   { type: 'ping', t0 }                 tidssynk (t0 = klientens ms)
+ *   { type: 'clock-config', id, config } operatören väljer klockans anslutning
+ *   { type: 'list-ports', id }           operatören vill se serieportarna
  *
  * Server → klient
  *   { type: 'state', state }             hela läget efter varje ändring
@@ -16,6 +18,7 @@
  */
 import type { ClockTime, CompetitionEvent } from './events.js';
 import type { Snapshot } from './competition.js';
+import type { ClockConfig, PortInfo } from './bridge-manager.js';
 
 export type Role = 'operator' | 'viewer' | 'bridge';
 
@@ -35,10 +38,14 @@ export type ClientMessage =
   | { type: 'cmd'; id: number; event: Exclude<CompetitionEvent, { t: 'impulse' }> }
   | { type: 'time'; id: number; time: ClockTime }
   | { type: 'bridge-status'; status: BridgeStatus }
-  | { type: 'ping'; t0: number };
+  | { type: 'ping'; t0: number }
+  | { type: 'clock-config'; id: number; config: ClockConfig }
+  | { type: 'list-ports'; id: number };
 
 export type ServerMessage =
   | { type: 'state'; state: Snapshot }
   | { type: 'ack'; id: number; ok: boolean; error?: string }
   | { type: 'pong'; t0: number; serverMs: number }
-  | { type: 'bridge'; status: BridgeStatus | null };
+  | { type: 'bridge'; status: BridgeStatus | null }
+  | { type: 'clock-config'; config: ClockConfig | null }
+  | { type: 'ports'; id: number; ports: PortInfo[]; error?: string };

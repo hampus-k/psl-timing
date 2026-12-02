@@ -13,10 +13,13 @@
     "server": "node packages/server/dist/cli.js --web packages/web/dist",
     "bridge": "node packages/bridge/dist/cli.js",
     "demo": "node packages/bridge/dist/cli.js --protocol sim",
-    "dev:web": "npm run dev -w @psl/web"
+    "dev:web": "npm run dev -w @psl/web",
+    "package:win": "node scripts/package-win.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.3",
     "typescript": "5.9.3",
     "vitest": "3.2.7"
   },

@@ -32,7 +32,7 @@ export interface ClockTime {
 }
 
 export type CompetitionEvent =
-  | { t: 'setup'; name: string; penaltyUs: number; racers: Racer[]; channels: ChannelMap }
+  | { t: 'setup'; name: string; penaltyUs: number; racers: Racer[]; channels: ChannelMap; /** Ny tävling även om den gamla har börjat (historiken finns kvar i loggen). */ fresh?: boolean }
   | { t: 'channels'; channels: ChannelMap }
   | { t: 'select'; heatId: string; runIndex: 0 | 1 }
   | { t: 'swapLanes'; heatId: string }

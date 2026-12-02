@@ -1,0 +1,33 @@
+PSL-tid – tidtagning för parallellslalom
+========================================
+
+Starta
+------
+Dubbelklicka på "Starta PSL-tid.cmd". Ett svart fönster öppnas och
+webbläsaren startar med tidtagningen. Låt det svarta fönstret vara öppet
+under hela tävlingen; stäng det för att avsluta.
+
+Första gången frågar Windows brandvägg om "Node.js" får ta emot
+anslutningar. Svara Tillåt för privata nätverk, annars kan speaker och
+resultat inte nås från andra datorer.
+
+Kom igång
+---------
+1. Gå till Startlista.
+2. Läs in startlistan (CSV eller Excel). Prova gärna exempel\demotävling.csv.
+3. Under Klocka: välj anslutning och port (eller "Simulerad klocka" för att öva).
+4. Tryck "Skapa stegen" och gå till Tidtagning.
+
+Andra datorer och mobiler
+-------------------------
+Adresserna står i det svarta fönstret:
+  Speaker och resultat:     http://<datorns IP>:8080/#/speaker
+  Operatör på annan dator:  adressen med ?token=...
+
+Data
+----
+Allt sparas löpande i mappen data. Om datorn eller strömmen går fortsätter
+tävlingen där den var när PSL-tid startas igen. Ta en kopia av mappen data
+efter tävlingen.
+
+Ingen installation behövs. Mappen kan ligga var som helst, även på ett USB-minne.

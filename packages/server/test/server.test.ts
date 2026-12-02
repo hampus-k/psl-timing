@@ -187,3 +187,15 @@ describe('WebSocket', () => {
     app.store.close();
   });
 });
+
+describe('BridgeManager', () => {
+  it('bygger bryggans argument ur inställningen', async () => {
+    const { BridgeManager } = await import('../src/bridge-manager.js');
+    const url = 'ws://127.0.0.1:8080/ws';
+    expect(BridgeManager.args({ protocol: 'none' }, url)).toBeNull();
+    expect(BridgeManager.args({ protocol: 'fds-binary' }, url)).toBeNull(); // port saknas
+    expect(BridgeManager.args({ protocol: 'fds-binary', port: 'COM3' }, url)).toEqual(['--server', url, '--protocol', 'fds-binary', '--port', 'COM3']);
+    expect(BridgeManager.args({ protocol: 'fds-timer', port: 'COM4', baud: 19200 }, url)).toContain('19200');
+    expect(BridgeManager.args({ protocol: 'ble', bleName: 'TBox-1' }, url)).toEqual(['--server', url, '--protocol', 'ble', '--name', 'TBox-1']);
+  });
+});

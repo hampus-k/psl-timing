@@ -3,6 +3,7 @@
   import { ladderSizeFor } from '@psl/core';
   import type { Connection } from '../lib/conn.svelte';
   import { importFile } from '../lib/import';
+  import ClockSettings from '../components/ClockSettings.svelte';
 
   let { conn }: { conn: Connection } = $props();
 
@@ -55,7 +56,9 @@
 
   const num = (s: string) => Number(s.replace(',', '.'));
 
+  let fresh = $state(false);
   async function create() {
+    if (started && !fresh) return;
     const p = num(penalty);
     if (!(p > 0 && p <= 2)) { conn.error = 'Tidspåslaget ska vara mellan 0 och 2 sekunder'; return; }
     busy = true;
@@ -63,7 +66,9 @@
       await conn.send({
         t: 'setup', name: name.trim() || 'Parallellslalom', penaltyUs: Math.round(p * 1e6), racers: $state.snapshot(racers),
         channels: { ...(chStart ? { start: num(chStart) } : {}), red: num(chRed), blue: num(chBlue) },
+        ...(started ? { fresh: true } : {}),
       });
+      fresh = false;
       done = `Stegen är skapad med ${racers.length} åkare.`;
     } catch { /* conn.error visas */ } finally { busy = false; }
   }
@@ -105,7 +110,7 @@
   </section>
 
   <section class="card">
-    <h2>2. Tävling och klocka</h2>
+    <h2>2. Tävling och kanaler</h2>
     <div class="row">
       <label class="grow">Tävlingens namn<input bind:value={name} placeholder="t.ex. Herrar PSL, Åre" /></label>
       <label>Tidspåslag (s)<input bind:value={penalty} inputmode="decimal" size="5" /></label>
@@ -120,9 +125,12 @@
     <p class="muted">Kanalnumren är de som klockan skickar. Startkanalen behövs bara för rullande åktid. Lämna den tom om start inte är kopplad.</p>
   </section>
 
+  <ClockSettings {conn} />
+
   <section class="actions">
-    <button class="btn go" onclick={create} disabled={busy || racers.length < 2 || racers.length > 32 || started}>Skapa stegen</button>
-    {#if started}<span class="muted">Tävlingen har börjat. Stegen kan inte skapas om.</span>
+    <button class="btn go" onclick={create} disabled={busy || racers.length < 2 || racers.length > 32 || (started && !fresh)}>{started ? 'Starta ny tävling' : 'Skapa stegen'}</button>
+    {#if started}
+      <label class="check"><input type="checkbox" bind:checked={fresh} /> Ja, avsluta pågående tävling och börja om. Resultaten finns kvar i loggen.</label>
     {:else if conn.state?.bracket}<span class="muted">En stege finns redan och ersätts.</span>{/if}
   </section>
   {#if done}<p class="ok" role="status">{done} <a href="#/">Till tidtagningen</a></p>{/if}
@@ -137,4 +145,6 @@
   .scroll { max-height: 360px; overflow: auto; border: 1px solid var(--line-2); border-radius: 8px; }
   .actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   .ok { color: var(--green); font-weight: 600; }
+  .check { flex-direction: row; align-items: center; font-weight: 400; }
+  .check input { min-height: 0; width: 20px; height: 20px; }
 </style>

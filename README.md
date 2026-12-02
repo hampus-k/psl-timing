@@ -13,7 +13,19 @@ Webbapp på lokalt nätverk där tidtagardatorn är server, med en brygga mot FD
 | `packages/bridge` | Brygga klocka → server: serieport/USB (DTR sätts), BLE, luckdetektering med nedladdning, simulerad klocka. |
 | `packages/web` | Svelte-klient: tidtagning, startlista, speaker, stege och resultatlista. |
 
-## Kom igång
+## Färdigt paket för Windows
+
+```
+npm run package:win
+```
+
+Ger `release/PSL-tid-<version>-win-x64.zip` med Node.js inbakat. Packa upp
+var som helst (även på ett USB-minne) och dubbelklicka på `Starta PSL-tid.cmd`.
+Ingen installation, inga administratörsrättigheter. Klocka och port väljs i
+webbläsaren under Startlista → Klocka. En tagg `v*` som pushas till GitHub
+bygger zip-filen och lägger den under Releases.
+
+## Kom igång (utveckling)
 
 Kräver Node.js 22.13 eller senare (för `node:sqlite`).
 
@@ -23,18 +35,21 @@ npm run build
 npm test
 ```
 
-Starta servern och en simulerad klocka i två fönster:
+Starta servern (den startar bryggan själv):
 
 ```
 npm run server            # http://localhost:8080
-npm run demo              # simulerad TBox, en målgång var 10:e sekund
 ```
+
+Välj "Simulerad klocka" under Startlista → Klocka för att prova utan TBox.
 
 Öppna http://localhost:8080/#/start och läs in `exempel/demotävling.csv` (16 åkare),
 eller välj "Använd exempellista" (8 åkare). Tryck sedan "Skapa stegen".
 Gå sedan till Tidtagning och tryck Tidtagning redo (F2).
 
-## Riktig klocka
+## Bryggan från kommandoraden
+
+Normalt startar servern bryggan. Den kan också köras fristående (då med `--no-bridge` till servern):
 
 ```
 npm run bridge -- --list                                # visa serieportar

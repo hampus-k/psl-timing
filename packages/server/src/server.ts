@@ -11,6 +11,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { App } from './app.js';
+import type { BridgeManager } from './bridge-manager.js';
 import type { BridgeStatus, ClientMessage, Role, ServerMessage } from './protocol.js';
 
 export interface ServerOptions {
@@ -20,6 +21,8 @@ export interface ServerOptions {
   webRoot?: string;
   /** Nyckel för operatörer på andra datorer. */
   operatorToken: string;
+  /** Startar och styr bryggan; saknas den väljs klockan inte från webben. */
+  bridgeManager?: BridgeManager;
 }
 
 const MIME: Record<string, string> = {
@@ -73,6 +76,7 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
     clients.add(c);
     send(c, { type: 'state', state: app.comp.snapshot() });
     send(c, { type: 'bridge', status: bridge });
+    send(c, { type: 'clock-config', config: opt.bridgeManager?.config ?? null });
 
     ws.on('message', raw => {
       let m: ClientMessage;
@@ -98,6 +102,24 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
           try { app.dispatch({ t: 'impulse', time: m.time }); send(c, { type: 'ack', id: m.id, ok: true }); }
           catch (err) { send(c, { type: 'ack', id: m.id, ok: false, error: (err as Error).message }); }
           break;
+        case 'clock-config': {
+          const bm = opt.bridgeManager;
+          if (c.role !== 'operator' || !bm) { send(c, { type: 'ack', id: m.id, ok: false, error: bm ? 'Endast operatören kan ändra' : 'Servern styr inte bryggan' }); break; }
+          bm.apply(m.config).then(
+            () => { send(c, { type: 'ack', id: m.id, ok: true }); broadcast({ type: 'clock-config', config: bm.config }); },
+            err => send(c, { type: 'ack', id: m.id, ok: false, error: (err as Error).message }),
+          );
+          break;
+        }
+        case 'list-ports': {
+          const bm = opt.bridgeManager;
+          if (!bm) { send(c, { type: 'ports', id: m.id, ports: [], error: 'Servern styr inte bryggan' }); break; }
+          bm.listPorts().then(
+            ports => send(c, { type: 'ports', id: m.id, ports }),
+            err => send(c, { type: 'ports', id: m.id, ports: [], error: (err as Error).message }),
+          );
+          break;
+        }
         case 'bridge-status':
           if (c.role !== 'bridge') break;
           bridge = m.status;

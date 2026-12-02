@@ -79,7 +79,7 @@ export class Competition {
   apply(e: CompetitionEvent): void {
     switch (e.t) {
       case 'setup': {
-        if (this.bracket && this.bracket.heats.some(h => h.runs[0])) throw new Error('Tävlingen har redan börjat');
+        if (!e.fresh && this.bracket && this.bracket.heats.some(h => h.runs[0])) throw new Error('Tävlingen har redan börjat. Välj Ny tävling för att börja om.');
         const b = createBracket(e.racers, e.penaltyUs);
         this.name = e.name; this.penaltyUs = e.penaltyUs; this.channels = e.channels;
         this.bracket = b;

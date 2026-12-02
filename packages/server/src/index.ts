@@ -5,3 +5,4 @@ export * from './offset.js';
 export * from './store.js';
 export * from './app.js';
 export * from './server.js';
+export * from './bridge-manager.js';

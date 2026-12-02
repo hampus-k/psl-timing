@@ -2,11 +2,16 @@
  * USB (CDC) eller RS232 via serialport.
  * USB kräver att DTR sätts när porten öppnas (FDS Wired-spec kap. 2).
  */
-import { SerialPort } from 'serialport';
+import type { SerialPort as SerialPortType } from 'serialport';
 import type { Transport } from './types.js';
 
+/** Laddas först när en serieport används, så att sim och BLE fungerar utan serialport. */
+async function serialport(): Promise<typeof import('serialport')> {
+  return import('serialport');
+}
+
 export class SerialTransport implements Transport {
-  private port: SerialPort | null = null;
+  private port: SerialPortType | null = null;
   private dataFns: ((c: Uint8Array) => void)[] = [];
   private closeFns: ((r: string) => void)[] = [];
 
@@ -15,6 +20,7 @@ export class SerialTransport implements Transport {
   get description(): string { return `${this.path}`; }
 
   async open(): Promise<void> {
+    const { SerialPort } = await serialport();
     const p = new SerialPort({ path: this.path, baudRate: this.baudRate, dataBits: 8, parity: 'none', stopBits: 1, autoOpen: false });
     await new Promise<void>((res, rej) => p.open(err => (err ? rej(err) : res())));
     await new Promise<void>((res, rej) => p.set({ dtr: true }, err => (err ? rej(err) : res())));
@@ -41,6 +47,7 @@ export class SerialTransport implements Transport {
 
   /** Lista portar; FDS-enheter brukar synas med tillverkare eller VID. */
   static async list(): Promise<{ path: string; label: string }[]> {
+    const { SerialPort } = await serialport();
     const ports = await SerialPort.list();
     return ports.map(p => ({ path: p.path, label: [p.manufacturer, (p as { friendlyName?: string }).friendlyName, p.vendorId && `VID ${p.vendorId}`].filter(Boolean).join(', ') }));
   }
