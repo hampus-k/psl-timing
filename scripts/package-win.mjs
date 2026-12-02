@@ -42,7 +42,8 @@ writeFileSync(join(out, 'app/package.json'), JSON.stringify({
   name: 'psl-tid-app', private: true, type: 'module',
   dependencies: { serialport: bridgePkg.dependencies.serialport, '@stoprocent/noble': bridgePkg.optionalDependencies['@stoprocent/noble'] },
 }, null, 2));
-execSync('npm install --omit=dev --ignore-scripts --no-audit --no-fund --os=win32 --cpu=x64', { cwd: join(out, 'app'), stdio: 'inherit' });
+// --omit=optional: Linux-delarna av BLE (bluetooth-hci-socket, usb) behövs inte på Windows.
+execSync('npm install --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund --os=win32 --cpu=x64', { cwd: join(out, 'app'), stdio: 'inherit' });
 rmSync(join(out, 'app/package-lock.json'), { force: true });
 // Behåll bara förbyggda binärer för win32-x64.
 const prune = dir => {
@@ -54,6 +55,59 @@ const prune = dir => {
   }
 };
 prune(join(out, 'app/node_modules'));
+
+// Behåll bara paket som behövs när programmet körs. patch-package (ett
+// installationsverktyg som noble listar) drar in ett 40-tal paket i onödan.
+// Färre filer gör zip-filen mindre och uppackningen i Utforskaren säkrare.
+const SKIP = new Set(['patch-package']);
+const appDir = join(out, 'app');
+const keep = new Set();
+const resolvePkg = (name, from) => {
+  for (let d = from; d.startsWith(appDir); d = dirname(d)) {
+    const p = join(d, 'node_modules', name);
+    if (existsSync(join(p, 'package.json'))) return p;
+    if (d === appDir) break;
+  }
+  return null;
+};
+const visit = dir => {
+  if (keep.has(dir)) return;
+  keep.add(dir);
+  const pj = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  for (const dep of Object.keys(pj.dependencies ?? {})) {
+    if (SKIP.has(dep)) continue;
+    const p = resolvePkg(dep, dir);
+    if (p) visit(p);
+  }
+};
+for (const dep of ['serialport', '@stoprocent/noble']) visit(resolvePkg(dep, appDir));
+const sweep = nm => {
+  if (!existsSync(nm)) return;
+  for (const e of readdirSync(nm)) {
+    const dirs = e.startsWith('@') ? readdirSync(join(nm, e)).map(x => join(nm, e, x)) : [join(nm, e)];
+    for (const d of dirs) {
+      if (!statSync(d).isDirectory() || e === '.bin') { rmSync(d, { recursive: true, force: true }); continue; }
+      if (!keep.has(d)) rmSync(d, { recursive: true, force: true });
+      else sweep(join(d, 'node_modules'));
+    }
+    if (e.startsWith('@') && existsSync(join(nm, e)) && readdirSync(join(nm, e)).length === 0) rmSync(join(nm, e), { recursive: true });
+  }
+};
+sweep(join(appDir, 'node_modules'));
+// Typer, källkartor och dokumentation behövs inte för att köra.
+const strip = dir => {
+  for (const e of readdirSync(dir)) {
+    const p = join(dir, e);
+    if (statSync(p).isDirectory()) { if (['test', 'tests', 'docs', 'example', 'examples', '.github'].includes(e) && !p.includes('prebuilds')) rmSync(p, { recursive: true, force: true }); else strip(p); }
+    else if (/\.(d\.ts|map|md|markdown|ts|cc|cpp|h|gyp|gypi)$/i.test(e) && !/^license/i.test(e)) rmSync(p, { force: true });
+  }
+};
+strip(join(appDir, 'node_modules'));
+for (const d of keep) {
+  const pj = JSON.parse(readFileSync(join(d, 'package.json'), 'utf8'));
+  const main = join(d, pj.main ?? 'index.js');
+  if (![main, `${main}.js`, join(main, 'index.js')].some(existsSync)) throw new Error(`Saknar ${relative(appDir, main)} efter rensning`);
+}
 
 step(`Hämtar Node.js ${NODE_VERSION} för Windows`);
 mkdirSync(cache, { recursive: true });
