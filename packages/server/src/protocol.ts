@@ -1,0 +1,44 @@
+/**
+ * Meddelanden över WebSocket (JSON).
+ *
+ * Klient → server
+ *   { type: 'hello', role: 'operator' | 'viewer' | 'bridge', token? }
+ *   { type: 'cmd', id, event }           operatören (event = CompetitionEvent utom 'impulse')
+ *   { type: 'time', id, time }           bryggan skickar en klocktid
+ *   { type: 'bridge-status', status }    bryggan rapporterar anslutningsläge
+ *   { type: 'ping', t0 }                 tidssynk (t0 = klientens ms)
+ *
+ * Server → klient
+ *   { type: 'state', state }             hela läget efter varje ändring
+ *   { type: 'ack', id, ok, error? }      svar på cmd/time, skickas EFTER att händelsen skrivits till disk
+ *   { type: 'pong', t0, serverMs }       tidssynk
+ *   { type: 'bridge', status }
+ */
+import type { ClockTime, CompetitionEvent } from './events.js';
+import type { Snapshot } from './competition.js';
+
+export type Role = 'operator' | 'viewer' | 'bridge';
+
+export interface BridgeStatus {
+  connected: boolean;
+  /** T.ex. "FDS-Binary via COM3" eller "BLE TBox-1234". */
+  description: string;
+  /** Senaste fel eller varning. */
+  message?: string;
+  /** Upptäckta luckor i löpnumren som inte gått att hämta. */
+  missing?: number[];
+  updatedAtMs: number;
+}
+
+export type ClientMessage =
+  | { type: 'hello'; role: Role; token?: string }
+  | { type: 'cmd'; id: number; event: Exclude<CompetitionEvent, { t: 'impulse' }> }
+  | { type: 'time'; id: number; time: ClockTime }
+  | { type: 'bridge-status'; status: BridgeStatus }
+  | { type: 'ping'; t0: number };
+
+export type ServerMessage =
+  | { type: 'state'; state: Snapshot }
+  | { type: 'ack'; id: number; ok: boolean; error?: string }
+  | { type: 'pong'; t0: number; serverMs: number }
+  | { type: 'bridge'; status: BridgeStatus | null };

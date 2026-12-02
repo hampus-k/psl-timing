@@ -1,0 +1,122 @@
+/**
+ * HTTP + WebSocket. Serverar webbklienten och pushar läget till alla klienter.
+ *
+ * Behörighet (enkel, för lokalt nätverk):
+ *  - Anslutningar från den egna datorn får vara operatör och brygga.
+ *  - Andra datorer blir operatör bara med rätt nyckel (?token=... i adressen),
+ *    annars bara läsare (speaker, liveresultat, tavla).
+ */
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import { extname, join, normalize, resolve } from 'node:path';
+import { WebSocketServer, type WebSocket } from 'ws';
+import type { App } from './app.js';
+import type { BridgeStatus, ClientMessage, Role, ServerMessage } from './protocol.js';
+
+export interface ServerOptions {
+  port: number;
+  host?: string;
+  /** Katalog med byggd webbklient. */
+  webRoot?: string;
+  /** Nyckel för operatörer på andra datorer. */
+  operatorToken: string;
+}
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2', '.ico': 'image/x-icon',
+};
+
+interface Client { ws: WebSocket; role: Role; local: boolean }
+
+export function isLocal(req: IncomingMessage): boolean {
+  const a = req.socket.remoteAddress ?? '';
+  return a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1';
+}
+
+export function startServer(app: App, opt: ServerOptions): { http: Server; close: () => Promise<void> } {
+  const root = opt.webRoot ? resolve(opt.webRoot) : null;
+  const http = createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', 'http://x');
+    if (url.pathname === '/api/state') {
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(JSON.stringify(app.comp.snapshot()));
+      return;
+    }
+    if (!root) { res.writeHead(404).end('Webbklienten är inte byggd'); return; }
+    let path = normalize(join(root, decodeURIComponent(url.pathname)));
+    if (!path.startsWith(root)) { res.writeHead(403).end(); return; }
+    try {
+      if ((await stat(path)).isDirectory()) path = join(path, 'index.html');
+    } catch { path = join(root, 'index.html'); } // SPA: okända vägar → index.html
+    try {
+      const body = await readFile(path);
+      res.writeHead(200, { 'content-type': MIME[extname(path)] ?? 'application/octet-stream' });
+      res.end(body);
+    } catch { res.writeHead(404).end(); }
+  });
+
+  const wss = new WebSocketServer({ server: http, path: '/ws' });
+  const clients = new Set<Client>();
+  let bridge: BridgeStatus | null = null;
+
+  const send = (c: Client, m: ServerMessage) => { if (c.ws.readyState === c.ws.OPEN) c.ws.send(JSON.stringify(m)); };
+  const broadcast = (m: ServerMessage) => { const s = JSON.stringify(m); for (const c of clients) if (c.ws.readyState === c.ws.OPEN) c.ws.send(s); };
+
+  app.onChange(() => broadcast({ type: 'state', state: app.comp.snapshot() }));
+
+  wss.on('connection', (ws, req) => {
+    const url = new URL(req.url ?? '/', 'http://x');
+    const local = isLocal(req);
+    const tokenOk = url.searchParams.get('token') === opt.operatorToken;
+    const c: Client = { ws, role: 'viewer', local };
+    clients.add(c);
+    send(c, { type: 'state', state: app.comp.snapshot() });
+    send(c, { type: 'bridge', status: bridge });
+
+    ws.on('message', raw => {
+      let m: ClientMessage;
+      try { m = JSON.parse(String(raw)) as ClientMessage; } catch { return; }
+      switch (m.type) {
+        case 'hello':
+          if (m.role === 'viewer') c.role = 'viewer';
+          else if (m.role === 'bridge' && local) c.role = 'bridge';
+          else if (m.role === 'operator' && (local || tokenOk || m.token === opt.operatorToken)) c.role = 'operator';
+          break;
+        case 'ping':
+          send(c, { type: 'pong', t0: m.t0, serverMs: Date.now() });
+          break;
+        case 'cmd': {
+          if (c.role !== 'operator') { send(c, { type: 'ack', id: m.id, ok: false, error: 'Endast operatören kan ändra' }); break; }
+          if ((m.event as { t: string }).t === 'impulse') { send(c, { type: 'ack', id: m.id, ok: false, error: 'Impulser kommer bara från bryggan' }); break; }
+          try { app.dispatch(m.event); send(c, { type: 'ack', id: m.id, ok: true }); }
+          catch (err) { send(c, { type: 'ack', id: m.id, ok: false, error: (err as Error).message }); }
+          break;
+        }
+        case 'time':
+          if (c.role !== 'bridge') { send(c, { type: 'ack', id: m.id, ok: false, error: 'Inte brygga' }); break; }
+          try { app.dispatch({ t: 'impulse', time: m.time }); send(c, { type: 'ack', id: m.id, ok: true }); }
+          catch (err) { send(c, { type: 'ack', id: m.id, ok: false, error: (err as Error).message }); }
+          break;
+        case 'bridge-status':
+          if (c.role !== 'bridge') break;
+          bridge = m.status;
+          broadcast({ type: 'bridge', status: bridge });
+          break;
+      }
+    });
+    ws.on('close', () => {
+      clients.delete(c);
+      if (c.role === 'bridge' && bridge) {
+        bridge = { ...bridge, connected: false, message: 'Bryggan har kopplats från', updatedAtMs: Date.now() };
+        broadcast({ type: 'bridge', status: bridge });
+      }
+    });
+  });
+
+  http.listen(opt.port, opt.host ?? '0.0.0.0');
+  return {
+    http,
+    close: () => new Promise<void>(r => { for (const c of clients) c.ws.terminate(); wss.close(); http.close(() => r()); }),
+  };
+}

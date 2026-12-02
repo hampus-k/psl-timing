@@ -1,0 +1,55 @@
+/**
+ * Alla händelser som ändrar tävlingen. Loggen är sanningen: tillståndet
+ * byggs alltid om genom att spela upp händelserna i ordning.
+ *
+ * Impulser från klockan loggas som händelser, precis som operatörens knapptryck.
+ * Det gör att en omstart av servern återskapar exakt samma läge, även mitt i ett åk.
+ */
+import type { Lane, Racer, Status } from '@psl/core';
+
+export interface ChannelMap {
+  /** Kanal för startimpulsen (valfri, används bara för rullande åktid). */
+  start?: number;
+  red: number;
+  blue: number;
+}
+
+/** En tid från klockan, oberoende av protokoll. */
+export interface ClockTime {
+  /** Klocktid i µs sedan 2001-01-01. */
+  stampUs: number;
+  channel: number;
+  /** Klockans löpnummer. */
+  seq: number;
+  /** Manuell impuls från klockans knapp. */
+  manual: boolean;
+  /** Hämtad i efterhand (nedladdning), inte direktsänd. */
+  recalled: boolean;
+  /** Lokal mottagningstid i ms (Date.now() på bryggan). */
+  receivedAtMs: number;
+  /** Vilken klocka/anslutning, t.ex. "fds-binary:COM3". */
+  source: string;
+}
+
+export type CompetitionEvent =
+  | { t: 'setup'; name: string; penaltyUs: number; racers: Racer[]; channels: ChannelMap }
+  | { t: 'channels'; channels: ChannelMap }
+  | { t: 'select'; heatId: string; runIndex: 0 | 1 }
+  | { t: 'swapLanes'; heatId: string }
+  | { t: 'arm' }
+  | { t: 'reset' }
+  | { t: 'impulse'; time: ClockTime }
+  | { t: 'manualFinish'; lane: Lane; stampUs: number }
+  | { t: 'assign'; unpairedId: string; lane: Lane }
+  | { t: 'status'; lane: Lane; status: Status }
+  | { t: 'confirm'; juryWinner?: Lane }
+  | { t: 'undo'; heatId: string };
+
+export type EventType = CompetitionEvent['t'];
+
+export interface StoredEvent {
+  id: number;
+  /** Serverns väggklocka när händelsen skrevs (ms). */
+  at: number;
+  event: CompetitionEvent;
+}

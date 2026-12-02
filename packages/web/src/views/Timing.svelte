@@ -1,0 +1,263 @@
+<script lang="ts">
+  import type { Lane, Status, Slot } from '@psl/core';
+  import { getHeat, roundName } from '@psl/core';
+  import type { Connection } from '../lib/conn.svelte';
+  import { laneLabel, racerName, resultText, timeOfDay, secSv } from '../lib/format';
+  import Readout from '../components/Readout.svelte';
+
+  let { conn }: { conn: Connection } = $props();
+
+  const s = $derived(conn.state);
+  const b = $derived(s?.bracket ?? null);
+  const cur = $derived(s?.current ?? null);
+  const v = $derived(cur?.view ?? null);
+  const busy = $derived(!!v && v.phase !== 'idle');
+
+  const statuses: Status[] = ['OK', 'DNF', 'DSQ', 'DNS'];
+  const laneColor = { red: 'var(--red)', blue: 'var(--blue)' } as const;
+
+  let manualFor = $state<Lane | null>(null);
+  let manualText = $state('');
+
+  function heatText(slot: Slot): string {
+    if (!b) return '';
+    const h = getHeat(b, slot.heatId);
+    return `${h.bronze ? 'Lilla finalen' : `Heat ${h.index + 1}`} · åk ${slot.runIndex + 1}`;
+  }
+  function lanesOf(slot: Slot): { red: string; blue: string } {
+    if (!b) return { red: '', blue: '' };
+    const h = getHeat(b, slot.heatId);
+    const top = racerName(b, h.top, 'short'), bottom = racerName(b, h.bottom, 'short');
+    const first = h.laneSwap ? { red: bottom, blue: top } : { red: top, blue: bottom };
+    if (slot.runIndex === 0) return first;
+    const r1 = h.runs[0];
+    return r1 ? { red: racerName(b, r1.blue, 'short'), blue: racerName(b, r1.red, 'short') } : { red: first.blue, blue: first.red };
+  }
+
+  const heading = $derived.by(() => {
+    if (!b || !cur) return null;
+    const h = getHeat(b, cur.slot.heatId);
+    const inRound = b.heats.filter(x => !x.bronze && x.round === h.round).length;
+    return {
+      title: h.bronze ? 'Lilla finalen' : `Heat ${h.index + 1}`,
+      info: h.bronze ? 'Om plats 3–4' : `${roundName(b.size, h.round)} · heat ${h.index + 1} av ${inRound}`,
+    };
+  });
+
+  const queue = $derived([...(s?.upcoming ?? [])].slice(0, 4).reverse());
+
+  async function run(fn: () => Promise<void>) { try { await fn(); } catch { /* visas via conn.error */ } }
+  const arm = () => run(() => conn.send({ t: 'arm' }));
+  const confirm = () => run(() => conn.send({ t: 'confirm' }));
+  const back = () => run(() => conn.send({ t: 'reset' }));
+  const swap = () => cur && run(() => conn.send({ t: 'swapLanes', heatId: cur.slot.heatId }));
+  const pick = (sl: Slot) => run(() => conn.send({ t: 'select', heatId: sl.heatId, runIndex: sl.runIndex }));
+  const status = (lane: Lane, st: Status) => run(() => conn.send({ t: 'status', lane, status: st }));
+  const assign = (id: string, lane: Lane) => run(() => conn.send({ t: 'assign', unpairedId: id, lane }));
+  const undo = (heatId: string) => run(() => conn.send({ t: 'undo', heatId }));
+  let jury = $state<Lane | null>(null);
+  const confirmJury = () => jury && run(() => conn.send({ t: 'confirm', juryWinner: jury! }));
+
+  /** Manuell måltid som klockslag HH:MM:SS.ffff, samma dygn som klockan. */
+  function submitManual() {
+    if (!manualFor) return;
+    const m = /^(\d{1,2}):(\d{2}):(\d{2})(?:[.,](\d{1,6}))?$/.exec(manualText.trim());
+    if (!m) { conn.error = 'Skriv tiden som TT:MM:SS,dddd'; return; }
+    const ref = conn.clockNowUs() ?? v?.referenceUs ?? null;
+    if (ref === null) { conn.error = 'Klockans datum är okänt ännu; vänta på en första impuls'; return; }
+    const day = Math.floor(ref / 86_400_000_000) * 86_400_000_000;
+    const us = ((+m[1]! * 60 + +m[2]!) * 60 + +m[3]!) * 1e6 + Number(((m[4] ?? '') + '000000').slice(0, 6));
+    const lane = manualFor;
+    run(async () => { await conn.send({ t: 'manualFinish', lane, stampUs: day + us }); manualFor = null; manualText = ''; });
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if ((e.target as HTMLElement).closest('input, textarea, select')) return;
+    if (e.key === 'F2') { e.preventDefault(); arm(); }
+    else if (e.key === 'Enter') { e.preventDefault(); confirm(); }
+    else if (e.key.toLowerCase() === 'b' && !busy) swap();
+  }
+  const needsJury = $derived(conn.error?.startsWith('Juryns beslut') ?? false);
+</script>
+
+<svelte:window onkeydown={onKey} />
+
+{#if !s}
+  <p class="pad">Ansluter till servern…</p>
+{:else if !b}
+  <p class="pad">Ingen startlista inläst. <a href="#/start">Läs in startlistan</a>.</p>
+{:else}
+<main>
+  <section class="track">
+    <div class="queue">
+      <div class="qhead"><strong>Start · står i kö</strong><span>Längst bak överst</span></div>
+      {#each queue as q (q.heatId + q.runIndex)}
+        {@const l = lanesOf(q)}
+        <div class="pair qrow">
+          <div class="qcell red"><span class="qname">{l.red}</span><span class="qheat">{heatText(q)}</span></div>
+          <div class="qcell blue"><span class="qname">{l.blue}</span>
+            <button class="btn small" disabled={busy} onclick={() => pick(q)}>Till start</button></div>
+        </div>
+      {:else}
+        <div class="muted">Ingen kö.</div>
+      {/each}
+      <div class="gate">Startgrind</div>
+    </div>
+
+    {#if cur && heading}
+      <div class="heading">
+        <div><span class="num h1">{heading.title}</span> <span class="num h2">Åk {cur.slot.runIndex + 1}</span></div>
+        <span class="muted">{heading.info} · tidspåslag {secSv(s.penaltyUs)}</span>
+      </div>
+
+      <div class="grid2">
+        {#each ['red', 'blue'] as const as lane}
+          {@const id = cur.lanes[lane]}
+          {@const racer = b.racers[id]}
+          {@const res = v ? v[lane] : { status: 'OK' as Status }}
+          {@const rt = v ? resultText(v[lane], v[lane === 'red' ? 'blue' : 'red']) : { text: '—', tone: 'none' }}
+          <article class="lane">
+            <div class="lanehead" style:background={laneColor[lane]}><span>{laneLabel[lane]}</span><span>{lane === 'red' ? 'vänster' : 'höger'}</span></div>
+            <div class="lanebody">
+              <div class="who">
+                <div class="num bib" style:color={laneColor[lane]}>{racer?.bib}</div>
+                <div><div class="name">{racerName(b, id)}</div><div class="muted">{racer?.club}</div></div>
+              </div>
+              <div class="statusrow" role="group" aria-label="Status {laneLabel[lane]}">
+                {#each statuses as st}
+                  <button class="stbtn" aria-pressed={res.status === st} disabled={!busy}
+                    style:--c={laneColor[lane]} onclick={() => status(lane, st)}>{st}</button>
+                {/each}
+                <button class="stbtn" disabled={!busy} onclick={() => { manualFor = lane; manualText = ''; }}>Manuell tid</button>
+              </div>
+              {#if manualFor === lane}
+                <form class="manual" onsubmit={e => { e.preventDefault(); submitManual(); }}>
+                  <label>Måltid (klockslag)<input bind:value={manualText} placeholder="12:34:56,1234" inputmode="decimal" /></label>
+                  <button class="btn primary small" type="submit">Spara</button>
+                  <button class="btn small" type="button" onclick={() => (manualFor = null)}>Avbryt</button>
+                </form>
+              {/if}
+              <div class="times">
+                <div><div class="muted small">Måltid (klocka){res.manual ? ' · rättad' : ''}</div>
+                  <div class="tabular">{res.finishUs !== undefined ? timeOfDay(res.finishUs) : '—'}</div></div>
+                <div class="right"><div class="muted small">{rt.tone === 'win' ? 'Vann åket' : rt.tone === 'lose' ? 'Efter' : rt.tone === 'status' ? 'Status' : ''}</div>
+                  <div class="num res {rt.tone}">{rt.text === '—' && busy ? 'I banan' : rt.text}</div></div>
+              </div>
+            </div>
+          </article>
+        {/each}
+      </div>
+
+      <Readout {conn} />
+
+      {#if conn.error}
+        <div class="note" role="alert">{conn.error}
+          {#if needsJury}
+            <div class="jury">
+              Vem kom längst i banan?
+              <button class="btn red small" onclick={() => { jury = 'red'; confirmJury(); }}>Röd</button>
+              <button class="btn blue small" onclick={() => { jury = 'blue'; confirmJury(); }}>Blå</button>
+            </div>
+          {/if}
+        </div>
+      {/if}
+
+      <div class="actions">
+        <button class="btn go" onclick={arm} disabled={busy}>Tidtagning redo (F2)</button>
+        <button class="btn primary" onclick={confirm} disabled={v?.phase !== 'both-finished'}>Bekräfta åk (Enter)</button>
+        <button class="btn" onclick={swap} disabled={busy || cur.slot.runIndex === 1}>Byt bana (B)</button>
+        <button class="btn" onclick={back} disabled={!busy}>Tillbaka till start</button>
+      </div>
+    {:else}
+      <div class="card">Alla åk är klara. Se <a href="#/live">resultatet</a>.</div>
+    {/if}
+
+    <div class="finish">
+      <div class="gate">Mållinje</div>
+      <strong class="muted small">Senast i mål · nyast överst</strong>
+      {#each s.recent as f, i (f.heatId + f.runIndex)}
+        {@const rr = resultText(f.red.result, f.blue.result)}
+        {@const br = resultText(f.blue.result, f.red.result)}
+        <div class="fin">
+          <div class="muted small">{f.heatLabel} · åk {f.runIndex + 1}
+            {#if i === 0 && !busy}<button class="link" onclick={() => undo(f.heatId)}>Ångra</button>{/if}</div>
+          <div class="pair">
+            <div class="frow red"><span>{racerName(b, f.red.racerId, 'short')}</span><strong class="tabular {rr.tone}">{rr.text}</strong></div>
+            <div class="frow blue"><span>{racerName(b, f.blue.racerId, 'short')}</span><strong class="tabular {br.tone}">{br.text}</strong></div>
+          </div>
+        </div>
+      {:else}
+        <div class="muted">Inga bekräftade åk ännu.</div>
+      {/each}
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>Oparade tider</h2>
+      <p class="muted small">Impulser som inte hör till något åk. Tilldela en till en bana för att rätta en måltid.</p>
+      {#each [...s.unpaired].reverse() as u (u.id)}
+        <div class="unp">
+          <div class="row"><strong class="tabular">{timeOfDay(u.stampUs)}</strong>
+            <span style:color={u.lane ? laneColor[u.lane] : 'var(--muted)'}>{u.lane ? `${u.lane === 'red' ? 'Röd' : 'Blå'} mål` : u.manual ? 'Manuell' : `Kanal ${u.channel}`}</span></div>
+          <div class="row">
+            <button class="btn red small" disabled={!busy} onclick={() => assign(u.id, 'red')}>Till röd</button>
+            <button class="btn blue small" disabled={!busy} onclick={() => assign(u.id, 'blue')}>Till blå</button>
+          </div>
+        </div>
+      {:else}
+        <div class="muted small">Inga oparade tider.</div>
+      {/each}
+    </div>
+    <div class="card small">
+      <h2>Klockan</h2>
+      <p>{conn.bridge?.description ?? 'Ingen brygga ansluten'}</p>
+      {#if conn.bridge?.message}<p class="muted">{conn.bridge.message}</p>{/if}
+      {#if conn.bridge?.missing?.length}<p class="note">Saknade löpnummer: {conn.bridge.missing.join(', ')}</p>{/if}
+      <p class="muted">Kanaler: start {s.channels.start ?? '–'}, röd {s.channels.red}, blå {s.channels.blue}</p>
+    </div>
+  </aside>
+</main>
+{/if}
+
+<style>
+  .pad { padding: 24px; }
+  main { max-width: 1440px; margin: 0 auto; padding: 24px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  .track { flex: 999 1 720px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+  aside { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+  aside h2 { font-size: 18px; margin-bottom: 4px; }
+  .small { font-size: 14px; }
+  .queue, .finish { display: flex; flex-direction: column; gap: 6px; }
+  .qhead { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+  .qcell { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 6px 0 12px; background: var(--bg-2); border-radius: 8px; font-size: 15px; }
+  .qcell.red, .frow.red { border-left: 4px solid var(--red); }
+  .qcell.blue, .frow.blue { border-left: 4px solid var(--blue); }
+  .qname { font-weight: 600; }
+  .qheat { margin-left: auto; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .qcell .btn { margin-left: auto; }
+  .heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding: 10px 16px; border: 2px solid var(--ink); border-radius: 12px; }
+  .h1 { font-size: 40px; line-height: 1; } .h2 { font-size: 28px; color: var(--ink-2); margin-left: 10px; }
+  .lane { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .lanehead { color: #fff; padding: 10px 16px; display: flex; justify-content: space-between; font-weight: 600; }
+  .lanebody { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  .who { display: flex; gap: 16px; align-items: center; }
+  .bib { font-size: 56px; line-height: 1; min-width: 72px; }
+  .name { font-size: 22px; font-weight: 700; line-height: 1.15; }
+  .statusrow { display: flex; gap: 8px; flex-wrap: wrap; }
+  .stbtn { min-height: 44px; min-width: 64px; padding: 0 12px; border-radius: 8px; font-size: 15px; font-weight: 600; border: 1px solid #b8c0cc; background: #fff; }
+  .stbtn[aria-pressed='true'] { background: var(--c); border-color: var(--c); color: #fff; }
+  .manual { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+  .times { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; border-top: 1px solid var(--line-2); padding-top: 12px; }
+  .right { text-align: right; }
+  .res { font-size: 40px; line-height: 1; white-space: nowrap; }
+  .win { color: var(--green); } .status { color: var(--amber); } .none { color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  .jury { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+  .fin { display: flex; flex-direction: column; gap: 4px; }
+  .frow { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 8px; font-size: 15px; }
+  .link { background: none; border: 0; color: var(--blue); text-decoration: underline; font-size: 13px; margin-left: 8px; }
+  .unp { padding: 10px 0; border-top: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 6px; }
+  .row { display: flex; justify-content: space-between; gap: 8px; }
+  .row .btn { flex: 1; }
+</style>

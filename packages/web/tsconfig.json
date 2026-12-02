@@ -1,0 +1,15 @@
+{
+  "extends": "@tsconfig/svelte/tsconfig.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["svelte", "node"],
+    "paths": { "@psl/core": ["../core/src/index.ts"], "@psl/server": ["../server/src/index.ts"] }
+  },
+  "include": ["src/**/*.ts", "src/**/*.svelte"]
+}

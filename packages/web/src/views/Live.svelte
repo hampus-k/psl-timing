@@ -1,0 +1,116 @@
+<script lang="ts">
+  import type { Heat } from '@psl/core';
+  import { formatSeconds, roundCount, roundName, scoreRun } from '@psl/core';
+  import type { Connection } from '../lib/conn.svelte';
+  import { racerName, secSv } from '../lib/format';
+
+  let { conn }: { conn: Connection } = $props();
+  const s = $derived(conn.state);
+  const b = $derived(s?.bracket ?? null);
+  let tab = $state<'stege' | 'resultat'>('stege');
+
+  const rounds = $derived.by(() => {
+    if (!b) return [];
+    const n = roundCount(b.size);
+    return Array.from({ length: n }, (_, rd) => ({
+      name: roundName(b.size, rd),
+      heats: b.heats.filter(h => h.round === rd && !h.bronze).sort((x, y) => x.index - y.index),
+    }));
+  });
+  const bronze = $derived(b?.heats.find(h => h.bronze) ?? null);
+
+  function runText(h: Heat, i: 0 | 1): string {
+    const run = h.runs[i];
+    if (!run || !b) return '';
+    const sc = scoreRun(run, i, b.penaltyUs);
+    if (sc.losesHeat) return `${racerName(b, sc.losesHeat, 'short')} ut`;
+    if (sc.bothOutRun2) return 'båda ut';
+    if (!sc.winner) return 'lika';
+    const loser = sc.winner === run.red ? run.blue : run.red;
+    const d = sc.diffUs[loser] ?? 0;
+    return `${racerName(b, sc.winner, 'short')} +${formatSeconds(d, 3)}`;
+  }
+</script>
+
+{#if !b}
+  <p class="pad">{s ? 'Ingen tävling inläst.' : 'Ansluter…'}</p>
+{:else}
+<main>
+  <div class="head">
+    <h1>{s?.name}</h1>
+    <div class="tabs no-print">
+      <button class="btn small" aria-pressed={tab === 'stege'} onclick={() => (tab = 'stege')}>Stege</button>
+      <button class="btn small" aria-pressed={tab === 'resultat'} onclick={() => (tab = 'resultat')}>Resultatlista</button>
+      <button class="btn small" onclick={() => print()}>Skriv ut / spara som PDF</button>
+    </div>
+  </div>
+
+  {#if tab === 'stege'}
+    <div class="bracket">
+      {#each rounds as r}
+        <section class="round">
+          <h2>{r.name}</h2>
+          {#each r.heats as h (h.id)}
+            <div class="heat" class:done={!!h.winner}>
+              {#each [h.top, h.bottom] as id}
+                <div class="slot" class:winner={!!id && h.winner === id} class:loser={!!id && h.loser === id}>
+                  <span>{id ? racerName(b, id, 'short') : h.walkover ? '—' : '…'}</span>
+                </div>
+              {/each}
+              {#if h.runs[0]}<div class="runs">Åk 1: {runText(h, 0)}{#if h.runs[1]}<br />Åk 2: {runText(h, 1)}{/if}</div>{/if}
+              {#if h.walkover && h.winner}<div class="runs">Utan motståndare</div>{/if}
+            </div>
+          {/each}
+        </section>
+      {/each}
+      {#if bronze}
+        <section class="round">
+          <h2>Lilla finalen</h2>
+          <div class="heat">
+            {#each [bronze.top, bronze.bottom] as id}
+              <div class="slot" class:winner={!!id && bronze.winner === id}><span>{id ? racerName(b, id, 'short') : '…'}</span></div>
+            {/each}
+            {#if bronze.runs[0]}<div class="runs">Åk 1: {runText(bronze, 0)}{#if bronze.runs[1]}<br />Åk 2: {runText(bronze, 1)}{/if}</div>{/if}
+          </div>
+        </section>
+      {/if}
+    </div>
+  {:else}
+    <table>
+      <thead><tr><th>Plac</th><th>Startnr</th><th>Namn</th><th>Klubb</th><th>Utslagen i</th><th>Differens</th></tr></thead>
+      <tbody>
+        {#each s!.ranking as r (r.racerId)}
+          <tr><td class="tabular">{r.place}</td><td class="tabular">{r.bib}</td><td>{r.name}</td><td>{r.club}</td><td>{r.stage}</td>
+            <td class="tabular">{r.totalUs !== null ? secSv(r.totalUs, 3) : ''}</td></tr>
+        {:else}
+          <tr><td colspan="6" class="muted">Inga placeringar ännu.</td></tr>
+        {/each}
+      </tbody>
+    </table>
+    <p class="muted small">Placeringar enligt 618.29: utslagna i samma omgång rangordnas på lägst sammanlagd differens.</p>
+  {/if}
+</main>
+{/if}
+
+<style>
+  .pad { padding: 24px; }
+  main { padding: 24px; max-width: 1600px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; align-items: center; }
+  h1 { font-size: 26px; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+  .tabs .btn[aria-pressed='true'] { background: var(--ink); color: #fff; }
+  .bracket { display: flex; gap: 16px; overflow-x: auto; align-items: stretch; }
+  .round { display: flex; flex-direction: column; justify-content: space-around; gap: 10px; min-width: 200px; }
+  .round h2 { font-size: 15px; color: var(--muted); }
+  .heat { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-size: 14px; }
+  .slot { padding: 6px 10px; border-bottom: 1px solid var(--line-2); }
+  .winner { font-weight: 700; background: #ecfdf3; }
+  .loser { color: var(--muted); }
+  .runs { padding: 4px 10px; font-size: 12px; color: var(--muted); }
+  .small { font-size: 14px; }
+  @media print {
+    :global(header), .no-print { display: none !important; }
+    main { padding: 0; }
+    .bracket { overflow: visible; }
+  }
+</style>

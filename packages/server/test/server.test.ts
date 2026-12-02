@@ -1,0 +1,189 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import WebSocket from 'ws';
+import type { Racer } from '@psl/core';
+import { App, Competition, EventStore, OffsetEstimator, startServer, type ClockTime, type CompetitionEvent, type ServerMessage, type Snapshot } from '../src/index.js';
+
+const racers = (n: number): Racer[] =>
+  Array.from({ length: n }, (_, i) => ({ id: `r${i + 1}`, bib: i + 1, firstName: `F${i + 1}`, lastName: `E${i + 1}`, club: 'SK' }));
+
+const setup: CompetitionEvent = { t: 'setup', name: 'Test-PSL', penaltyUs: 500_000, racers: racers(4), channels: { start: 1, red: 2, blue: 3 } };
+
+let seq = 0;
+const time = (channel: number, stampUs: number, extra: Partial<ClockTime> = {}): CompetitionEvent =>
+  ({ t: 'impulse', time: { stampUs, channel, seq: ++seq, manual: false, recalled: false, receivedAtMs: Date.now(), source: 'test', ...extra } });
+
+const T0 = 9_000 * 86_400_000_000;
+
+describe('Competition', () => {
+  it('kör ett åk med målgångar i omvänd ordning och bekräftar', () => {
+    const c = new Competition();
+    c.apply(setup);
+    const s0 = c.snapshot();
+    expect(s0.current?.slot).toEqual({ heatId: 'R0H0', runIndex: 0 });
+    expect(s0.current?.lanes).toEqual({ red: 'r1', blue: 'r4' });
+    c.apply({ t: 'arm' });
+    c.apply(time(1, T0));
+    // Blå var först enligt stämpeln men paketet kom sist.
+    c.apply(time(2, T0 + 30_120_000));
+    c.apply(time(3, T0 + 30_000_000));
+    const v = c.snapshot().current!.view;
+    expect(v.phase).toBe('both-finished');
+    expect(v.first).toBe('blue');
+    expect(v.diffUs).toBe(120_000);
+    expect(v.reordered).toBe(true);
+    expect(c.snapshot().current!.startUs).toBe(T0);
+    c.apply({ t: 'confirm' });
+    const s = c.snapshot();
+    expect(s.recent[0]).toMatchObject({ heatId: 'R0H0', runIndex: 0, first: 'blue', diffUs: 120_000 });
+    expect(s.current?.slot).toEqual({ heatId: 'R0H1', runIndex: 0 });
+  });
+
+  it('ignorerar dubbletter av samma impuls', () => {
+    const c = new Competition();
+    c.apply(setup); c.apply({ t: 'arm' });
+    const e = time(2, T0 + 1);
+    c.apply(e); c.apply(e);
+    expect(c.lastImpulseDuplicate).toBe(true);
+    expect(c.snapshot().unpaired).toHaveLength(0);
+  });
+
+  it('lägger okänd kanal och extra målgångar som oparade och kan tilldela dem', () => {
+    const c = new Competition();
+    c.apply(setup); c.apply({ t: 'arm' });
+    c.apply(time(2, T0 + 10));
+    c.apply(time(2, T0 + 20)); // andra impulsen i röd
+    c.apply(time(9, T0 + 30));
+    const u = c.snapshot().unpaired;
+    expect(u.map(x => x.channel)).toEqual([2, 9]);
+    c.apply({ t: 'assign', unpairedId: u[1]!.id, lane: 'blue' });
+    const s = c.snapshot();
+    expect(s.current!.view.blue).toMatchObject({ status: 'OK', finishUs: T0 + 30, manual: true });
+    expect(s.unpaired).toHaveLength(1);
+  });
+
+  it('backa till start behåller tiderna som oparade', () => {
+    const c = new Competition();
+    c.apply(setup); c.apply({ t: 'arm' });
+    c.apply(time(2, T0 + 10));
+    c.apply({ t: 'reset' });
+    expect(c.snapshot().current!.view.phase).toBe('idle');
+    expect(c.snapshot().unpaired).toHaveLength(1);
+  });
+
+  it('manuell måltid och status', () => {
+    const c = new Competition();
+    c.apply(setup); c.apply({ t: 'arm' });
+    c.apply({ t: 'manualFinish', lane: 'red', stampUs: T0 + 5 });
+    c.apply({ t: 'status', lane: 'blue', status: 'DNF' });
+    expect(c.snapshot().current!.view.phase).toBe('both-finished');
+    c.apply({ t: 'confirm' });
+    expect(c.snapshot().recent[0]!.blue.result.status).toBe('DNF');
+  });
+
+  it('operatören kan välja ett annat par och ångra ett åk', () => {
+    const c = new Competition();
+    c.apply(setup);
+    c.apply({ t: 'select', heatId: 'R0H1', runIndex: 0 });
+    expect(c.snapshot().current!.slot.heatId).toBe('R0H1');
+    c.apply({ t: 'arm' });
+    expect(() => c.apply({ t: 'select', heatId: 'R0H0', runIndex: 0 })).toThrow(/Bekräfta/);
+    c.apply(time(2, T0 + 1)); c.apply(time(3, T0 + 2)); c.apply({ t: 'confirm' });
+    expect(c.snapshot().current!.slot.heatId).toBe('R0H0');
+    c.apply({ t: 'undo', heatId: 'R0H1' });
+    expect(c.snapshot().current!.slot).toEqual({ heatId: 'R0H1', runIndex: 0 });
+    expect(c.snapshot().recent).toHaveLength(0);
+  });
+
+  it('kastar och lämnar läget orört vid otillåten händelse', () => {
+    const c = new Competition();
+    c.apply(setup);
+    const v = c.version;
+    expect(() => c.apply({ t: 'confirm' })).toThrow();
+    expect(c.version).toBe(v);
+  });
+});
+
+describe('OffsetEstimator', () => {
+  it('tar största provet (minst fördröjning)', () => {
+    const o = new OffsetEstimator();
+    o.add(1_000_000, 900_000 + 50_000);
+    o.add(2_000_000, 1_900_000 + 3_000);
+    expect(o.offsetUs).toBe(97_000);
+  });
+});
+
+let dir = '';
+afterEach(() => { if (dir) rmSync(dir, { recursive: true, force: true }); dir = ''; });
+
+describe('Händelselogg', () => {
+  it('återskapar samma läge efter omstart', () => {
+    dir = mkdtempSync(join(tmpdir(), 'psl-'));
+    const path = join(dir, 't.db');
+    const a = new App(new EventStore(path));
+    a.dispatch(setup); a.dispatch({ t: 'arm' });
+    a.dispatch(time(3, T0 + 2)); a.dispatch(time(2, T0 + 1));
+    const dup = time(2, T0 + 9); a.dispatch(dup);
+    expect(a.dispatch(dup)).toBe(false);
+    const before = a.comp.snapshot();
+    a.store.close();
+
+    const b = new App(new EventStore(path));
+    expect(b.store.count()).toBe(5);
+    const after = b.comp.snapshot();
+    expect({ ...after, clockOffsetUs: 0 }).toEqual({ ...before, clockOffsetUs: 0 });
+    b.store.close();
+  });
+});
+
+describe('WebSocket', () => {
+  it('bryggan skickar tider, operatören bekräftar, alla får nytt läge', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'psl-'));
+    const app = new App(new EventStore(join(dir, 'w.db')));
+    const srv = startServer(app, { port: 0, host: '127.0.0.1', operatorToken: 'abc' });
+    await new Promise(r => srv.http.once('listening', r));
+    const port = (srv.http.address() as { port: number }).port;
+
+    const open = async (role: string) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+      const inbox: ServerMessage[] = [];
+      ws.on('message', d => inbox.push(JSON.parse(String(d)) as ServerMessage));
+      await new Promise(r => ws.once('open', r));
+      ws.send(JSON.stringify({ type: 'hello', role }));
+      return { ws, inbox };
+    };
+    const until = async <T>(f: () => T | undefined): Promise<T> => {
+      for (let i = 0; i < 200; i++) { const v = f(); if (v !== undefined) return v; await new Promise(r => setTimeout(r, 5)); }
+      throw new Error('timeout');
+    };
+    const op = await open('operator');
+    const br = await open('bridge');
+    const view = await open('viewer');
+
+    op.ws.send(JSON.stringify({ type: 'cmd', id: 1, event: setup }));
+    op.ws.send(JSON.stringify({ type: 'cmd', id: 2, event: { t: 'arm' } }));
+    await until(() => op.inbox.find(m => m.type === 'ack' && m.id === 2));
+    for (const [i, e] of [time(2, T0 + 5), time(3, T0 + 7)].entries()) {
+      br.ws.send(JSON.stringify({ type: 'time', id: i, time: (e as { time: ClockTime }).time }));
+    }
+    await until(() => br.inbox.find(m => m.type === 'ack' && m.id === 1));
+    // Läsaren får inte ändra.
+    view.ws.send(JSON.stringify({ type: 'cmd', id: 9, event: { t: 'confirm' } }));
+    const denied = await until(() => view.inbox.find(m => m.type === 'ack' && m.id === 9));
+    expect(denied).toMatchObject({ ok: false });
+
+    op.ws.send(JSON.stringify({ type: 'cmd', id: 3, event: { t: 'confirm' } }));
+    await until(() => op.inbox.find(m => m.type === 'ack' && m.id === 3));
+    const last = await until(() => {
+      const s = [...view.inbox].reverse().find((m): m is { type: 'state'; state: Snapshot } => m.type === 'state');
+      return s && s.state.recent.length === 1 ? s.state : undefined;
+    });
+    expect(last.recent[0]).toMatchObject({ first: 'red', diffUs: 2 });
+
+    for (const c of [op, br, view]) c.ws.close();
+    await srv.close();
+    app.store.close();
+  });
+});

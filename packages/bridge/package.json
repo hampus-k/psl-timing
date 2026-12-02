@@ -1,0 +1,20 @@
+{
+  "name": "@psl/bridge",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Brygga mellan FDS TBox (USB, serieport eller BLE) och tävlingsservern",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": { "psl-bridge": "./dist/cli.js" },
+  "dependencies": {
+    "@psl/fds": "0.1.0",
+    "serialport": "^13.0.0",
+    "ws": "^8.18.3"
+  },
+  "optionalDependencies": {
+    "@stoprocent/noble": "^2.8.0"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.1"
+  }
+}

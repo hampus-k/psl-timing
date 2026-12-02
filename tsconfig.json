@@ -1,0 +1,17 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/core"
+    },
+    {
+      "path": "packages/fds"
+    },
+    {
+      "path": "packages/server"
+    },
+    {
+      "path": "packages/bridge"
+    }
+  ]
+}

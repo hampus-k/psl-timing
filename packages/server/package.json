@@ -1,0 +1,16 @@
+{
+  "name": "@psl/server",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Tävlingsserver: händelselogg i SQLite, tävlingstillstånd och WebSocket till klienter och brygga",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": { "psl-server": "./dist/cli.js" },
+  "dependencies": {
+    "@psl/core": "0.1.0",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.1"
+  }
+}

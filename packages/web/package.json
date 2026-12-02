@@ -1,0 +1,26 @@
+{
+  "name": "@psl/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Webbklient: tidtagning, startlista, speaker och liveresultat",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "^5.2.8",
+    "@fontsource/barlow-semi-condensed": "^5.2.7",
+    "read-excel-file": "^9.3.20"
+  },
+  "devDependencies": {
+    "@psl/core": "0.1.0",
+    "@psl/server": "0.1.0",
+    "@sveltejs/vite-plugin-svelte": "^7.3.2",
+    "@tsconfig/svelte": "^5.0.9",
+    "svelte": "^5.59.2",
+    "svelte-check": "^4.7.9",
+    "vite": "^8.4.1"
+  }
+}

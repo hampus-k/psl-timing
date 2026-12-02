@@ -1,0 +1,9 @@
+{
+  "name": "@psl/fds",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Protokolltolkar för FDS TBox: FDS-Binary, FDS-Timer (Tag Heuer-kompatibel) och BLE",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } }
+}
