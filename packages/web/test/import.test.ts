@@ -25,3 +25,14 @@ describe('Import av startlista', () => {
     expect(r.warnings[0]).toMatch(/rubrikrad/);
   });
 });
+
+describe('Exempelfilen', () => {
+  it('exempel/demotävling.csv går att läsa in', async () => {
+    const { readFileSync } = await import('node:fs');
+    const text = readFileSync(new URL('../../../exempel/demotävling.csv', import.meta.url), 'utf8');
+    const r = rowsToRacers(parseCsv(text));
+    expect(r.warnings).toEqual([]);
+    expect(r.racers).toHaveLength(16);
+    expect(r.racers[12]).toMatchObject({ bib: 13, firstName: 'Viktor', lastName: 'Åberg', club: 'Vemdalens IK' });
+  });
+});

@@ -30,7 +30,8 @@ npm run server            # http://localhost:8080
 npm run demo              # simulerad TBox, en målgång var 10:e sekund
 ```
 
-Öppna http://localhost:8080/#/start, välj "Använd exempellista" och "Skapa stegen".
+Öppna http://localhost:8080/#/start och läs in `exempel/demotävling.csv` (16 åkare),
+eller välj "Använd exempellista" (8 åkare). Tryck sedan "Skapa stegen".
 Gå sedan till Tidtagning och tryck Tidtagning redo (F2).
 
 ## Riktig klocka
