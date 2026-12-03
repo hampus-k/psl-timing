@@ -30,12 +30,15 @@
 
   {#each rankings as c (c.className)}
     {@const q = c.ladderSize / 4}
-    <section class="cls">
-      <h2>{c.className}</h2>
-      <p class="meta">{c.ranked.length} rankade · {c.ranked.length >= 2 ? `${c.ladderSize}-stege` : 'för få för en stege'}{mode === 'report' && rule === 'msr' && c.ranked.length >= 2 ? ` · ${q} platser per steg (stegens storlek / 4)` : ''}{c.prequalSlots ? ` · förkval om ${c.prequalSlots} platser` : ''}{c.excluded.length ? ` · ${c.excluded.length} ej med` : ''}</p>
+    {@const cols = mode === 'list' ? 5 : rule === 'msr' ? 7 : 5}
+    {#snippet title()}
+      <tr class="title"><th colspan={cols}><h2>{c.className}</h2> <span class="meta">{c.ranked.length} rankade · {c.ranked.length >= 2 ? `${c.ladderSize}-stege` : 'för få för en stege'}{mode === 'report' && rule === 'msr' && c.ranked.length >= 2 ? ` · ${q} platser per steg (stegens storlek / 4)` : ''}{c.prequalSlots ? ` · förkval om ${c.prequalSlots} platser` : ''}{c.excluded.length ? ` · ${c.excluded.length} ej med` : ''}</span></th></tr>
+    {/snippet}
+    <!-- Ryms klassen på en sida hålls den ihop; annars får den börja direkt och delas, med rubriken upprepad. -->
+    <section class="cls" class:keep={c.ranked.length + c.excluded.length <= (mode === 'list' ? 34 : 20)}>
       {#if mode === 'list'}
         <table>
-          <thead><tr><th class="n">Rank</th><th class="n">Nr</th><th>Namn</th><th>Klubb</th><th class="chk">Hämtad</th></tr></thead>
+          <thead>{@render title()}<tr><th class="n">Rank</th><th class="n">Nr</th><th>Namn</th><th>Klubb</th><th class="chk">Hämtad</th></tr></thead>
           <tbody>
             {#each c.ranked as r (r.id)}
               <tr><td class="n">{r.rank}</td><td class="n big">{r.bib}</td><td>{r.lastName}, {r.firstName}{#if r.prequal} <em>(förkval)</em>{/if}</td><td>{r.club}</td><td class="chk"><span class="box"></span></td></tr>
@@ -45,7 +48,7 @@
       {:else}
         {@const p = prequalResult(c)}
         <table>
-          <thead><tr><th class="n">Rank</th><th class="n">Nr</th><th>Namn</th><th>Klubb</th>{#if rule === 'msr'}<th class="n">Åk 1</th><th class="n">Åk 2</th>{/if}<th>Hur rankad</th></tr></thead>
+          <thead>{@render title()}<tr><th class="n">Rank</th><th class="n">Nr</th><th>Namn</th><th>Klubb</th>{#if rule === 'msr'}<th class="n">Åk 1</th><th class="n">Åk 2</th>{/if}<th>Hur rankad</th></tr></thead>
           <tbody>
             {#each c.ranked as r (r.id)}
               <tr class:pq={r.prequal}><td class="n">{r.rank}</td><td class="n">{r.bib}</td><td>{r.lastName}, {r.firstName}{#if r.manual} <em>(för hand)</em>{:else if r.slBib && r.slBib !== r.bib} <em>(SL-nr {r.slBib})</em>{/if}</td><td>{r.club}</td>
@@ -55,7 +58,7 @@
           </tbody>
         </table>
         {#if c.excluded.length}
-          <h3>Ej med i rankingen</h3>
+          <h3>{c.className}: ej med i rankingen</h3>
           <table>
             <tbody>
               {#each c.excluded as x (x.entry.id)}
@@ -100,9 +103,12 @@
   }
   .phead { border-bottom: 2px solid #000; margin-bottom: 10px; padding-bottom: 6px; }
   h1 { font-size: 18pt; }
-  h2 { font-size: 14pt; margin: 14px 0 2px; break-after: avoid; }
+  h2 { font-size: 14pt; margin: 0; display: inline; }
+  .cls { margin-top: 14px; }
+  .cls.keep { break-inside: avoid; page-break-inside: avoid; }
+  tr.title th { border-bottom: none; padding: 0 0 2px; font-weight: 700; }
   h3 { font-size: 11pt; margin: 8px 0 2px; }
-  .meta { margin: 0 0 4px; color: #333; }
+  .meta { margin: 0 0 4px 8px; color: #333; font-weight: 400; font-size: 10pt; }
   table { width: 100%; border-collapse: collapse; }
   th, td { border-bottom: 1px solid #bbb; padding: 3px 6px; text-align: left; vertical-align: top; }
   tr { break-inside: avoid; }
