@@ -35,7 +35,7 @@ export function readout(s: Snapshot | null, clockNowUs: number | null, penaltyUs
     const r = v[lane];
     return { label: 'Ensamåk klart', big: r.status === 'OK' ? 'I mål' : r.status, sub: 'Åkaren går vidare utan åk 2 (618.10). Kontrollera och bekräfta.', rolling: false };
   }
-  if (v.phase === 'idle') return { label: 'Inte redo', big: '—', sub: `Kontrollera att rätt par står i rätt bana och tryck Tidtagning redo.${carryNote}`, rolling: false };
+  if (v.phase === 'idle') return { label: 'Inte redo', big: '—', sub: `Kontrollera att rätt åkare står i rätt bana och tryck Tidtagning redo.${carryNote}`, rolling: false };
   if (v.phase === 'armed') {
     if (c.startUs !== null && clockNowUs !== null) {
       return { label: 'Åktid sedan start', big: formatSeconds(Math.max(0, clockNowUs - c.startUs), 2), sub: `Väntar på första målgång.${carryNote}`, rolling: true };
@@ -55,13 +55,13 @@ export function readout(s: Snapshot | null, clockNowUs: number | null, penaltyUs
   const o = outcome(s);
   const laneSv = (l: 'red' | 'blue') => (l === 'red' ? 'Röd' : 'Blå');
   const tot = runNo === 2 && o.totals ? ` Sammanlagt med påslag: röd +${formatSeconds(o.totals.red, 3)}, blå +${formatSeconds(o.totals.blue, 3)}.` : '';
-  const heat = runNo === 2 && o.heatWinner ? ` ${laneSv(o.heatWinner)} bana vinner heatet (${o.heatReason.replace(/ \(618[^)]*\)/, '').toLowerCase()}).${tot}` : '';
+  const heat = runNo === 2 && o.heatWinner ? ` ${laneSv(o.heatWinner)} bana vinner matchen (${o.heatReason.replace(/ \(618[^)]*\)/, '').toLowerCase()}).${tot}` : '';
   if (v.diffUs !== null) {
     const capped = runNo === 1 && v.diffUs > penaltyUs ? ` Begränsas till tidspåslaget ${formatSeconds(penaltyUs, 2).replace('.', ',')} s i åk 1.` : '';
     const reord = v.reordered ? ' Målgångarna kom i omvänd ordning från klockan; ordningen följer stämplarna.' : '';
     return { label: 'Differens från klockan', big: `+${formatSeconds(v.diffUs, 3)}`, sub: `${v.first === 'red' ? 'Röd' : 'Blå'} bana vann åket.${heat}${capped}${reord} Kontrollera och bekräfta.`, rolling: false };
   }
   const big = !rOk && !bOk ? 'Båda' : !rOk ? `Röd ${v.red.status}` : `Blå ${v.blue.status}`;
-  const sub = runNo === 1 ? `I åk 1 ger fel eller fall tidspåslaget ${formatSeconds(penaltyUs, 2).replace('.', ',')} s (618.24, 618.28).` : 'I åk 2 förlorar den som gör fel heatet (618.24).';
+  const sub = runNo === 1 ? `I åk 1 ger fel eller fall tidspåslaget ${formatSeconds(penaltyUs, 2).replace('.', ',')} s (618.24, 618.28).` : 'I åk 2 förlorar den som gör fel matchen (618.24).';
   return { label: 'Åket avgjort på status', big, sub: sub + heat, rolling: false };
 }

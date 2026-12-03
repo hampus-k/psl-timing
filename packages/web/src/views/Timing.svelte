@@ -77,8 +77,8 @@
     if (h.winner) {
       const r = roundCount(b.size);
       const next = !h.bronze && h.round + 1 < r ? getHeat(b, heatId(h.round + 1, h.index >> 1)) : null;
-      if (next?.runs[0]) out.push('Nästa heat har redan börjat. Kör om det först.');
-      else if (next) out.push(`${racerName(b, h.winner, 'short')} tas bort från nästa heat tills heatet är avgjort igen.`);
+      if (next?.runs[0]) out.push('Nästa match har redan börjat. Kör om den först.');
+      else if (next) out.push(`${racerName(b, h.winner, 'short')} tas bort från nästa match tills matchen är avgjord igen.`);
     }
     return out;
   }
@@ -239,7 +239,7 @@
           {#if marked === key && !f.voided}
             {@const w = rerunWarnings(f)}
             <div class="rerun" role="group" aria-label="Kör om">
-              <div><strong>Kör om heat {f.heatNo} åk {f.runIndex + 1}?</strong> Tiderna stryks (de finns kvar i loggen) och åket flyttas till start.
+              <div><strong>Kör om heat {f.heatNo} (åk {f.runIndex + 1})?</strong> Tiderna stryks (de finns kvar i loggen) och åket flyttas till start.
                 {#each w as line}<div class="small">{line}</div>{/each}</div>
               <div class="row">
                 <button class="btn primary small" disabled={busy} onclick={() => rerun(f)}>Kör om</button>

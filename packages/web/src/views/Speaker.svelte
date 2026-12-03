@@ -24,7 +24,7 @@
   function history(id: string): string {
     if (!b) return '';
     const h = [...b.heats].reverse().find(x => x.winner === id && !x.walkover && !x.solo);
-    if (!h) return b.heats.some(x => (x.walkover || x.solo) && x.winner === id) ? 'Gick vidare utan motståndare' : 'Första heatet';
+    if (!h) return b.heats.some(x => (x.walkover || x.solo) && x.winner === id) ? 'Gick vidare utan motståndare' : 'Första matchen';
     const opp = h.top === id ? h.bottom : h.top;
     return `${h.bronze ? 'Lilla finalen' : roundName(b.size, h.round)}: slog ${racerName(b, opp, 'short')}`;
   }
@@ -80,7 +80,7 @@
   {/if}
   <section class="bottom">
     {#if last}
-      <div class="card"><div class="muted">Förra paret</div>
+      <div class="card"><div class="muted">Förra heatet</div>
         {#if !last.red.racerId || !last.blue.racerId}
         <div class="big">Heat {last.heatNo}: {racerName(bracketOf(s, last.classId), last.red.racerId || last.blue.racerId)} åkte ensam och gick vidare</div>
         {:else}
@@ -92,12 +92,12 @@
       {@const nb = bracketOf(s, next.classId)}
       {@const h = nb ? getHeat(nb, next.heatId) : null}
       {#if nb && h}
-      <div class="card"><div class="muted">Nästa par på start</div>
+      <div class="card"><div class="muted">Nästa heat på start</div>
         <div class="big">Heat {next.heatNo}{multiClass(s) ? ` (${s?.classes.find(c => c.id === next.classId)?.name})` : ''} åk {next.runIndex + 1}: {racerName(nb, h.top, 'short')} – {h.solo ? 'ensamåk' : racerName(nb, h.bottom, 'short')}</div></div>
       {/if}
     {/if}
     <div class="card"><div class="muted">Regel att nämna</div>
-      Ett fel i åk 1 kostar tidspåslaget {secSv(s!.penaltyUs)}. Ett fel i åk 2 förlorar heatet.</div>
+      Ett fel i åk 1 kostar tidspåslaget {secSv(s!.penaltyUs)}. Ett fel i åk 2 förlorar matchen.</div>
   </section>
 </main>
 {/if}

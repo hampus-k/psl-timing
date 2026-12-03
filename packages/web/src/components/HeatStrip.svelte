@@ -27,7 +27,7 @@
     if (view.phase !== 'both-finished') return { lane: null as Lane | null, text: view.phase === 'idle' ? 'Inte startat' : 'Pågår' };
     const r = view.red.status, b = view.blue.status;
     if (r !== 'OK' && b !== 'OK') return { lane: null, text: 'Båda ur' };
-    if (r !== 'OK' || b !== 'OK') { const l: Lane = r !== 'OK' ? 'red' : 'blue'; return { lane: null, text: `${names[l]} ${view[l].status}, förlorar heatet` }; }
+    if (r !== 'OK' || b !== 'OK') { const l: Lane = r !== 'OK' ? 'red' : 'blue'; return { lane: null, text: `${names[l]} ${view[l].status}, förlorar matchen` }; }
     if (view.first && view.diffUs !== null) return { lane: view.first, text: `${names[view.first]} före med ${s3(view.diffUs)} s` };
     return { lane: null, text: 'Lika' };
   });
@@ -38,7 +38,7 @@
       const margin = Math.abs(out.totals.red - out.totals.blue);
       return { lane: w, text: `${names[w]} vinner med ${s3(margin)} s` };
     }
-    return { lane: w, text: `${names[w]} vinner heatet`, note: out.heatReason };
+    return { lane: w, text: `${names[w]} vinner matchen`, note: out.heatReason };
   });
 </script>
 

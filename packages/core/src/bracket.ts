@@ -145,7 +145,7 @@ function resolveWalkover(b: Bracket, h: Heat): void {
     h.winner = present[0]!; h.walkover = true; h.reason = 'Saknar motståndare (618.10)';
     advance(b, h);
   } else if (present.length === 0 && feedersDone(b, h)) {
-    h.walkover = true; h.reason = 'Tomt heat';
+    h.walkover = true; h.reason = 'Tom match';
     advance(b, h);
   }
 }
@@ -255,7 +255,7 @@ export function undoRun(b: Bracket, id: string): void {
  */
 export function rerunRun(b: Bracket, id: string, runIndex: 0 | 1): (0 | 1)[] {
   const h = getHeat(b, id);
-  if (!h.runs[runIndex]) throw new Error(`Åk ${runIndex + 1} i heatet är inte kört`);
+  if (!h.runs[runIndex]) throw new Error(`Åk ${runIndex + 1} i matchen är inte kört`);
   retract(b, h, 'kör om det först');
   const cleared: (0 | 1)[] = runIndex === 0 && h.runs[1] ? [0, 1] : [runIndex];
   for (const i of cleared) h.runs[i] = null;
@@ -269,7 +269,7 @@ function retract(b: Bracket, h: Heat, hint: string): void {
   const rounds = roundCount(b.size);
   const next = !h.bronze && h.round + 1 < rounds ? getHeat(b, heatId(h.round + 1, h.index >> 1)) : null;
   const br = !h.bronze && h.round === rounds - 2 ? b.heats.find(x => x.bronze) ?? null : null;
-  if (next?.runs[0]) throw new Error(`Nästa heat (${next.round === rounds - 1 ? 'finalen' : roundName(b.size, next.round)}) har redan börjat, ${hint}`);
+  if (next?.runs[0]) throw new Error(`Nästa match (${next.round === rounds - 1 ? 'finalen' : roundName(b.size, next.round)}) har redan börjat, ${hint}`);
   if (br?.runs[0]) throw new Error(`Lilla finalen har redan börjat, ${hint}`);
   if (next) {
     if (next.top === h.winner) next.top = null; else if (next.bottom === h.winner) next.bottom = null;

@@ -6,7 +6,7 @@ import type { Snapshot } from '@psl/server';
 export function heatName(b: Bracket, h: Heat): string {
   if (h.bronze) return 'Lilla finalen';
   if (h.round === roundCount(b.size) - 1) return 'Final';
-  return `${roundName(b.size, h.round)}, par ${h.index + 1}`;
+  return `${roundName(b.size, h.round)}, match ${h.index + 1}`;
 }
 
 export function bracketOf(s: Snapshot | null, classId: string): Bracket | null {

@@ -77,7 +77,7 @@ export function outcome(s: Snapshot | null): Outcome {
 /** Etikett för vinnarbanan. */
 export function winLabel(o: Outcome, lane: Lane, runIndex: 0 | 1): string {
   if (o.solo) return o.runWinner === lane ? 'Går vidare' : '';
-  if (runIndex === 1 && o.heatWinner === lane) return 'Vinner heatet';
+  if (runIndex === 1 && o.heatWinner === lane) return 'Vinner matchen';
   if (o.runWinner === lane) return runIndex === 0 ? 'Vann åk 1' : 'Vann åk 2';
   return '';
 }

@@ -106,7 +106,7 @@
     </div>
     {#snippet heatCard(h: Heat)}
       <div class="heat" class:done={!!h.winner}>
-        {#if heatNo.get(h.id)}<div class="no">Heat {heatNo.get(h.id)}</div>{/if}
+        {#if heatNo.get(h.id)}<div class="no">{heatNo.get(h.id)?.includes(' och ') ? 'Match: heat' : 'Heat'} {heatNo.get(h.id)}</div>{/if}
         {#each [h.top, h.bottom] as id}
           <div class="slot" class:winner={!!id && h.winner === id} class:loser={!!id && h.loser === id}>
             <span>{id ? racerName(b, id, 'short') : h.walkover || h.solo ? '—' : '…'}</span>
