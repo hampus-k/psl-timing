@@ -34,15 +34,18 @@ export function slotLabel(s: Snapshot | null, slot: ScheduledRun): string {
   return multiClass(s) ? `${classNameOf(s, slot.classId)} · ${heatName(b, h)}` : heatName(b, h);
 }
 
-/** Heat i hela tävlingen: totalt antal (utan walk over) och hur många som är klara. */
+/**
+ * Heat i hela tävlingen (ett heat = ett åk): totalt antal och hur många som är körda.
+ * Walk over räknas inte. Ensamåk är ett heat; dess åk 2 utgår och räknas inte.
+ */
 export function progress(s: Snapshot | null): { total: number; done: number } {
   if (!s) return { total: 0, done: 0 };
-  const heats = new Map<number, { classId: string; heatId: string }>();
-  for (const r of s.schedule) heats.set(r.heatNo, { classId: r.classId, heatId: r.heatId });
-  let done = 0;
-  for (const { classId, heatId } of heats.values()) {
-    const h = bracketOf(s, classId)?.heats.find(x => x.id === heatId);
-    if (h?.runs[1] || h?.winner) done++;
+  let total = 0, done = 0;
+  for (const r of s.schedule) {
+    const h = bracketOf(s, r.classId)?.heats.find(x => x.id === r.heatId);
+    if (!h || h.walkover || (h.solo && r.runIndex === 1)) continue;
+    total++;
+    if (h.runs[r.runIndex]) done++;
   }
-  return { total: heats.size, done };
+  return { total, done };
 }

@@ -14,7 +14,14 @@
   $effect(() => { if (!s?.classes.some(c => c.id === classId) && s?.classes[0]) classId = s.classes[0].id; });
   let tab = $state<'stege' | 'resultat' | 'schema'>('stege');
   /** Heatnummer i körordning för vald klass. */
-  const heatNo = $derived(new Map((s?.schedule ?? []).filter(r => r.classId === cls?.id).map(r => [r.heatId, r.heatNo])));
+  const heatNo = $derived.by(() => {
+    const m = new Map<string, string>();
+    for (const r of s?.schedule ?? []) {
+      if (r.classId !== cls?.id) continue;
+      m.set(r.heatId, m.has(r.heatId) ? `${m.get(r.heatId)} och ${r.heatNo}` : String(r.heatNo));
+    }
+    return m;
+  });
   const runs = $derived((s?.schedule ?? []).map(r => {
     const bb = s?.classes.find(c => c.id === r.classId)?.bracket;
     const h = bb?.heats.find(x => x.id === r.heatId);
@@ -112,7 +119,7 @@
     {/snippet}
   {:else if tab === 'schema'}
     {@const pr = progress(s)}
-    <p><strong>{pr.done} av {pr.total} heat klara</strong> ({pr.total - pr.done} kvar, {pr.total ? Math.round(100 * pr.done / pr.total) : 0} %). Walk over-heat räknas inte; ensamåk räknas.</p>
+    <p><strong>{pr.done} av {pr.total} heat klara</strong> ({pr.total - pr.done} kvar, {pr.total ? Math.round(100 * pr.done / pr.total) : 0} %). Ett heat är ett åk. Walk over räknas inte, och ett ensamåk är ett heat.</p>
     <table>
       <thead><tr><th>Heat</th><th>Åk</th><th>Klass och omgång</th><th>Röd/blå</th><th></th></tr></thead>
       <tbody>

@@ -56,13 +56,8 @@ export function buildSchedule(classes: readonly ClassLadder[]): ScheduledRun[] {
       for (const g of groups) for (const { c, heats } of g) for (const h of heats) if (runIndex === 0 || !h.solo) order.push({ classId: c.id, heatId: h.id, runIndex });
     }
   }
-  const numbers = new Map<string, number>();
-  let next = 1;
-  return order.map(s => {
-    const key = `${s.classId}/${s.heatId}`;
-    if (!numbers.has(key)) numbers.set(key, next++);
-    return { ...s, heatNo: numbers.get(key)! };
-  });
+  // Ett heat är ett åk (två åkare eller ensamåk): åk 1 och åk 2 i ett par har var sitt nummer.
+  return order.map((s, i) => ({ ...s, heatNo: i + 1 }));
 }
 
 /**

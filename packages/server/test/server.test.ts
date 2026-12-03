@@ -183,7 +183,7 @@ describe('Flera klasser', () => {
     // 12 i 16-stege: 4 walk over, 4 riktiga heat i första omgången (nivå 4).
     expect(s.schedule.filter(x => x.classId === 'L' && x.heatId.startsWith('R0'))).toHaveLength(8);
     const firstS = s.schedule.find(x => x.classId === 'S')!;
-    expect(firstS.heatNo).toBe(9); // S börjar efter L:s kvartsfinaler 5–8 (samma nivå)
+    expect(firstS.heatNo).toBe(13); // L:s första omgång är heat 1–8 (två åk per par), kvartsfinalernas åk 1 heat 9–12, sedan S
   });
 
   it('ensamåk: tom bana räknas som klar, åk 2 utgår och åkaren går vidare', () => {

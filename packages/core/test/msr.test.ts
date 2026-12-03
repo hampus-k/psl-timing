@@ -135,8 +135,8 @@ describe('Körschema utifrån och in', () => {
     const lvl4 = sched.slice(8, 8 + 2 * 10);
     expect(lvl4.slice(0, 10).map(x => x.classId)).toEqual([...Array(8).fill('A'), 'B', 'B']);
     expect(lvl4.slice(0, 10).every(x => x.runIndex === 0)).toBe(true);
-    // Heatnummer i körordning, varje heat ett nummer.
-    expect(sched.filter(x => x.runIndex === 0).map(x => x.heatNo)).toEqual(sched.filter(x => x.runIndex === 0).map((_, i) => i + 1));
+    // Heatnummer i körordning: ett heat är ett åk, så åk 1 och åk 2 har var sitt nummer.
+    expect(sched.map(x => x.heatNo)).toEqual(sched.map((_, i) => i + 1));
     // Finalnivån: alla lilla finaler före finalerna, åk 1 sedan åk 2.
     const fin = sched.slice(-12);
     expect(fin.map(x => `${x.classId}:${x.heatId}:${x.runIndex}`)).toEqual([

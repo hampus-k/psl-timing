@@ -229,7 +229,7 @@
         ...(started ? { fresh: true } : {}),
       });
       fresh = false;
-      done = `Klart: ${ladders.length === 1 ? 'stegen' : `${ladders.length} stegar`} med ${ladders.reduce((n, l) => n + Object.keys(l.bracket.racers).length, 0)} åkare, ${new Set(schedule.map(s => s.heatNo)).size} heat.`;
+      done = `Klart: ${ladders.length === 1 ? 'stegen' : `${ladders.length} stegar`} med ${ladders.reduce((n, l) => n + Object.keys(l.bracket.racers).length, 0)} åkare, ${schedule.length} heat.`;
     } catch { /* conn.error visas */ } finally { busy = false; }
   }
 
