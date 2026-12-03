@@ -4,12 +4,13 @@
   import { racerName, resultText, laneLabel, secSv } from '../lib/format';
   import Readout from '../components/Readout.svelte';
   import { bracketOf, multiClass, progress } from '../lib/classes';
-  import { outcome, winLabel } from '../lib/outcome';
+  import { carryOver, carryText, outcome, run2Total, winLabel } from '../lib/outcome';
 
   let { conn }: { conn: Connection } = $props();
   const s = $derived(conn.state);
   const cur = $derived(s?.current ?? null);
   const out = $derived(outcome(s));
+  const carry = $derived(carryOver(s));
   const b = $derived(cur ? bracketOf(s, cur.slot.classId) : null);
 
   const title = $derived.by(() => {
@@ -44,7 +45,8 @@
     {#each ['red', 'blue'] as const as lane, i}
       {@const id = cur.lanes[lane]}
       {@const r = b.racers[id]}
-      {@const st = status(lane)}
+      {@const tot = cur.view ? run2Total(out, carry, lane, cur.view) : null}
+      {@const st = tot ? { text: tot.big, tone: tot.tone } : status(lane)}
       {@const wl = winLabel(out, lane, cur.slot.runIndex)}
       {@const framed = cur.slot.runIndex === 1 && out.heatWinner ? out.heatWinner === lane : out.runWinner === lane}
       {@const done = !!out.runWinner || !!out.heatWinner}
@@ -54,7 +56,9 @@
           <div class="who"><span class="num bib {lane}">{r?.bib}</span>
             <div><div class="name">{racerName(b, id)}</div><div class="muted">{r?.club}</div></div></div>
           <div class="hist">{history(id)}</div>
-          <div class="st" class:winst={framed}><span class="muted">{framed ? wl : st.tone === 'lose' ? 'Efter' : 'Status'}</span><span class="num stv {st.tone}">{st.text}</span></div>
+          {#if carry}<div class="carry" class:has={carry[lane] > 0}>{carryText(carry, lane)}</div>{/if}
+          <div class="st" class:winst={framed}><span class="muted">{framed ? wl : tot ? 'Efter, sammanlagt' : st.tone === 'lose' ? 'Efter' : 'Status'}</span><span class="num stv {st.tone}">{st.text}</span></div>
+          {#if tot}<div class="detail">{tot.detail}</div>{/if}
         </div>
       </article>
     {/each}
@@ -87,6 +91,9 @@
   .top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 320px) minmax(0, 1fr); gap: 20px; align-items: start; }
   .mid { order: 1; display: flex; } .mid :global(.readout) { flex-direction: column; justify-content: center; text-align: center; flex: 1; }
   .lane { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .carry { align-self: flex-start; font-weight: 700; font-size: 18px; padding: 4px 14px; border-radius: 999px; background: var(--line-2); color: var(--ink-2); }
+  .carry.has { background: #fff4d6; color: #8a5a00; border: 1px solid #f0c75e; }
+  .detail { color: var(--ink-2); font-variant-numeric: tabular-nums; text-align: right; }
   .lane.winner { border: 5px solid var(--green); box-shadow: 0 0 0 4px #c9efd8; }
   .lane.loser .body { opacity: .6; }
   .badge { background: #fff; color: var(--green); border-radius: 999px; padding: 0 14px; font-weight: 800; }

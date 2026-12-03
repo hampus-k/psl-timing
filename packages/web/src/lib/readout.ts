@@ -10,7 +10,7 @@
  */
 import type { Snapshot } from '@psl/server';
 import { formatSeconds } from '@psl/core';
-import { outcome } from './outcome';
+import { carryOver, outcome } from './outcome';
 
 export interface Readout { label: string; big: string; sub: string; rolling: boolean }
 
@@ -19,12 +19,16 @@ export function readout(s: Snapshot | null, clockNowUs: number | null, penaltyUs
   if (!c) return { label: 'Inget åk', big: '—', sub: 'Läs in en startlista för att börja.', rolling: false };
   const v = c.view;
   const runNo = c.slot.runIndex + 1;
-  if (v.phase === 'idle') return { label: 'Inte redo', big: '—', sub: 'Kontrollera att rätt par står i rätt bana och tryck Tidtagning redo.', rolling: false };
+  const cv = carryOver(s);
+  const carryNote = cv && (cv.red > 0 || cv.blue > 0)
+    ? ` ${cv.red > 0 ? 'Röd' : 'Blå'} bana har påslag +${formatSeconds(Math.max(cv.red, cv.blue), 3).replace('.', ',')} s från åk 1 och måste vinna åket med mer än det.`
+    : '';
+  if (v.phase === 'idle') return { label: 'Inte redo', big: '—', sub: `Kontrollera att rätt par står i rätt bana och tryck Tidtagning redo.${carryNote}`, rolling: false };
   if (v.phase === 'armed') {
     if (c.startUs !== null && clockNowUs !== null) {
-      return { label: 'Åktid sedan start', big: formatSeconds(Math.max(0, clockNowUs - c.startUs), 2), sub: 'Väntar på första målgång.', rolling: true };
+      return { label: 'Åktid sedan start', big: formatSeconds(Math.max(0, clockNowUs - c.startUs), 2), sub: `Väntar på första målgång.${carryNote}`, rolling: true };
     }
-    return { label: 'Redo, väntar på målgång', big: '0.00', sub: 'Rullande tid startar vid första målgången och visar hur långt efter tvåan ligger.', rolling: false };
+    return { label: 'Redo, väntar på målgång', big: '0.00', sub: `Rullande tid startar vid första målgången och visar hur långt efter tvåan ligger.${carryNote}`, rolling: false };
   }
   const rOk = v.red.status === 'OK', bOk = v.blue.status === 'OK';
   if (v.phase === 'one-finished') {
@@ -32,13 +36,14 @@ export function readout(s: Snapshot | null, clockNowUs: number | null, penaltyUs
       const first = v.red.finishUs !== undefined ? 'Röd' : 'Blå';
       const wait = first === 'Röd' ? 'blå' : 'röd';
       const big = clockNowUs === null ? '+—' : `+${formatSeconds(Math.max(0, clockNowUs - v.referenceUs), 2)}`;
-      return { label: 'Rullande tid sedan första målgång', big, sub: `${first} bana i mål. Väntar på ${wait} bana.`, rolling: clockNowUs !== null };
+      return { label: 'Rullande tid sedan första målgång', big, sub: `${first} bana i mål. Väntar på ${wait} bana.${carryNote}`, rolling: clockNowUs !== null };
     }
     return { label: 'Status satt', big: '—', sub: 'Väntar på andra banan.', rolling: false };
   }
   const o = outcome(s);
   const laneSv = (l: 'red' | 'blue') => (l === 'red' ? 'Röd' : 'Blå');
-  const heat = runNo === 2 && o.heatWinner ? ` ${laneSv(o.heatWinner)} bana vinner heatet (${o.heatReason.replace(/ \(618[^)]*\)/, '').toLowerCase()}).` : '';
+  const tot = runNo === 2 && o.totals ? ` Sammanlagt med påslag: röd +${formatSeconds(o.totals.red, 3)}, blå +${formatSeconds(o.totals.blue, 3)}.` : '';
+  const heat = runNo === 2 && o.heatWinner ? ` ${laneSv(o.heatWinner)} bana vinner heatet (${o.heatReason.replace(/ \(618[^)]*\)/, '').toLowerCase()}).${tot}` : '';
   if (v.diffUs !== null) {
     const capped = runNo === 1 && v.diffUs > penaltyUs ? ` Begränsas till tidspåslaget ${formatSeconds(penaltyUs, 2).replace('.', ',')} s i åk 1.` : '';
     const reord = v.reordered ? ' Målgångarna kom i omvänd ordning från klockan; ordningen följer stämplarna.' : '';

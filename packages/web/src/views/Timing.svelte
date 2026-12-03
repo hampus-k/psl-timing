@@ -4,7 +4,7 @@
   import type { Connection } from '../lib/conn.svelte';
   import { laneLabel, racerName, resultText, timeOfDay, secSv } from '../lib/format';
   import { bracketOf, classNameOf, multiClass, progress, racerById } from '../lib/classes';
-  import { outcome, winLabel } from '../lib/outcome';
+  import { carryOver, carryText, outcome, run2Total, winLabel } from '../lib/outcome';
   import Readout from '../components/Readout.svelte';
 
   let { conn }: { conn: Connection } = $props();
@@ -12,6 +12,7 @@
   const s = $derived(conn.state);
   const cur = $derived(s?.current ?? null);
   const out = $derived(outcome(s));
+  const carry = $derived(carryOver(s));
   const b = $derived(cur ? bracketOf(s, cur.slot.classId) : null);
   const hasComp = $derived((s?.classes.length ?? 0) > 0);
   const v = $derived(cur?.view ?? null);
@@ -119,7 +120,9 @@
           {@const id = cur.lanes[lane]}
           {@const racer = racerById(s, id)}
           {@const res = v ? v[lane] : { status: 'OK' as Status }}
-          {@const rt = v ? resultText(v[lane], v[lane === 'red' ? 'blue' : 'red']) : { text: '—', tone: 'none' }}
+          {@const rt0 = v ? resultText(v[lane], v[lane === 'red' ? 'blue' : 'red']) : { text: '—', tone: 'none' }}
+          {@const tot = v ? run2Total(out, carry, lane, v) : null}
+          {@const rt = tot ? { text: tot.big, tone: tot.tone } : rt0}
           {@const wl = winLabel(out, lane, cur.slot.runIndex)}
           {@const framed = cur.slot.runIndex === 1 && out.heatWinner ? out.heatWinner === lane : out.runWinner === lane}
           <article class="lane" class:winner={framed}>
@@ -130,6 +133,7 @@
                 <div class="num bib" style:color={laneColor[lane]}>{racer?.bib}</div>
                 <div><div class="name">{racerName(b, id)}</div><div class="muted">{racer?.club}</div></div>
               </div>
+              {#if carry}<div class="carry" class:has={carry[lane] > 0}>{carryText(carry, lane)}</div>{/if}
               <div class="statusrow" role="group" aria-label="Status {laneLabel[lane]}">
                 {#each statuses as st}
                   <button class="stbtn" aria-pressed={res.status === st} disabled={!busy}
@@ -147,8 +151,9 @@
               <div class="times" class:wintimes={framed}>
                 <div><div class="muted small">Måltid (klocka){res.manual ? ' · rättad' : ''}</div>
                   <div class="tabular">{res.finishUs !== undefined ? timeOfDay(res.finishUs) : '—'}</div></div>
-                <div class="right"><div class="muted small">{wl || (rt.tone === 'lose' ? 'Efter' : rt.tone === 'status' ? 'Status' : '')}</div>
-                  <div class="num res {rt.tone}">{rt.text === '—' && busy ? 'I banan' : rt.text}</div></div>
+                <div class="right"><div class="muted small">{wl || (tot ? 'Efter, sammanlagt' : rt.tone === 'lose' ? 'Efter' : rt.tone === 'status' ? 'Status' : '')}</div>
+                  <div class="num res {rt.tone}">{rt.text === '—' && busy ? 'I banan' : rt.text}</div>
+                  {#if tot}<div class="small detail">{tot.detail}</div>{/if}</div>
               </div>
             </div>
           </article>
@@ -261,6 +266,9 @@
   .times { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; border-top: 1px solid var(--line-2); padding-top: 12px; }
   .right { text-align: right; }
   .res { font-size: 40px; line-height: 1; white-space: nowrap; }
+  .carry { align-self: flex-start; font-weight: 700; font-size: 15px; padding: 4px 12px; border-radius: 999px; background: var(--line-2); color: var(--ink-2); }
+  .carry.has { background: #fff4d6; color: #8a5a00; border: 1px solid #f0c75e; }
+  .detail { color: var(--ink-2); margin-top: 4px; font-variant-numeric: tabular-nums; }
   .lane.winner { border: 4px solid var(--green); box-shadow: 0 0 0 3px #c9efd8; }
   .badge { background: #fff; color: var(--green); border-radius: 999px; padding: 1px 12px; font-weight: 800; letter-spacing: .02em; }
   .wintimes { background: #e8f8ee; margin: 0 -16px -16px; padding: 12px 16px 16px; border-top-color: #bfe8cf; }

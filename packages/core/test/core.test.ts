@@ -132,6 +132,21 @@ describe('heat (618.1, 618.25, 618.27)', () => {
     expect(d.decided && d.winner).toBe('b'); // a: 0 + 0.3, b: 0.2 + 0
   });
 
+  it('DNF i åk 1 ger påslaget till åk 2: måste vinna åk 2 med mer än påslaget', () => {
+    const dnf: RunRecord = { red: 'a', blue: 'b', redResult: { status: 'DNF' }, blueResult: ok(10 * S) };
+    const short = decideHeat('a', 'b', [dnf, r2(10 * S, 10.4 * S)], P, bib); // a vinner åk 2 med 0,4
+    expect(short.decided && short.winner).toBe('b');
+    expect(short.totals).toEqual({ a: P, b: 0.4 * S });
+    const enough = decideHeat('a', 'b', [dnf, r2(10 * S, 10.6 * S)], P, bib); // a vinner åk 2 med 0,6
+    expect(enough.decided && enough.winner).toBe('a');
+  });
+
+  it('förlust i åk 1 ger differensen (högst påslaget) som påslag i åk 2', () => {
+    const d = decideHeat('a', 'b', [r1(10 * S, 10.23 * S), r2(10.1 * S, 10 * S)], P, bib);
+    expect(d.totals).toEqual({ a: 0.1 * S, b: 0.23 * S });
+    expect(d.decided && d.winner).toBe('a');
+  });
+
   it('lika summa: vinnaren av åk 2 går vidare', () => {
     const d = decideHeat('a', 'b', [r1(10 * S, 10.2 * S), r2(10.2 * S, 10 * S)], P, bib);
     expect(d.decided && d.winner).toBe('b');
