@@ -8,6 +8,7 @@
   import HeatStrip from '../components/HeatStrip.svelte';
   import { carryOver, carryText, emptyLane, outcome, run2Total, winLabel } from '../lib/outcome';
   import Readout from '../components/Readout.svelte';
+  import DisplayPreview from '../components/DisplayPreview.svelte';
 
   let { conn }: { conn: Connection } = $props();
 
@@ -274,6 +275,9 @@
         <div class="muted small">Inga oparade tider.</div>
       {/each}
     </div>
+    {#if conn.displayConfig?.enabled}
+      <div class="card small"><h2>Skylten</h2><DisplayPreview {conn} /></div>
+    {/if}
     <div class="card small">
       <h2>Klockan</h2>
       <p>{conn.bridge?.description ?? 'Ingen brygga ansluten'}</p>

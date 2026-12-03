@@ -15,7 +15,8 @@ export class SerialTransport implements Transport {
   private dataFns: ((c: Uint8Array) => void)[] = [];
   private closeFns: ((r: string) => void)[] = [];
 
-  constructor(private path: string, private baudRate = 9600) {}
+  /** @param requireDtr false för skylt och avlyssning: DTR sätts om det går. */
+  constructor(private path: string, private baudRate = 9600, private requireDtr = true) {}
 
   get description(): string { return `${this.path}`; }
 
@@ -23,7 +24,7 @@ export class SerialTransport implements Transport {
     const { SerialPort } = await serialport();
     const p = new SerialPort({ path: this.path, baudRate: this.baudRate, dataBits: 8, parity: 'none', stopBits: 1, autoOpen: false });
     await new Promise<void>((res, rej) => p.open(err => (err ? rej(err) : res())));
-    await new Promise<void>((res, rej) => p.set({ dtr: true }, err => (err ? rej(err) : res())));
+    await new Promise<void>((res, rej) => p.set({ dtr: true }, err => (err && this.requireDtr ? rej(err) : res())));
     p.on('data', (b: Buffer) => { for (const f of this.dataFns) f(new Uint8Array(b)); });
     p.on('close', (err?: Error | null) => { for (const f of this.closeFns) f(err ? err.message : 'Porten stängdes'); });
     p.on('error', err => { for (const f of this.closeFns) f(err.message); });

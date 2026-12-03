@@ -1,0 +1,92 @@
+<script lang="ts">
+  import type { DisplayConfig, PortInfo } from '@psl/server';
+  import type { Connection } from '../lib/conn.svelte';
+  import DisplayPreview from './DisplayPreview.svelte';
+
+  let { conn }: { conn: Connection } = $props();
+
+  let enabled = $state(false);
+  let port = $state('');
+  let baud = $state('4800');
+  let template = $state('{1}\\r\\n{2}\\r\\n');
+  let ascii = $state(false);
+  let repeat = $state('2000');
+  let ports = $state<PortInfo[]>([]);
+  let portError = $state('');
+  let saved = $state('');
+  let busy = $state(false);
+  let t1 = $state('PSL SUNDSVALLS SLK');
+  let t2 = $state('ÅÄÖ 0123456789 +0,148');
+
+  let filled = false;
+  $effect(() => {
+    const c = conn.displayConfig;
+    if (!c || filled) return;
+    filled = true;
+    enabled = c.enabled; port = c.port ?? ''; baud = String(c.baud); template = c.template; ascii = c.ascii; repeat = String(c.repeatMs);
+  });
+  $effect(() => { if (enabled && !ports.length) void refresh(); });
+
+  async function refresh() {
+    const r = await conn.listPorts();
+    ports = r.ports; portError = r.error ?? (r.ports.length ? '' : 'Inga serieportar hittades. Är USB–RS485-adaptern ansluten?');
+    if (!port && ports[0]) port = ports[0].path;
+  }
+  async function save() {
+    busy = true; saved = '';
+    const cfg: DisplayConfig = { enabled, ...(port ? { port } : {}), baud: Number(baud), template, ascii, repeatMs: Number(repeat) };
+    try { await conn.setDisplay(cfg); saved = enabled ? 'Sparat. Skylten startas med de nya inställningarna.' : 'Skylten är avstängd.'; }
+    catch { /* conn.error */ } finally { busy = false; }
+  }
+  const test = () => conn.displayTest([t1, t2]).catch(() => {});
+</script>
+
+<section class="card">
+  <h2>Skylt (t.ex. EMIT 2 × 24 tecken)</h2>
+  {#if conn.displayConfig === null}
+    <p class="muted">Servern styr inte skylten.</p>
+  {:else}
+    <p class="muted">Skylten visar heat och banor före start, och vinnaren med marginalen när åket är klart (i åk 2 sammanlagt med påslaget). Ansluts via en USB–RS485/422-adapter.</p>
+    <DisplayPreview {conn} />
+    <div class="row">
+      <label class="check"><input type="checkbox" bind:checked={enabled} /> Skicka till skylten</label>
+      {#if enabled}
+        <label>Port
+          <select bind:value={port}>
+            {#each ports as p}<option value={p.path}>{p.path}{p.label ? ` – ${p.label}` : ''}</option>{/each}
+            {#if port && !ports.some(p => p.path === port)}<option value={port}>{port} (hittas inte nu)</option>{/if}
+          </select>
+        </label>
+        <button class="btn small" onclick={refresh}>Sök portar</button>
+        <label>Baud<input bind:value={baud} inputmode="numeric" size="6" /></label>
+      {/if}
+    </div>
+    {#if portError && enabled}<p class="note">{portError}</p>{/if}
+    {#if enabled}
+      <div class="row">
+        <label class="grow">Ramning (mall)<input bind:value={template} /></label>
+        <label>Skicka om (ms)<input bind:value={repeat} inputmode="numeric" size="6" /></label>
+        <label class="check"><input type="checkbox" bind:checked={ascii} /> Skylten saknar ÅÄÖ</label>
+      </div>
+      <p class="muted small">{'{1}'} och {'{2}'} är raderna (24 tecken), \r \n och \xNN är styrtecken, t.ex. \x02{'{1}'}{'{2}'}\x03. Skyltens protokoll är inte bekräftat än; prova med testtexten tills skylten visar rätt.</p>
+    {/if}
+    <div class="row">
+      <button class="btn primary" onclick={save} disabled={busy}>Spara skylt</button>
+      {#if saved}<span class="muted" role="status">{saved}</span>{/if}
+    </div>
+    <div class="row">
+      <label class="grow">Testtext rad 1<input bind:value={t1} maxlength="24" /></label>
+      <label class="grow">Rad 2<input bind:value={t2} maxlength="24" /></label>
+      <button class="btn" onclick={test}>Visa testtext</button>
+    </div>
+  {/if}
+</section>
+
+<style>
+  h2 { font-size: 20px; margin-bottom: 6px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 8px 0; }
+  .grow { flex: 1 1 260px; }
+  .check { display: flex; flex-direction: row; align-items: center; gap: 8px; font-weight: 400; }
+  .check input { min-height: 0; width: 20px; height: 20px; }
+  .small { font-size: 13px; }
+</style>

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import type { Racer } from '@psl/core';
-import { App, Competition, EventStore, Library, OffsetEstimator, startServer, type ClockTime, type CompetitionEvent, type ServerMessage, type Snapshot } from '../src/index.js';
+import { App, Competition, EventStore, Library, OffsetEstimator, displayLines, startServer, type ClockTime, type CompetitionEvent, type ServerMessage, type Snapshot } from '../src/index.js';
 
 const racers = (n: number): Racer[] =>
   Array.from({ length: n }, (_, i) => ({ id: `r${i + 1}`, bib: i + 1, firstName: `F${i + 1}`, lastName: `E${i + 1}`, club: 'SK' }));
@@ -354,6 +354,24 @@ describe('Gå tillbaka till en känd punkt', () => {
     a.dispatch({ t: 'reset' });
     expect(() => a.dispatch({ t: 'rollback', toEventId: 999 })).toThrow(/finns inte/);
     a.store!.close();
+  });
+});
+
+describe('Skylt 2 × 24', () => {
+  it('visar heatet före start, vinnaren efter åket och står kvar tills nästa start', () => {
+    const c = new Competition();
+    c.apply(setup);
+    let l = displayLines(c.snapshot());
+    expect(l.every(x => x.length === 24)).toBe(true);
+    expect(l[0].trim()).toBe('HEAT 1  ÅK 1');
+    expect(l[1].trim()).toMatch(/^RÖD \d+  –  BLÅ \d+$/);
+    c.apply({ t: 'arm' }); c.apply(time(2, T0 + 1_000_000)); c.apply(time(3, T0 + 1_148_000));
+    l = displayLines(c.snapshot());
+    expect(l[1].trim()).toBe('VANN ÅK 1 +0,148');
+    c.apply({ t: 'confirm' });
+    expect(displayLines(c.snapshot())[1].trim()).toBe('VANN ÅK 1 +0,148');
+    c.apply({ t: 'arm' });
+    expect(displayLines(c.snapshot())[0].trim()).toBe('HEAT 2  ÅK 1');
   });
 });
 

@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { App } from './app.js';
 import { BridgeManager } from './bridge-manager.js';
+import { DisplayManager } from './display-manager.js';
 import { Library } from './library.js';
 import { startServer } from './server.js';
 
@@ -42,9 +43,13 @@ const token = values.token ?? randomBytes(4).toString('hex');
 const port = Number(values.port);
 
 let bridgeManager: BridgeManager | undefined;
+let displayManager: DisplayManager | undefined;
 if (!values['no-bridge']) {
   const script = [values.bridge, join(here, 'bridge.mjs'), resolve(here, '../../bridge/dist/cli.js')].find(p => p && existsSync(p));
-  if (script) bridgeManager = new BridgeManager(script, join(dataDir, 'installningar.json'), `ws://127.0.0.1:${port}/ws`);
+  if (script) {
+    bridgeManager = new BridgeManager(script, join(dataDir, 'installningar.json'), `ws://127.0.0.1:${port}/ws`);
+    displayManager = new DisplayManager(script, join(dataDir, 'skylt.json'), `ws://127.0.0.1:${port}/ws`);
+  }
   else console.log('Hittar inte bryggan; starta den separat med psl-bridge.');
 }
 
@@ -52,6 +57,7 @@ const srv = startServer(app, {
   port, operatorToken: token,
   ...(values.web ? { webRoot: values.web } : {}),
   ...(bridgeManager ? { bridgeManager } : {}),
+  ...(displayManager ? { displayManager } : {}),
   library,
 });
 
@@ -73,6 +79,7 @@ srv.http.on('listening', () => {
   }
   console.log('Stäng det här fönstret för att avsluta.');
   bridgeManager?.start();
+  displayManager?.start();
   if (values.open) openBrowser(`http://localhost:${port}/`);
 });
 
@@ -82,6 +89,6 @@ function openBrowser(url: string): void {
   try { spawn(cmd, args, { stdio: 'ignore', detached: true, windowsHide: true }).unref(); } catch { /* öppna själv */ }
 }
 
-const shutdown = async () => { await bridgeManager?.stop(); await srv.close(); library.closeAll(); process.exit(0); };
+const shutdown = async () => { await bridgeManager?.stop(); await displayManager?.stop(); await srv.close(); library.closeAll(); process.exit(0); };
 process.on('SIGINT', () => void shutdown());
 process.on('SIGTERM', () => void shutdown());

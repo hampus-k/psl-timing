@@ -6,7 +6,7 @@
  * - Tidssynk mot servern (NTP-liknande ping) så att den rullande tiden blir
  *   rätt även på en mobil eller surfplatta vars klocka går fel.
  */
-import type { CompetitionEvent, ServerMessage, Snapshot, BridgeStatus, ClockConfig, PortInfo, LibraryAction, LibraryView } from '@psl/server';
+import type { CompetitionEvent, ServerMessage, Snapshot, BridgeStatus, ClockConfig, PortInfo, LibraryAction, LibraryView, DisplayConfig } from '@psl/server';
 
 type Cmd = Exclude<CompetitionEvent, { t: 'impulse' }>;
 
@@ -17,6 +17,9 @@ class Connection {
   clock = $state<ClockConfig | null>(null);
   /** Tävlingslistan (null om servern inte har någon). */
   library = $state<LibraryView | null>(null);
+  /** Skyltens två rader just nu, och om det är en testtext. */
+  display = $state<{ lines: [string, string]; test: boolean } | null>(null);
+  displayConfig = $state<DisplayConfig | null>(null);
   private portWaiters = new Map<number, (r: { ports: PortInfo[]; error?: string }) => void>();
   online = $state(false);
   error = $state<string | null>(null);
@@ -62,6 +65,8 @@ class Connection {
       case 'bridge': this.bridge = m.status; break;
       case 'clock-config': this.clock = m.config; break;
       case 'library': this.library = m.view; break;
+      case 'display': this.display = { lines: m.lines, test: m.test }; break;
+      case 'display-config': this.displayConfig = m.config; break;
       case 'ports': {
         const w = this.portWaiters.get(m.id);
         this.portWaiters.delete(m.id);
@@ -98,6 +103,14 @@ class Connection {
   /** Skapa, öppna, stänga eller avsluta en tävling. */
   libraryAction(action: LibraryAction): Promise<void> {
     return this.request(id => ({ type: 'library', id, action }));
+  }
+
+  setDisplay(config: DisplayConfig): Promise<void> {
+    return this.request(id => ({ type: 'display-config', id, config }));
+  }
+
+  displayTest(lines: [string, string] | null): Promise<void> {
+    return this.request(id => ({ type: 'display-test', id, lines }));
   }
 
   /** Välj klockans anslutning; servern startar om bryggan. */

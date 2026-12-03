@@ -13,6 +13,8 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import type { App } from './app.js';
 import type { BridgeManager } from './bridge-manager.js';
 import type { Library } from './library.js';
+import type { DisplayManager } from './display-manager.js';
+import { displayLines, DISPLAY_WIDTH } from './display.js';
 import type { BridgeStatus, ClientMessage, Role, ServerMessage } from './protocol.js';
 
 export interface ServerOptions {
@@ -26,6 +28,8 @@ export interface ServerOptions {
   bridgeManager?: BridgeManager;
   /** Flera tävlingar; saknas den finns bara den tävling App har. */
   library?: Library;
+  /** Skylten (t.ex. EMIT 2 × 24) via bryggan i skyltläge. */
+  displayManager?: DisplayManager;
 }
 
 const MIME: Record<string, string> = {
@@ -72,6 +76,24 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
   app.onChange(() => broadcast({ type: 'state', state: app.comp.snapshot() }));
   opt.library?.onChange(() => broadcast({ type: 'library', view: opt.library!.view() }));
 
+  // Skylten: rader från läget, eller en testtext en stund.
+  let test: { lines: [string, string]; until: number } | null = null;
+  let lastDisplay = '';
+  const displayMsg = (): ServerMessage => {
+    if (test && Date.now() < test.until) return { type: 'display', lines: test.lines, test: true };
+    test = null;
+    return { type: 'display', lines: displayLines(app.comp.snapshot()), test: false };
+  };
+  const pushDisplay = () => {
+    const m = displayMsg();
+    const key = JSON.stringify(m);
+    if (key === lastDisplay) return;
+    lastDisplay = key;
+    broadcast(m);
+  };
+  app.onChange(pushDisplay);
+  const displayTimer = setInterval(() => { if (test && Date.now() >= test.until) pushDisplay(); }, 1000);
+
   wss.on('connection', (ws, req) => {
     const url = new URL(req.url ?? '/', 'http://x');
     const local = isLocal(req);
@@ -82,6 +104,8 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
     send(c, { type: 'bridge', status: bridge });
     send(c, { type: 'clock-config', config: opt.bridgeManager?.config ?? null });
     send(c, { type: 'library', view: opt.library?.view() ?? null });
+    send(c, displayMsg());
+    send(c, { type: 'display-config', config: opt.displayManager?.config ?? null });
 
     ws.on('message', raw => {
       let m: ClientMessage;
@@ -123,6 +147,23 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
           catch (err) { send(c, { type: 'ack', id: m.id, ok: false, error: (err as Error).message }); }
           break;
         }
+        case 'display-config': {
+          const dm = opt.displayManager;
+          if (c.role !== 'operator' || !dm) { send(c, { type: 'ack', id: m.id, ok: false, error: dm ? 'Endast operatören kan ändra' : 'Servern styr inte skylten' }); break; }
+          dm.apply(m.config).then(
+            () => { send(c, { type: 'ack', id: m.id, ok: true }); broadcast({ type: 'display-config', config: dm.config }); lastDisplay = ''; pushDisplay(); },
+            err => send(c, { type: 'ack', id: m.id, ok: false, error: (err as Error).message }),
+          );
+          break;
+        }
+        case 'display-test': {
+          if (c.role !== 'operator') { send(c, { type: 'ack', id: m.id, ok: false, error: 'Endast operatören kan ändra' }); break; }
+          const fitLine = (x: string) => String(x ?? '').slice(0, DISPLAY_WIDTH).padEnd(DISPLAY_WIDTH, ' ');
+          test = m.lines ? { lines: [fitLine(m.lines[0]), fitLine(m.lines[1])], until: Date.now() + 15_000 } : null;
+          pushDisplay();
+          send(c, { type: 'ack', id: m.id, ok: true });
+          break;
+        }
         case 'list-ports': {
           const bm = opt.bridgeManager;
           if (!bm) { send(c, { type: 'ports', id: m.id, ports: [], error: 'Servern styr inte bryggan' }); break; }
@@ -151,6 +192,6 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
   http.listen(opt.port, opt.host ?? '0.0.0.0');
   return {
     http,
-    close: () => new Promise<void>(r => { for (const c of clients) c.ws.terminate(); wss.close(); http.close(() => r()); }),
+    close: () => new Promise<void>(r => { clearInterval(displayTimer); for (const c of clients) c.ws.terminate(); wss.close(); http.close(() => r()); }),
   };
 }

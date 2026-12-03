@@ -7,6 +7,8 @@
  *   psl-bridge --protocol fds-timer --port COM4 --baud 9600
  *   psl-bridge --protocol ble [--name TBox-1234]
  *   psl-bridge --protocol sim [--period 10000]     simulerad klocka för test
+ *   psl-bridge --sniff --port COM9 --baud 4800 [--out avlyssning.txt]   avlyssna en port
+ *   psl-bridge --display --port COM5 --baud 4800 --template '{1}\r\n{2}\r\n'   skylt
  */
 import { parseArgs } from 'node:util';
 import { BleTransport } from './ble.js';
@@ -15,6 +17,8 @@ import { ServerLink } from './link.js';
 import { FdsBinaryProtocol, FdsBleProtocol, FdsTimerProtocol } from './protocols.js';
 import { SerialTransport } from './serial.js';
 import { SimTransport } from './sim.js';
+import { runDisplay } from './display.js';
+import { runSniff } from './sniff.js';
 import type { Protocol, Transport } from './types.js';
 
 const { values } = parseArgs({
@@ -28,6 +32,13 @@ const { values } = parseArgs({
     server: { type: 'string', default: 'ws://127.0.0.1:8080/ws' },
     clock: { type: 'string', default: 'tbox' },
     period: { type: 'string', default: '10000' },
+    display: { type: 'boolean', default: false },
+    sniff: { type: 'boolean', default: false },
+    out: { type: 'string', default: 'avlyssning.txt' },
+    gap: { type: 'string', default: '30' },
+    template: { type: 'string', default: '{1}\\r\\n{2}\\r\\n' },
+    ascii: { type: 'boolean', default: false },
+    repeat: { type: 'string', default: '2000' },
   },
 });
 
@@ -38,6 +49,17 @@ if (values.list) {
   process.exit(0);
 }
 
+if (values.sniff) {
+  if (!values.port) {
+    console.error('Ange --port, t.ex. --port COM9. Portar på datorn:');
+    for (const p of await SerialTransport.list()) console.error(`  ${p.path}\t${p.label}`);
+    process.exit(2);
+  }
+  await runSniff({ port: values.port, baud: Number(values.baud), out: values.out!, gapMs: Number(values.gap) });
+} else if (values.display) {
+  if (!values.port) { console.error('Ange --port för skylten'); process.exit(2); }
+  await runDisplay({ server: values.server!, port: values.port, baud: Number(values.baud), template: values.template!, ascii: !!values.ascii, repeatMs: Number(values.repeat) });
+} else {
 let protocol: Protocol;
 let make: () => Transport;
 switch (values.protocol) {
@@ -65,3 +87,4 @@ link.start();
 const bridge = new Bridge(make, protocol, link, { clockId: values.clock! });
 process.on('SIGINT', () => { void bridge.stop(); link.stop(); process.exit(0); });
 await bridge.start();
+}

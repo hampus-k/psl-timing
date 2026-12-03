@@ -6,3 +6,5 @@ export * from './link.js';
 export * from './serial.js';
 export * from './ble.js';
 export * from './sim.js';
+export * from './display.js';
+export * from './sniff.js';

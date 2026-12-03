@@ -22,6 +22,7 @@ import type { ClockTime, CompetitionEvent } from './events.js';
 import type { Snapshot } from './competition.js';
 import type { ClockConfig, PortInfo } from './bridge-manager.js';
 import type { LibraryAction, LibraryView } from './library.js';
+import type { DisplayConfig } from './display-manager.js';
 
 export type Role = 'operator' | 'viewer' | 'bridge';
 
@@ -44,7 +45,10 @@ export type ClientMessage =
   | { type: 'ping'; t0: number }
   | { type: 'clock-config'; id: number; config: ClockConfig }
   | { type: 'list-ports'; id: number }
-  | { type: 'library'; id: number; action: LibraryAction };
+  | { type: 'library'; id: number; action: LibraryAction }
+  | { type: 'display-config'; id: number; config: DisplayConfig }
+  /** Visa en testtext på skylten i 15 s (tom = sluta). */
+  | { type: 'display-test'; id: number; lines: [string, string] | null };
 
 export type ServerMessage =
   | { type: 'state'; state: Snapshot }
@@ -53,4 +57,7 @@ export type ServerMessage =
   | { type: 'bridge'; status: BridgeStatus | null }
   | { type: 'clock-config'; config: ClockConfig | null }
   | { type: 'ports'; id: number; ports: PortInfo[]; error?: string }
-  | { type: 'library'; view: LibraryView | null };
+  | { type: 'library'; view: LibraryView | null }
+  /** Skyltens två rader, skickas vid varje ändring. */
+  | { type: 'display'; lines: [string, string]; test: boolean }
+  | { type: 'display-config'; config: DisplayConfig | null };

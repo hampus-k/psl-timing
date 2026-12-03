@@ -7,6 +7,7 @@
   import { classesInSeveralFiles, manualEntry, sharedNumbers, startlistToEntries, type ManualInput } from '../lib/roster';
   import { heatName } from '../lib/classes';
   import ClockSettings from '../components/ClockSettings.svelte';
+  import DisplaySettings from '../components/DisplaySettings.svelte';
   import ClassOrder from '../components/ClassOrder.svelte';
   import AddRacer from '../components/AddRacer.svelte';
   import RankingPrint from '../components/RankingPrint.svelte';
@@ -461,6 +462,7 @@
   </section>
 
   <ClockSettings {conn} />
+  <DisplaySettings {conn} />
 
   {#if hasList && rosterDone}
     <section class="actions">
