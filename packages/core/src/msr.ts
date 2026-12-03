@@ -28,7 +28,7 @@ export interface SlRun { status: SlStatus; timeUs?: number }
 export interface SlEntry {
   /** Unikt inom tävlingen, även när startnummer krockar mellan filer. */
   id: string;
-  /** Nummerlapp i parallellen. */
+  /** Startnumret i filen (0 för åkare inlagda för hand). Nummerlappen i parallellen delas ut efter rankingen, se numberByRanking. */
   bib: number;
   /** Startnumret i SL-filen; lottningen går efter det. Saknas för åkare som lagts till för hand. */
   slBib?: number;
@@ -172,7 +172,10 @@ export function standardRankClass(className: string, entries: readonly SlEntry[]
     else pool.push(e);
   }
   const n = pool.length;
-  const ranked = pool.sort((a, b) => a.bib - b.bib).map((e, i): RankedEntry => ({ ...e, rank: i + 1, basis: 'startnummer', prequal: false, step: 0, explain: `Nummerlapp ${e.bib}, lägst nummer får bäst rank` }));
+  const ranked = pool.sort((a, b) => drawKey(a) - drawKey(b)).map((e, i): RankedEntry => ({
+    ...e, rank: i + 1, basis: 'startnummer', prequal: false, step: 0,
+    explain: e.slBib !== undefined ? `Startnummer ${e.slBib} i startlistan, lägst nummer får bäst rank` : 'Inlagd för hand, placeras efter startlistan',
+  }));
   return { className, ladderSize: n >= 2 ? ladderSizeFor(Math.min(n, 32)) : 4, ranked, excluded, prequalSlots: 0 };
 }
 

@@ -1,10 +1,8 @@
 <script lang="ts">
   import type { ManualInput } from '../lib/roster';
 
-  let { classes, suggestBib, withTimes, onadd }: {
+  let { classes, withTimes, onadd }: {
     classes: string[];
-    /** Förslag på nummerlapp (nästa lediga i serierna). */
-    suggestBib: number | null;
     /** Visa fält för SL-tider (MSR). */
     withTimes: boolean;
     /** Returnerar ett felmeddelande, eller null om åkaren lades till. */
@@ -15,7 +13,6 @@
   let lastName = $state('');
   let club = $state('');
   let className = $state('');
-  let bib = $state('');
   let run1 = $state('');
   let run2 = $state('');
   let msg = $state('');
@@ -23,14 +20,12 @@
 
   function add(e: SubmitEvent) {
     e.preventDefault();
-    const n = Number(bib || suggestBib);
     if (!firstName.trim() || !lastName.trim()) { msg = 'Fyll i förnamn och efternamn.'; err = true; return; }
     if (!className.trim()) { msg = 'Välj eller skriv en klass.'; err = true; return; }
-    if (!Number.isInteger(n) || n < 1) { msg = 'Ange en nummerlapp.'; err = true; return; }
-    const fail = onadd({ firstName, lastName, club, className, bib: n, run1, run2 });
+    const fail = onadd({ firstName, lastName, club, className, run1, run2 });
     if (fail) { msg = fail; err = true; return; }
-    msg = `${firstName.trim()} ${lastName.trim()} (nr ${n}) är tillagd i ${className.trim()}.`; err = false;
-    firstName = ''; lastName = ''; club = ''; bib = ''; run1 = ''; run2 = '';
+    msg = `${firstName.trim()} ${lastName.trim()} är tillagd i ${className.trim()}.`; err = false;
+    firstName = ''; lastName = ''; club = ''; run1 = ''; run2 = '';
   }
 </script>
 
@@ -40,7 +35,6 @@
   <label>Klubb<input bind:value={club} autocomplete="off" /></label>
   <label>Klass<input bind:value={className} list="psl-klasser" size="10" /></label>
   <datalist id="psl-klasser">{#each classes as c}<option value={c}></option>{/each}</datalist>
-  <label>Nr<input bind:value={bib} inputmode="numeric" size="4" placeholder={suggestBib ? String(suggestBib) : ''} /></label>
   {#if withTimes}
     <label>Åk 1<input bind:value={run1} inputmode="decimal" size="6" placeholder="ss,hh" /></label>
     <label>Åk 2<input bind:value={run2} inputmode="decimal" size="6" placeholder="ss,hh" /></label>

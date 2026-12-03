@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyPrequal, buildSchedule, createBracket, defaultClassOrder, duplicateBibs, msrRankClass, nextFreeBib, parseBibSeries, rankAll, standardRankClass, type ClassLadder, type Racer, type SlEntry } from '../src/index.js';
+import { applyPrequal, buildSchedule, createBracket, defaultClassOrder, classBibOrder, duplicateBibs, msrRankClass, numberByRanking, nextFreeBib, parseBibSeries, rankAll, standardRankClass, type ClassLadder, type Racer, type SlEntry } from '../src/index.js';
 
 const s = (x: number) => Math.round(x * 1e6);
 const entry = (bib: number, t1: number | null, t2: number | null, extra: Partial<SlEntry> = {}): SlEntry => ({
@@ -101,6 +101,15 @@ describe('Nummerlappsserier', () => {
     expect(parseBibSeries('2-99, 50-60').error).toMatch(/överlappar/);
     expect(parseBibSeries('abc').error).toMatch(/tolka/);
     expect(duplicateBibs([3, 4, 3, 5, 4])).toEqual([3, 4]);
+  });
+
+  it('delar ut nummerlappar löpande efter ranking, lägsta klass först', () => {
+    expect(classBibOrder(['H 13-14', 'D 11-12', 'H 10', 'D 10', 'H 11-12', 'Öppen'])).toEqual(['D 10', 'H 10', 'D 11-12', 'H 11-12', 'H 13-14', 'Öppen']);
+    const cls = (className: string, ids: string[]) => ({ className, ranked: ids.map(id => ({ id })) });
+    const r = numberByRanking([cls('H 11-12', ['h1', 'h2']), cls('D 10', ['d1', 'd2', 'd3'])], parseBibSeries('2-4, 121-188'));
+    expect([...r.bibs]).toEqual([['d1', 2], ['d2', 3], ['d3', 4], ['h1', 121], ['h2', 122]]);
+    expect(r.ranges).toEqual([{ className: 'D 10', first: 2, last: 4 }, { className: 'H 11-12', first: 121, last: 122 }]);
+    expect(numberByRanking([cls('D', ['a', 'b'])], parseBibSeries('1')).missing).toBe(1);
   });
 });
 

@@ -7,7 +7,7 @@
     mode: 'list' | 'report';
     title: string;
     rule: RankRule;
-    /** I klassordning. */
+    /** I nummerlappsordning, med nummerlappen i `bib`. */
     rankings: ClassRanking[];
     prequalText: Record<string, string>;
   } = $props();
@@ -25,7 +25,7 @@
 <div class="print-area">
   <div class="phead">
     <h1>{title || 'Parallellslalom'}</h1>
-    <div>{mode === 'list' ? 'Rankinglista för nummerlappar' : 'Rankingrapport'} · {rule === 'msr' ? 'MSR PSL' : 'Standard (efter nummerlapp)'} · utskriven {printed}</div>
+    <div>{mode === 'list' ? 'Rankinglista för nummerlappar' : 'Rankingrapport'} · {rule === 'msr' ? 'MSR PSL' : 'Standard (efter startnummer)'} · utskriven {printed}</div>
   </div>
 
   {#each rankings as c (c.className)}
@@ -83,8 +83,9 @@
         <p>Lika tid avgörs av lägst startnummer i SL. Fler än 32 åkare: de 2k sämst rankade (k = antal − 32) kör förkval, och de k snabbaste tar platserna 33−k till 32.
           Tolkning: steg 4 tar alla kvarvarande med tid i åk 2, inte bara q.</p>
       {:else}
-        <p>Standard. Åkarna rankas efter nummerlapp, lägst nummer får rank 1. Strukna och avanmälda tas bort.</p>
+        <p>Standard. Åkarna rankas efter startnummer i startlistan, lägst nummer får rank 1. Strukna och avanmälda tas bort.</p>
       {/if}
+      <p>Nummerlappar delas ut löpande efter rankingen, med början på lägsta klassen (yngst, damklass före herrklass).</p>
     </section>
   {/if}
 </div>
