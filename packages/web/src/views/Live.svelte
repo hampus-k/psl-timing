@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Heat } from '@psl/core';
-  import { formatSeconds, roundCount, roundName, scoreRun } from '@psl/core';
+  import { decideHeat, formatSeconds, roundCount, roundName, scoreRun, seedOf } from '@psl/core';
   import type { Connection } from '../lib/conn.svelte';
   import { racerName, secSv } from '../lib/format';
   import { slotLabel, racerById, progress } from '../lib/classes';
@@ -30,16 +30,29 @@
   });
   const bronze = $derived(b?.heats.find(h => h.bronze) ?? null);
 
+  const s3 = (us: number) => formatSeconds(us, 3).replace('.', ',');
+  /** "90 Lundquist före 0,239" – vem som vann åket och med hur mycket (i åk 1 högst tidspåslaget). */
   function runText(h: Heat, i: 0 | 1): string {
     const run = h.runs[i];
     if (!run || !b) return '';
     const sc = scoreRun(run, i, b.penaltyUs);
-    if (sc.losesHeat) return `${racerName(b, sc.losesHeat, 'short')} ut`;
-    if (sc.bothOutRun2) return 'båda ut';
+    const name = (id: string) => racerName(b, id, 'short');
+    if (sc.losesHeat) return `${name(sc.losesHeat)} ${sc.losesHeat === run.red ? run.redResult.status : run.blueResult.status}, ut`;
+    if (sc.bothOutRun2) return 'båda ur, åk 1 gäller';
     if (!sc.winner) return 'lika';
     const loser = sc.winner === run.red ? run.blue : run.red;
+    const lres = loser === run.red ? run.redResult : run.blueResult;
     const d = sc.diffUs[loser] ?? 0;
-    return `${racerName(b, sc.winner, 'short')} +${formatSeconds(d, 3)}`;
+    if (lres.status !== 'OK') return `${name(loser)} ${lres.status}${i === 0 ? `, påslag ${s3(d)}` : ''}`;
+    return `${name(sc.winner)} före ${s3(d)}`;
+  }
+  /** "Totalt: 90 Lundquist vann med 0,297" efter åk 2. */
+  function totalText(h: Heat): string {
+    if (!b || !h.runs[1] || !h.top || !h.bottom || !h.winner) return '';
+    const d = decideHeat(h.top, h.bottom, h.runs, b.penaltyUs, id => seedOf(b, id));
+    if (!d.decided) return '';
+    const margin = Math.abs((d.totals[h.top] ?? 0) - (d.totals[h.bottom] ?? 0));
+    return /sammanlagd/.test(d.reason) ? `${racerName(b, d.winner, 'short')} vann med ${s3(margin)}` : `${racerName(b, d.winner, 'short')} vann (${d.reason.replace(/ \(618[^)]*\)/, '').toLowerCase()})`;
   }
 </script>
 
@@ -75,7 +88,7 @@
                   <span>{id ? racerName(b, id, 'short') : h.walkover ? '—' : '…'}</span>
                 </div>
               {/each}
-              {#if h.runs[0]}<div class="runs">Åk 1: {runText(h, 0)}{#if h.runs[1]}<br />Åk 2: {runText(h, 1)}{/if}</div>{/if}
+              {#if h.runs[0]}<div class="runs">Åk 1: {runText(h, 0)}{#if h.runs[1]}<br />Åk 2: {runText(h, 1)}<br /><strong>Totalt: {totalText(h)}</strong>{/if}</div>{/if}
               {#if h.walkover && h.winner}<div class="runs">Utan motståndare</div>{/if}
             </div>
           {/each}
@@ -89,7 +102,7 @@
             {#each [bronze.top, bronze.bottom] as id}
               <div class="slot" class:winner={!!id && bronze.winner === id}><span>{id ? racerName(b, id, 'short') : '…'}</span></div>
             {/each}
-            {#if bronze.runs[0]}<div class="runs">Åk 1: {runText(bronze, 0)}{#if bronze.runs[1]}<br />Åk 2: {runText(bronze, 1)}{/if}</div>{/if}
+            {#if bronze.runs[0]}<div class="runs">Åk 1: {runText(bronze, 0)}{#if bronze.runs[1]}<br />Åk 2: {runText(bronze, 1)}<br /><strong>Totalt: {totalText(bronze)}</strong>{/if}</div>{/if}
           </div>
         </section>
       {/if}
