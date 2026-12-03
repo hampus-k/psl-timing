@@ -1,12 +1,14 @@
 <script lang="ts">
-  import type { ClassLadder, Racer, ScheduledRun, SlEntry } from '@psl/core';
-  import { applyPrequal, buildSchedule, createBracket, defaultClassOrder, getHeat, ladderSizeFor, msrRankAll, formatSeconds } from '@psl/core';
+  import type { ClassLadder, RankRule, ScheduledRun, SlEntry, SlRun } from '@psl/core';
+  import { applyPrequal, startedSl, buildSchedule, createBracket, defaultClassOrder, duplicateBibs, getHeat, inSeries, nextFreeBib, parseBibSeries, rankAll, formatSeconds, seriesSize } from '@psl/core';
   import type { ClassSetup } from '@psl/server';
   import type { Connection } from '../lib/conn.svelte';
-  import { importFile, parseRunTime, type ImportedRacer } from '../lib/import';
+  import { importFile, parseRunTime } from '../lib/import';
+  import { assignBibs, classesInSeveralFiles, manualEntry, mergeEntries, startlistToEntries, type ManualInput } from '../lib/roster';
   import { heatName } from '../lib/classes';
   import ClockSettings from '../components/ClockSettings.svelte';
   import ClassOrder from '../components/ClassOrder.svelte';
+  import AddRacer from '../components/AddRacer.svelte';
 
   let { conn }: { conn: Connection } = $props();
 
@@ -16,20 +18,25 @@
   let chRed = $state('2');
   let chBlue = $state('3');
   let nameOrder = $state<'first-last' | 'last-first'>('first-last');
-  let kind = $state<'none' | 'startlist' | 'sl'>('none');
-  let startlist = $state<ImportedRacer[]>([]);
+  /** Inlästa filer. Åkarnas id börjar med filens prefix, t.ex. "f2-". */
+  let files = $state<{ prefix: string; name: string; kind: 'sl' | 'startlist'; count: number }[]>([]);
   let entries = $state<SlEntry[]>([]);
-  let prequalText = $state<Record<number, string>>({});
+  let rule = $state<RankRule>('msr');
+  let prequalText = $state<Record<string, string>>({});
   let warnings = $state<string[]>([]);
-  let fileName = $state('');
   let busy = $state(false);
   let done = $state('');
   let fresh = $state(false);
   let order = $state<string[]>([]);
+  let seq = 0;
   /** Anmälningarna är granskade; först då rankas klasserna och stegarna byggs. */
   let rosterDone = $state(false);
   let bibText = $state('');
   let rosterMsg = $state('');
+  let rankMsg = $state('');
+  let seriesText = $state(localStorage.getItem('psl.nummerlappar') ?? '');
+  $effect(() => { localStorage.setItem('psl.nummerlappar', seriesText); });
+  const series = $derived(parseBibSeries(seriesText));
   /** Vilka klasser som är utfällda. Sparas så att listan inte fälls ihop när en åkare bockas ur. */
   let openCls = $state<Record<string, boolean>>({});
   const isOpen = (key: string, def: boolean) => openCls[key] ?? def;
@@ -49,56 +56,67 @@
   });
 
   const started = $derived(conn.state?.started ?? false);
-  let lastFile: File | null = null;
+  const hasList = $derived(entries.length > 0);
 
-  async function onFile(e: Event) {
-    const f = (e.target as HTMLInputElement).files?.[0];
-    if (!f) return;
-    lastFile = f;
-    await load(f);
+  async function onFiles(e: Event) {
+    const input = e.target as HTMLInputElement;
+    const list = [...(input.files ?? [])];
+    input.value = ''; // samma fil kan väljas igen
+    done = '';
+    const msgs: string[] = [];
+    let all = $state.snapshot(entries) as SlEntry[];
+    for (const f of list) {
+      try {
+        const prefix = `f${++seq}-`;
+        const r = await importFile(f, nameOrder, prefix);
+        const incoming = r.kind === 'sl' ? r.entries.map(x => ({ ...x, source: f.name })) : startlistToEntries(r.racers, prefix, f.name);
+        const m = mergeEntries(all, incoming, series);
+        all = m.entries;
+        msgs.push(...r.warnings.map(w => `${f.name}: ${w}`));
+        const moved = m.renumbered.filter(x => x.to !== null), stuck = m.renumbered.filter(x => x.to === null);
+        if (moved.length) msgs.push(`${f.name}: ${moved.length} startnummer fanns redan och fick nya nummerlappar (${moved.map(x => `${x.from} → ${x.to}`).join(', ')}). Lottningen går fortfarande efter SL-numret.`);
+        if (stuck.length) msgs.push(`${f.name}: nummerlapparna räcker inte för ${stuck.map(x => `${x.name} (nr ${x.from})`).join(', ')}. Ändra numren för hand eller utöka serierna.`);
+        files = [...files, { prefix, name: f.name, kind: r.kind, count: incoming.length }];
+        if (r.kind === 'sl' && r.title && !name) name = r.title.replace(/\bSL\b/, 'PSL');
+      } catch (err) { msgs.push(`${f.name}: ${(err as Error).message}`); }
+    }
+    entries = all;
+    rule = files.some(f => f.kind === 'sl') ? 'msr' : 'standard';
+    for (const c of classesInSeveralFiles(entries)) msgs.push(`Klassen ${c} finns i flera filer. Tiderna från olika tävlingar rankas då mot varandra.`);
+    warnings = msgs;
+    rosterDone = false; rosterMsg = '';
   }
-  async function load(f: File) {
-    fileName = f.name; done = '';
-    try {
-      const r = await importFile(f, nameOrder);
-      warnings = r.warnings;
-      if (r.kind === 'sl') {
-        kind = 'sl'; entries = r.entries; startlist = []; prequalText = {}; rosterDone = false; rosterMsg = ''; bibText = '';
-        if (r.title && !name) name = r.title.replace(/\bSL\b/, 'PSL');
-      } else { kind = 'startlist'; startlist = r.racers; entries = []; }
-    } catch (err) { kind = 'none'; warnings = [(err as Error).message]; }
+
+  function removeFile(prefix: string) {
+    entries = entries.filter(e => !e.id.startsWith(prefix));
+    files = files.filter(f => f.prefix !== prefix);
+    warnings = [];
+    if (!entries.length) rosterDone = false;
+  }
+
+  function clearAll() {
+    entries = []; files = []; warnings = []; prequalText = {}; rosterDone = false; rosterMsg = ''; bibText = ''; done = '';
   }
 
   function demo() {
     const names = [['Erik', 'Lundqvist', 'Åre SLK'], ['Oskar', 'Berg', 'Sundsvalls SLK'], ['Anna', 'Holm', 'Mora SK'], ['Lisa', 'Sandberg', 'Falu SLK'],
       ['Per', 'Wik', 'Östersunds SLK'], ['Karin', 'Dahl', 'Hammarby SLK'], ['Johan', 'Ek', 'Djurgården'], ['Sara', 'Lind', 'IFK Mora']];
-    startlist = names.map(([f, l, c], i) => ({ id: `b${i + 1}`, bib: i + 1, firstName: f!, lastName: l!, club: c! }));
-    kind = 'startlist'; warnings = ['Exempellista med 8 åkare.']; fileName = 'exempel';
+    clearAll();
+    entries = startlistToEntries(names.map(([f, l, c], i) => ({ id: '', bib: i + 1, firstName: f!, lastName: l!, club: c!, className: 'Exempel' })), 'x-', 'exempel');
+    files = [{ prefix: 'x-', name: 'Exempellista', kind: 'startlist', count: 8 }];
+    rule = 'standard'; rosterDone = true;
   }
 
-  // MSR-ranking per klass, räknas om när någon avanmäls.
-  const rankings = $derived(kind === 'sl' && rosterDone ? msrRankAll(entries) : []);
+  // Ranking per klass, räknas om när någon avanmäls eller läggs till.
+  const rankings = $derived(hasList && rosterDone ? rankAll(entries, rule) : []);
 
-  const classSetups = $derived.by((): ClassSetup[] => {
-    if (kind === 'sl') {
-      return rankings.filter(c => c.ranked.length >= 2).map(c => {
-        const best: Record<number, number | null> = {};
-        for (const r of c.ranked) if (r.prequal) best[r.bib] = parseRunTime(prequalText[r.bib]) ?? null;
-        const final = applyPrequal(c, best);
-        return { id: c.className, name: c.className, racers: final.map(r => ({ id: `b${r.bib}`, bib: r.bib, rank: r.rank, firstName: r.firstName, lastName: r.lastName, club: r.club })) };
-      });
-    }
-    if (kind === 'startlist') {
-      const groups = new Map<string, Racer[]>();
-      for (const r of startlist) {
-        const { className, ...racer } = r;
-        const k = className ?? '';
-        groups.set(k, [...(groups.get(k) ?? []), racer]);
-      }
-      return [...groups].map(([k, racers]) => ({ id: k || 'A', name: k, racers }));
-    }
-    return [];
-  });
+  const classSetups = $derived.by((): ClassSetup[] => rankings.filter(c => c.ranked.length >= 2).map(c => {
+    const best: Record<string, number | null> = {};
+    for (const r of c.ranked) if (r.prequal) best[r.id] = parseRunTime(prequalText[r.id]) ?? null;
+    const final = applyPrequal(c, best);
+    return { id: c.className, name: c.className, racers: final.map(r => ({ id: r.id, bib: r.bib, rank: r.rank, firstName: r.firstName, lastName: r.lastName, club: r.club })) };
+  }));
+  const tooFew = $derived(rankings.filter(c => c.ranked.length < 2 && c.ranked.length + c.excluded.length > 0 && c.ranked.length > 0).map(c => `${c.className}: bara en åkare, ingen stege.`));
 
   const ladders = $derived.by((): ClassLadder[] => {
     const out: ClassLadder[] = [];
@@ -132,11 +150,20 @@
   async function setServerOrder(o: string[]) { try { await conn.send({ t: 'classOrder', order: o }); } catch { /* visas */ } }
 
   const num = (s: string) => Number(s.replace(',', '.'));
-  const togglePsl = (bib: number) => { entries = entries.map(e => (e.bib === bib ? { ...e, psl: !e.psl } : e)); };
-  const toggleStruck = (bib: number) => { entries = entries.map(e => (e.bib === bib ? { ...e, struck: !e.struck } : e)); };
+  const patch = (id: string, f: (e: SlEntry) => SlEntry) => { entries = entries.map(e => (e.id === id ? f(e) : e)); };
+  const togglePsl = (id: string) => patch(id, e => ({ ...e, psl: !e.psl }));
+  const toggleStruck = (id: string) => patch(id, e => ({ ...e, struck: !e.struck }));
+  const setBib = (id: string, v: string) => { const n = Number(v); if (Number.isInteger(n) && n > 0) patch(id, e => ({ ...e, bib: n })); };
+  const removeEntry = (id: string) => { entries = entries.filter(e => e.id !== id); };
   const setClassPsl = (cls: string, v: boolean) => { entries = entries.map(e => (e.className === cls ? { ...e, psl: v } : e)); };
   const entryClasses = $derived([...new Set(entries.map(e => e.className))]);
-  const rosterCount = $derived(entries.filter(e => e.psl && !e.struck).length);
+  /** De som faktiskt kan köra: anmälda, inte strukna och (för MSR) startade i SL eller inlagda för hand. */
+  const active = $derived(entries.filter(e => e.psl && !e.struck && (rule === 'standard' || e.manual || startedSl(e))));
+  const rosterCount = $derived(active.length);
+  const dupBibs = $derived(duplicateBibs(active.map(e => e.bib)));
+  const outside = $derived(series.ranges.length ? active.filter(e => !inSeries(series, e.bib)).map(e => e.bib).sort((a, b) => a - b) : []);
+  const suggestBib = $derived(nextFreeBib(series, new Set(entries.map(e => e.bib))));
+
   function parseBibs(text: string): { bibs: Set<number>; unknown: number[] } {
     const bibs = new Set((text.match(/\d+/g) ?? []).map(Number));
     const known = new Set(entries.map(e => e.bib));
@@ -146,10 +173,37 @@
     const { bibs, unknown } = parseBibs(bibText);
     if (!bibs.size) { rosterMsg = 'Skriv in startnummer först, t.ex. 12, 15, 31.'; return; }
     entries = entries.map(e => (action === 'only' ? { ...e, psl: bibs.has(e.bib) } : bibs.has(e.bib) ? { ...e, struck: true } : e));
-    rosterMsg = `${action === 'only' ? `${bibs.size - unknown.length} markerade som anmälda, övriga avanmälda` : `${bibs.size - unknown.length} strukna`}.${unknown.length ? ` Finns inte i filen: ${unknown.join(', ')}.` : ''}`;
+    rosterMsg = `${action === 'only' ? `${bibs.size - unknown.length} markerade som anmälda, övriga avanmälda` : `${bibs.size - unknown.length} strukna`}.${unknown.length ? ` Finns inte i listan: ${unknown.join(', ')}.` : ''}`;
   }
-  const missingPrequal = $derived(rankings.some(c => c.ranked.some(r => r.prequal && parseRunTime(prequalText[r.bib]) === undefined)));
-  const canCreate = $derived(ladders.length > 0 && !ladderErrors.length && (!started || fresh));
+
+  let manSeq = 0;
+  function addManual(m: ManualInput): string | null {
+    const clash = entries.find(e => e.bib === m.bib);
+    if (clash) return `Nr ${m.bib} har redan ${clash.firstName} ${clash.lastName}.`;
+    if (series.ranges.length && !inSeries(series, m.bib)) return `Nr ${m.bib} ligger utanför nummerlappsserierna (${seriesText}).`;
+    entries = [...entries, manualEntry(`m${++manSeq}-${Date.now().toString(36)}`, m)];
+    if (!files.length) rule = 'standard';
+    return null;
+  }
+
+  /** Nya nummerlappar ur serierna: klassordning, sedan ranking. */
+  function renumber() {
+    const ids: string[] = [];
+    const byName = new Map(rankings.map(c => [c.className, c]));
+    for (const id of order.length ? order : rankings.map(c => c.className)) for (const r of byName.get(id)?.ranked ?? []) ids.push(r.id);
+    for (const c of rankings) if (!order.includes(c.className)) for (const r of c.ranked) if (!ids.includes(r.id)) ids.push(r.id);
+    const r = assignBibs(entries, ids, series);
+    entries = r.entries;
+    rankMsg = r.missing ? `Serierna räckte inte: ${r.missing} åkare fick inget nytt nummer.` : `${ids.length} åkare har fått nya nummerlappar.`;
+  }
+  function restoreBibs() {
+    entries = entries.map(e => (e.slBib ? { ...e, bib: e.slBib } : e));
+    rankMsg = 'Startnumren från filerna är tillbaka. Krockar visas i rött.';
+  }
+
+  const runText = (e: SlEntry, r: SlRun) => (r.status === 'OK' ? t(r.timeUs) : e.manual ? '–' : r.status);
+  const missingPrequal = $derived(rankings.some(c => c.ranked.some(r => r.prequal && parseRunTime(prequalText[r.id]) === undefined)));
+  const canCreate = $derived(ladders.length > 0 && !ladderErrors.length && !dupBibs.length && (!started || fresh));
 
   async function create() {
     const p = num(penalty);
@@ -183,94 +237,79 @@
     <h2>1. Läs in anmälningar</h2>
     <p class="muted">
       <strong>Resultat från slalom (Excel)</strong> med kolumnerna Startnr, Förnamn, Efternamn, Klubb, Klass, Tid Åk 1, Status 1, Tid Åk 2 och Status 2.
-      Varje klass rankas då enligt MSR PSL. <strong>Eller en startlista</strong> (CSV eller Excel) med Startnr, Namn, Klubb och gärna Klass, där startnumret är seedningen.
+      <strong>Eller en startlista</strong> (CSV eller Excel) med Startnr, Namn, Klubb och gärna Klass. Tävlar klasserna i olika tävlingar kan du läsa in en fil per tävling, en i taget eller flera på en gång.
     </p>
     <div class="row">
-      <label>Fil<input type="file" accept=".csv,.txt,.xlsx" onchange={onFile} /></label>
-      {#if kind !== 'sl'}
-        <label>Namnkolumnen
-          <select bind:value={nameOrder} onchange={() => lastFile && load(lastFile)}>
-            <option value="first-last">Förnamn Efternamn</option>
-            <option value="last-first">Efternamn Förnamn</option>
-          </select>
-        </label>
-      {/if}
-      <button class="btn" onclick={demo}>Använd exempellista</button>
+      <label>{files.length ? 'Lägg till fil' : 'Fil'}<input type="file" accept=".csv,.txt,.xlsx" multiple onchange={onFiles} /></label>
+      <label>Namnkolumnen i startlistor
+        <select bind:value={nameOrder}>
+          <option value="first-last">Förnamn Efternamn</option>
+          <option value="last-first">Efternamn Förnamn</option>
+        </select>
+      </label>
+      {#if !files.length}<button class="btn" onclick={demo}>Använd exempellista</button>{/if}
     </div>
-    {#each [...warnings, ...ladderErrors] as w}<p class="note">{w}</p>{/each}
+    {#if files.length}
+      <ul class="files">
+        {#each files as f (f.prefix)}
+          <li><span>{f.name}</span><span class="muted">{f.count} åkare · {f.kind === 'sl' ? 'SL-resultat' : 'startlista'}</span>
+            <button class="btn small" onclick={() => removeFile(f.prefix)}>Ta bort filen</button></li>
+        {/each}
+      </ul>
+      <button class="btn small" onclick={clearAll}>Börja om med tom lista</button>
+    {/if}
+    {#each warnings as w}<p class="note">{w}</p>{/each}
   </section>
 
-  {#if kind === 'sl'}
-    <section class="card">
-      <h2>2. Anmälda till PSL</h2>
-      {#if rosterDone}
-        <p><strong>{rosterCount} av {entries.length}</strong> åkare är med. Strukna och ej anmälda står sist i varje klass nedan.
-          <button class="btn" onclick={() => (rosterDone = false)}>Ändra anmälningar</button></p>
-      {:else}
-        <p class="muted">Från {fileName}. Bocka ur dem som inte är anmälda till parallellen och markera strukna. Rankingen och stegarna görs först när du är klar här.</p>
+  <section class="card">
+    <h2>2. Anmälda till PSL</h2>
+    <div class="row">
+      <label class="grow">Nummerlappar som finns<input bind:value={seriesText} placeholder="t.ex. 2-99, 121-188" /></label>
+      <label>Kvalregel
+        <select bind:value={rule} onchange={() => (prequalText = {})}>
+          <option value="msr">MSR PSL (efter SL-tider)</option>
+          <option value="standard">Standard (efter nummerlapp)</option>
+        </select>
+      </label>
+    </div>
+    {#if series.error}<p class="note">{series.error}</p>
+    {:else if series.ranges.length}<p class="muted small">{seriesSize(series)} nummer. Nya åkare och krockande startnummer får nästa lediga nummer{suggestBib ? ` (nu ${suggestBib})` : ', men serierna är slut'}.</p>{/if}
+
+    {#if rosterDone}
+      <p><strong>{rosterCount} av {entries.length}</strong> åkare är med. Strukna och ej anmälda står sist i varje klass nedan.
+        <button class="btn" onclick={() => (rosterDone = false)}>Ändra anmälningar</button></p>
+    {:else}
+      {#if hasList}
+        <p class="muted">Bocka ur dem som inte är anmälda till parallellen, markera strukna och lägg till efteranmälda. Rankingen och stegarna görs först när du är klar här.</p>
         <div class="row">
           <label class="grow">Startnummer<input bind:value={bibText} placeholder="t.ex. 12, 15, 31" /></label>
           <button class="btn" onclick={() => bulk('only')} title="Alla andra blir avanmälda">Bara dessa är anmälda</button>
           <button class="btn" onclick={() => bulk('strike')}>Stryk dessa</button>
         </div>
         {#if rosterMsg}<p class="muted" role="status">{rosterMsg}</p>{/if}
-        {#each entryClasses as cls (cls)}
-          {@const list = entries.filter(e => e.className === cls).sort((a, b) => a.bib - b.bib)}
-          <details open={isOpen(`a:${cls}`, entryClasses.length <= 2)} ontoggle={onToggle(`a:${cls}`)}>
-            <summary><strong>{cls}</strong> · {list.filter(e => e.psl && !e.struck).length} av {list.length} med</summary>
-            <div class="row"><button class="btn small" onclick={() => setClassPsl(cls, true)}>Alla anmälda</button>
-              <button class="btn small" onclick={() => setClassPsl(cls, false)}>Ingen anmäld</button></div>
-            <div class="scroll">
-              <table>
-                <thead><tr><th>Anmäld PSL</th><th>Struken</th><th>Startnr</th><th>Namn</th><th>Klubb</th><th>Åk 1</th><th>Åk 2</th></tr></thead>
-                <tbody>
-                  {#each list as e (e.bib)}
-                    <tr class:out={!e.psl || e.struck}>
-                      <td><input type="checkbox" checked={e.psl} onchange={() => togglePsl(e.bib)} aria-label="{e.firstName} {e.lastName} anmäld till PSL" /></td>
-                      <td><input type="checkbox" checked={e.struck ?? false} onchange={() => toggleStruck(e.bib)} aria-label="{e.firstName} {e.lastName} struken" /></td>
-                      <td class="tabular">{e.bib}</td><td>{e.firstName} {e.lastName}</td><td>{e.club}</td>
-                      <td class="tabular">{e.run1.status === 'OK' ? t(e.run1.timeUs) : e.run1.status}</td>
-                      <td class="tabular">{e.run2.status === 'OK' ? t(e.run2.timeUs) : e.run2.status}</td>
-                    </tr>
-                  {/each}
-                </tbody>
-              </table>
-            </div>
-          </details>
-        {/each}
-        <div class="row"><button class="btn go" onclick={() => { rosterDone = true; rosterMsg = ''; }} disabled={!rosterCount}>Klar, ranka enligt MSR ({rosterCount} åkare)</button></div>
+      {:else}
+        <p class="muted">Läs in en fil ovan, eller lägg in åkarna för hand här nedanför.</p>
       {/if}
-    </section>
-  {/if}
-
-  {#if kind === 'sl' && rosterDone}
-    <section class="card">
-      <h2>3. Ranking per klass (MSR PSL)</h2>
-      <p class="muted">Rankingen: ¼ av stegen på åk 1, ¼ på åk 2, ¼ på åk 1, resten på åk 2, sist lottning på startnummer. Bockar du ur någon här flyttar alla under upp ett steg.</p>
-      {#each rankings as c (c.className)}
-        <details open={isOpen(`r:${c.className}`, rankings.length <= 2)} ontoggle={onToggle(`r:${c.className}`)}>
-          <summary><strong>{c.className}</strong> · {c.ranked.length} åkare · {c.ranked.length >= 2 ? `${c.ladderSize}-stege` : 'för få för en stege'}{c.prequalSlots ? ` · förkval om ${c.prequalSlots} platser` : ''}{c.excluded.length ? ` · ${c.excluded.length} ej med` : ''}</summary>
+      {#each entryClasses as cls (cls)}
+        {@const list = entries.filter(e => e.className === cls).sort((a, b) => a.bib - b.bib)}
+        <details open={isOpen(`a:${cls}`, entryClasses.length <= 2)} ontoggle={onToggle(`a:${cls}`)}>
+          <summary><strong>{cls}</strong> · {list.filter(e => e.psl && !e.struck).length} av {list.length} med</summary>
+          <div class="row"><button class="btn small" onclick={() => setClassPsl(cls, true)}>Alla anmälda</button>
+            <button class="btn small" onclick={() => setClassPsl(cls, false)}>Ingen anmäld</button></div>
           <div class="scroll">
             <table>
-              <thead><tr><th>Rank</th><th>PSL</th><th>Startnr</th><th>Namn</th><th>Klubb</th><th>Åk 1</th><th>Åk 2</th><th>Grund</th>{#if c.prequalSlots}<th>Förkval, bästa tid</th>{/if}</tr></thead>
+              <thead><tr><th>Anmäld PSL</th><th>Struken</th><th>Nr</th><th>Namn</th><th>Klubb</th><th>Åk 1</th><th>Åk 2</th><th>Från</th></tr></thead>
               <tbody>
-                {#each c.ranked as r (r.bib)}
-                  <tr class:pq={r.prequal}>
-                    <td class="tabular">{r.rank}</td>
-                    <td><input type="checkbox" checked={r.psl} onchange={() => togglePsl(r.bib)} aria-label="{r.firstName} {r.lastName} kör PSL" /></td>
-                    <td class="tabular">{r.bib}</td><td>{r.firstName} {r.lastName}</td><td>{r.club}</td>
-                    <td class="tabular">{r.run1.status === 'OK' ? t(r.run1.timeUs) : r.run1.status}</td>
-                    <td class="tabular">{r.run2.status === 'OK' ? t(r.run2.timeUs) : r.run2.status}</td>
-                    <td>{r.basis}</td>
-                    {#if c.prequalSlots}<td>{#if r.prequal}<input class="pqin" bind:value={prequalText[r.bib]} placeholder="ss,hh" inputmode="decimal" />{/if}</td>{/if}
-                  </tr>
-                {/each}
-                {#each c.excluded as x (x.entry.bib)}
-                  <tr class="out">
-                    <td>–</td>
-                    <td>{#if x.reason === 'Inte anmäld till PSL'}<input type="checkbox" checked={false} onchange={() => togglePsl(x.entry.bib)} aria-label="{x.entry.firstName} {x.entry.lastName} kör PSL" />{/if}</td>
-                    <td class="tabular">{x.entry.bib}</td><td>{x.entry.firstName} {x.entry.lastName}</td><td>{x.entry.club}</td>
-                    <td colspan="3">{x.reason}</td>{#if c.prequalSlots}<td></td>{/if}
+                {#each list as e (e.id)}
+                  <tr class:out={!e.psl || e.struck}>
+                    <td><input type="checkbox" checked={e.psl} onchange={() => togglePsl(e.id)} aria-label="{e.firstName} {e.lastName} anmäld till PSL" /></td>
+                    <td><input type="checkbox" checked={e.struck ?? false} onchange={() => toggleStruck(e.id)} aria-label="{e.firstName} {e.lastName} struken" /></td>
+                    <td><input class="bibin tabular" class:dup={dupBibs.includes(e.bib) && active.includes(e)} value={e.bib} inputmode="numeric" onchange={ev => setBib(e.id, ev.currentTarget.value)} aria-label="Nummerlapp för {e.firstName} {e.lastName}" />
+                      {#if e.slBib && e.slBib !== e.bib}<span class="tag" title="Startnummer i SL">SL {e.slBib}</span>{/if}</td>
+                    <td>{e.firstName} {e.lastName}</td><td>{e.club}</td>
+                    <td class="tabular">{runText(e, e.run1)}</td>
+                    <td class="tabular">{runText(e, e.run2)}</td>
+                    <td>{#if e.manual}<span class="tag">För hand</span> <button class="link" onclick={() => removeEntry(e.id)}>Ta bort</button>{:else}<span class="tag">{e.source}</span>{/if}</td>
                   </tr>
                 {/each}
               </tbody>
@@ -278,29 +317,85 @@
           </div>
         </details>
       {/each}
-      {#if missingPrequal}<p class="note">Förkval: fyll i bästa tid för dem som körde. Saknas tider fylls platserna efter rankingen.</p>{/if}
-    </section>
-  {:else if kind === 'startlist' && startlist.length}
+      <details open={isOpen('add', !hasList)} ontoggle={onToggle('add')}>
+        <summary><strong>Lägg till åkare</strong></summary>
+        <AddRacer classes={entryClasses} {suggestBib} withTimes={rule === 'msr'} onadd={addManual} />
+        {#if rule === 'msr'}<p class="muted small">Utan SL-tider lottas åkaren sist i klassen. Fyll i tiderna om åkaren körde SL men saknas i filen.</p>{/if}
+      </details>
+      {#if dupBibs.length}<p class="note">Samma nummerlapp används flera gånger: {dupBibs.join(', ')}. Ändra numren (rött) innan stegarna skapas.</p>{/if}
+      {#if outside.length}<p class="note">Utanför nummerlappsserierna: {outside.join(', ')}.</p>{/if}
+      {#if hasList}
+        <div class="row"><button class="btn go" onclick={() => { rosterDone = true; rosterMsg = ''; rankMsg = ''; }} disabled={!rosterCount}>Klar, ranka {rule === 'msr' ? 'enligt MSR' : 'efter nummerlapp'} ({rosterCount} åkare)</button></div>
+      {/if}
+    {/if}
+  </section>
+
+  {#if hasList && rosterDone}
     <section class="card">
-      <h2>2. Åkare</h2>
-      <p><strong>{startlist.length} åkare</strong> från {fileName}{classSetups.length > 1 ? ` i ${classSetups.length} klasser` : ''}. Stege för {startlist.length <= 32 && classSetups.length === 1 ? ladderSizeFor(Math.max(2, startlist.length)) : ladders.map(l => l.bracket.size).join(', ')}.</p>
-      <div class="scroll">
-        <table>
-          <thead><tr><th>Startnr</th><th>Förnamn</th><th>Efternamn</th><th>Klubb</th>{#if classSetups.length > 1}<th>Klass</th>{/if}</tr></thead>
-          <tbody>{#each startlist as r (r.id)}<tr><td class="tabular">{r.bib}</td><td>{r.firstName}</td><td>{r.lastName}</td><td>{r.club}</td>{#if classSetups.length > 1}<td>{r.className}</td>{/if}</tr>{/each}</tbody>
-        </table>
+      <h2>3. Ranking per klass ({rule === 'msr' ? 'MSR PSL' : 'standard'})</h2>
+      {#if rule === 'msr'}
+        <p class="muted">Rankingen: ¼ av stegen på åk 1, ¼ på åk 2, ¼ på åk 1, resten på åk 2, sist lottning på startnummer i SL. Bockar du ur någon här flyttar alla under upp ett steg.</p>
+      {:else}
+        <p class="muted">Lägst nummerlapp är rank 1 i klassen.</p>
+      {/if}
+      {#each rankings as c (c.className)}
+        <details open={isOpen(`r:${c.className}`, rankings.length <= 2)} ontoggle={onToggle(`r:${c.className}`)}>
+          <summary><strong>{c.className}</strong> · {c.ranked.length} åkare · {c.ranked.length >= 2 ? `${c.ladderSize}-stege` : 'för få för en stege'}{c.prequalSlots ? ` · förkval om ${c.prequalSlots} platser` : ''}{c.excluded.length ? ` · ${c.excluded.length} ej med` : ''}</summary>
+          <div class="scroll">
+            <table>
+              <thead><tr><th>Rank</th><th>PSL</th><th>Nr</th><th>Namn</th><th>Klubb</th>{#if rule === 'msr'}<th>Åk 1</th><th>Åk 2</th>{/if}<th>Grund</th>{#if c.prequalSlots}<th>Förkval, bästa tid</th>{/if}</tr></thead>
+              <tbody>
+                {#each c.ranked as r (r.id)}
+                  <tr class:pq={r.prequal} class:dupr={dupBibs.includes(r.bib)}>
+                    <td class="tabular">{r.rank}</td>
+                    <td><input type="checkbox" checked={r.psl} onchange={() => togglePsl(r.id)} aria-label="{r.firstName} {r.lastName} kör PSL" /></td>
+                    <td class="tabular">{r.bib}</td><td>{r.firstName} {r.lastName}{#if r.manual} <span class="tag">för hand</span>{/if}</td><td>{r.club}</td>
+                    {#if rule === 'msr'}
+                      <td class="tabular">{runText(r, r.run1)}</td>
+                      <td class="tabular">{runText(r, r.run2)}</td>
+                    {/if}
+                    <td>{r.basis}</td>
+                    {#if c.prequalSlots}<td>{#if r.prequal}<input class="pqin" bind:value={prequalText[r.id]} placeholder="ss,hh" inputmode="decimal" />{/if}</td>{/if}
+                  </tr>
+                {/each}
+                {#each c.excluded as x (x.entry.id)}
+                  <tr class="out">
+                    <td>–</td>
+                    <td>{#if x.reason === 'Inte anmäld till PSL'}<input type="checkbox" checked={false} onchange={() => togglePsl(x.entry.id)} aria-label="{x.entry.firstName} {x.entry.lastName} kör PSL" />{/if}</td>
+                    <td class="tabular">{x.entry.bib}</td><td>{x.entry.firstName} {x.entry.lastName}</td><td>{x.entry.club}</td>
+                    <td colspan={rule === 'msr' ? 3 : 1}>{x.reason}</td>{#if c.prequalSlots}<td></td>{/if}
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      {/each}
+      <details open={isOpen('add2', false)} ontoggle={onToggle('add2')}>
+        <summary><strong>Lägg till åkare</strong> (efteranmäld)</summary>
+        <AddRacer classes={entryClasses} {suggestBib} withTimes={rule === 'msr'} onadd={addManual} />
+        <p class="muted small">Åkaren rankas direkt enligt regeln. {rule === 'msr' ? 'Utan SL-tider hamnar åkaren sist i klassen (lottning).' : ''}</p>
+      </details>
+      <div class="row">
+        <button class="btn" onclick={renumber} disabled={!series.ranges.length || !!series.error} title={series.ranges.length ? '' : 'Ange nummerlappsserier i steg 2'}>Ge nya nummerlappar ur serierna</button>
+        {#if entries.some(e => e.slBib && e.slBib !== e.bib)}<button class="btn" onclick={restoreBibs}>Tillbaka till startnumren i filerna</button>{/if}
       </div>
+      <p class="muted small">Nya nummerlappar delas ut i klassordningen och rankingordning, med början på lägsta numret i serierna.</p>
+      {#if rankMsg}<p class="muted" role="status">{rankMsg}</p>{/if}
+      {#each [...ladderErrors, ...tooFew] as w}<p class="note">{w}</p>{/each}
+      {#if dupBibs.length}<p class="note">Samma nummerlapp används flera gånger: {dupBibs.join(', ')}. Ändra under "Ändra anmälningar" eller ge nya nummerlappar.</p>{/if}
+      {#if missingPrequal}<p class="note">Förkval: fyll i bästa tid för dem som körde. Saknas tider fylls platserna efter rankingen.</p>{/if}
     </section>
   {/if}
 
-  {#if ladders.length > 1 && kind !== 'none'}
+  {#if ladders.length > 1 && hasList && rosterDone}
     <section class="card">
-      <h2>{kind === 'sl' ? 4 : 3}. Klassordning och körschema</h2>
+      <h2>4. Klassordning och körschema</h2>
       <p class="muted">Standard är utifrån och in: stora stegar börjar och de mindre klasserna kommer in när de stora nått samma omgång. Inom varje omgång går klasserna i ordningen nedan. Heaten numreras i körordning.</p>
       <ClassOrder items={ladders.map(l => ({ id: l.id, name: l.name, size: l.bracket.size, count: Object.keys(l.bracket.racers).length }))}
         {order} onchange={o => (order = o)} onreset={() => (order = defaultClassOrder(ladders))} {schedule} labelOf={labelOf(ladders)} />
     </section>
-  {:else if kind === 'none' && serverLadders.length > 1}
+  {:else if !hasList && serverLadders.length > 1}
     <section class="card">
       <h2>Klassordning och körschema</h2>
       {#if started}<p class="muted">Tävlingen har börjat, så ordningen är låst.</p>{/if}
@@ -328,7 +423,7 @@
 
   <ClockSettings {conn} />
 
-  {#if kind !== 'none' && (kind !== 'sl' || rosterDone)}
+  {#if hasList && rosterDone}
     <section class="actions">
       <button class="btn go" onclick={create} disabled={busy || !canCreate}>{started ? 'Starta ny tävling' : ladders.length > 1 ? 'Skapa stegarna' : 'Skapa stegen'}</button>
       {#if started}
@@ -349,9 +444,15 @@
   details { border-top: 1px solid var(--line-2); padding: 8px 0; }
   summary { cursor: pointer; padding: 4px 0; }
   tr.pq { background: var(--warn-bg); }
+  tr.dupr td { color: var(--red); }
   tr.out td { color: var(--muted); }
   td input[type='checkbox'] { min-height: 0; width: 18px; height: 18px; }
   .btn.small { min-height: 30px; padding: 2px 10px; font-size: 14px; }
+  .bibin { min-height: 30px; width: 64px; padding: 2px 6px; }
+  .bibin.dup { border-color: var(--red); background: #fff1f1; }
+  .tag { font-size: 12px; color: var(--muted); }
+  .files { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+  .files li { display: flex; gap: 10px; align-items: center; }
   .pqin { min-height: 32px; width: 90px; }
   .actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   .ok { color: var(--green); font-weight: 600; }

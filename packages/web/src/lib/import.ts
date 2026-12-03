@@ -132,7 +132,7 @@ export function isSlResult(header: unknown[]): boolean {
 }
 
 /** Resultatlista från SL → anmälningar till PSL (alla markerade som anmälda). */
-export function rowsToSl(rows: unknown[][]): { entries: SlEntry[]; warnings: string[] } {
+export function rowsToSl(rows: unknown[][], idPrefix = ''): { entries: SlEntry[]; warnings: string[] } {
   const header = (rows[0] ?? []).map(x => String(x ?? '').trim().toLowerCase());
   const col = (n: string) => header.indexOf(n);
   const c = { bib: col('startnr'), first: col('förnamn'), last: col('efternamn'), club: col('klubb'), cls: col('klass'),
@@ -148,7 +148,7 @@ export function rowsToSl(rows: unknown[][]): { entries: SlEntry[]; warnings: str
       return s === 'OK' && t ? { status: s, timeUs: t } : { status: s === 'OK' ? 'DNF' as const : s };
     };
     entries.push({
-      bib, firstName: String(r[c.first] ?? '').trim(), lastName: String(r[c.last] ?? '').trim(),
+      id: `${idPrefix}${bib}`, bib, slBib: bib, firstName: String(r[c.first] ?? '').trim(), lastName: String(r[c.last] ?? '').trim(),
       club: String(r[c.club] ?? '').trim(), className: String(r[c.cls] ?? '').trim() || 'Okänd klass',
       run1: run(t1, r[c.s1]), run2: c.t2 >= 0 ? run(t2, r[c.s2]) : { status: 'DNS' }, psl: true,
     });
@@ -157,19 +157,20 @@ export function rowsToSl(rows: unknown[][]): { entries: SlEntry[]; warnings: str
 }
 
 /** Slå ihop flera blad: samma startnummer räknas en gång (bladet "Alla klasser" plus klassblad). */
-function mergeSl(sheets: unknown[][][]): { entries: SlEntry[]; warnings: string[] } {
+function mergeSl(sheets: unknown[][][], idPrefix: string): { entries: SlEntry[]; warnings: string[] } {
   const byBib = new Map<number, SlEntry>();
   const warnings: string[] = [];
   for (const rows of sheets) {
     if (!rows[0] || !isSlResult(rows[0])) continue;
-    const r = rowsToSl(rows);
+    const r = rowsToSl(rows, idPrefix);
     warnings.push(...r.warnings);
     for (const e of r.entries) if (!byBib.has(e.bib)) byBib.set(e.bib, e);
   }
   return { entries: [...byBib.values()].sort((a, b) => a.className.localeCompare(b.className, 'sv') || a.bib - b.bib), warnings };
 }
 
-export async function importFile(file: File, nameOrder: 'last-first' | 'first-last' = 'first-last'): Promise<FileImport> {
+/** `idPrefix` gör åkarnas id unika när flera filer läses in (samma startnummer kan finnas i båda). */
+export async function importFile(file: File, nameOrder: 'last-first' | 'first-last' = 'first-last', idPrefix = ''): Promise<FileImport> {
   const lower = file.name.toLowerCase();
   if (lower.endsWith('.xlsx')) {
     const { default: readXlsx } = await import('read-excel-file/browser');
@@ -178,7 +179,7 @@ export async function importFile(file: File, nameOrder: 'last-first' | 'first-la
     if (datas.some(d => d[0] && isSlResult(d[0]))) {
       const info = sheets.find(s => /tävlingsdata/i.test(s.sheet))?.data as unknown[][] | undefined;
       const title = info?.find(r => /tävlingens namn/i.test(String(r[0] ?? '')))?.[1];
-      return { kind: 'sl', ...mergeSl(datas), ...(title ? { title: String(title) } : {}) };
+      return { kind: 'sl', ...mergeSl(datas, idPrefix), ...(title ? { title: String(title) } : {}) };
     }
     const first = datas.find(d => d.length > 1) ?? [];
     return { kind: 'startlist', ...rowsToRacers(first, nameOrder) };
@@ -188,6 +189,6 @@ export async function importFile(file: File, nameOrder: 'last-first' | 'first-la
   let text = new TextDecoder('utf-8').decode(buf);
   if (text.includes('\uFFFD')) text = new TextDecoder('windows-1252').decode(buf); // äldre svensk Excel-CSV
   const rows = parseCsv(text);
-  if (rows[0] && isSlResult(rows[0])) return { kind: 'sl', ...mergeSl([rows]) };
+  if (rows[0] && isSlResult(rows[0])) return { kind: 'sl', ...mergeSl([rows], idPrefix) };
   return { kind: 'startlist', ...rowsToRacers(rows, nameOrder) };
 }

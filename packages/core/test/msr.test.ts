@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { applyPrequal, buildSchedule, createBracket, defaultClassOrder, msrRankClass, type ClassLadder, type Racer, type SlEntry } from '../src/index.js';
+import { applyPrequal, buildSchedule, createBracket, defaultClassOrder, duplicateBibs, msrRankClass, nextFreeBib, parseBibSeries, rankAll, standardRankClass, type ClassLadder, type Racer, type SlEntry } from '../src/index.js';
 
 const s = (x: number) => Math.round(x * 1e6);
 const entry = (bib: number, t1: number | null, t2: number | null, extra: Partial<SlEntry> = {}): SlEntry => ({
-  bib, firstName: `F${bib}`, lastName: `E${bib}`, club: 'SK', className: 'D 13-14',
+  id: `e${bib}`, bib, slBib: bib, firstName: `F${bib}`, lastName: `E${bib}`, club: 'SK', className: 'D 13-14',
   run1: t1 === null ? { status: 'DNF' } : { status: 'OK', timeUs: s(t1) },
   run2: t2 === null ? { status: 'DNF' } : { status: 'OK', timeUs: s(t2) },
   psl: true, ...extra,
@@ -51,13 +51,53 @@ describe('MSR-ranking', () => {
     expect(r.prequalSlots).toBe(4);
     expect(r.ranked.filter(x => x.prequal).map(x => x.rank)).toEqual([29, 30, 31, 32, 33, 34, 35, 36]);
     const bibAt = (rank: number) => r.ranked.find(x => x.rank === rank)!.bib;
-    const best: Record<number, number | null> = {};
-    [36, 35, 34, 33, 32, 31, 30, 29].forEach((rank, i) => (best[bibAt(rank)] = s(20 + i / 10))); // 36 snabbast
-    best[bibAt(35)] = null; // ingen godkänd tid
+    const idAt = (rank: number) => r.ranked.find(x => x.rank === rank)!.id;
+    const best: Record<string, number | null> = {};
+    [36, 35, 34, 33, 32, 31, 30, 29].forEach((rank, i) => (best[idAt(rank)] = s(20 + i / 10))); // 36 snabbast
+    best[idAt(35)] = null; // ingen godkänd tid
     const final = applyPrequal(r, best);
     expect(final).toHaveLength(32);
     expect(final.slice(28).map(x => x.bib)).toEqual([bibAt(36), bibAt(34), bibAt(33), bibAt(32)]);
     expect(final.slice(28).map(x => x.rank)).toEqual([29, 30, 31, 32]);
+  });
+});
+
+describe('Flera filer, handinlagda och standardregel', () => {
+  it('samma startnummer i två filer krockar inte i rankingen', () => {
+    const a = entry(5, 40, 40), b = { ...entry(5, 41, 41), id: 'f2-5', bib: 105 };
+    const r = msrRankClass('X', [a, b, entry(6, 42, 42), entry(7, 43, 43)]);
+    expect(r.ranked.map(x => x.id)).toEqual(['e5', 'f2-5', 'e6', 'e7']);
+  });
+
+  it('handinlagd utan SL-tid lottas sist, efter dem med SL-nummer', () => {
+    const m: SlEntry = { ...entry(1, null, null), id: 'm1', slBib: undefined, manual: true, run1: { status: 'DNS' }, run2: { status: 'DNS' } };
+    // Handinlagd utan SL-start tas ändå med.
+    const r = msrRankClass('X', [m, entry(9, 40, 40), entry(8, null, null), entry(7, 41, 41)]);
+    expect(r.ranked.map(x => x.id)).toEqual(['e9', 'e7', 'e8', 'm1']);
+  });
+
+  it('standardregeln seedar efter nummerlapp och kräver inga tider', () => {
+    const list = [5, 2, 9, 3].map(b => ({ ...entry(b, null, null), run1: { status: 'DNS' as const }, run2: { status: 'DNS' as const } }));
+    list[2]!.struck = true;
+    const r = standardRankClass('X', list);
+    expect(r.ranked.map(x => [x.rank, x.bib])).toEqual([[1, 2], [2, 3], [3, 5]]);
+    expect(r.excluded.map(x => x.reason)).toEqual(['Struken']);
+    expect(rankAll(list, 'standard')[0]!.ranked).toHaveLength(3);
+  });
+});
+
+describe('Nummerlappsserier', () => {
+  it('tolkar serier och ger lägsta lediga nummer', () => {
+    const s = parseBibSeries('2-99, 121-188');
+    expect(s.error).toBeUndefined();
+    expect(s.ranges).toEqual([[2, 99], [121, 188]]);
+    const used = new Set(Array.from({ length: 98 }, (_, i) => i + 2));
+    expect(nextFreeBib(s, used)).toBe(121);
+    expect(nextFreeBib(parseBibSeries('1-2'), new Set([1, 2]))).toBeNull();
+    expect(nextFreeBib(parseBibSeries(''), new Set([1, 2, 4]))).toBe(3);
+    expect(parseBibSeries('2-99, 50-60').error).toMatch(/överlappar/);
+    expect(parseBibSeries('abc').error).toMatch(/tolka/);
+    expect(duplicateBibs([3, 4, 3, 5, 4])).toEqual([3, 4]);
   });
 });
 

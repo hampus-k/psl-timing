@@ -25,7 +25,16 @@ export type SlStatus = 'OK' | 'DNF' | 'DSQ' | 'DNS' | 'DNQ';
 export interface SlRun { status: SlStatus; timeUs?: number }
 
 export interface SlEntry {
+  /** Unikt inom tävlingen, även när startnummer krockar mellan filer. */
+  id: string;
+  /** Nummerlapp i parallellen. */
   bib: number;
+  /** Startnumret i SL-filen; lottningen går efter det. Saknas för åkare som lagts till för hand. */
+  slBib?: number;
+  /** Filen åkaren kom från. */
+  source?: string;
+  /** Inlagd för hand efter importen. */
+  manual?: boolean;
   firstName: string;
   lastName: string;
   club: string;
@@ -38,7 +47,7 @@ export interface SlEntry {
   struck?: boolean;
 }
 
-export type RankBasis = 'åk 1' | 'åk 2' | 'lottning';
+export type RankBasis = 'åk 1' | 'åk 2' | 'lottning' | 'startnummer';
 
 export interface RankedEntry extends SlEntry {
   rank: number;
@@ -57,6 +66,9 @@ export interface ClassRanking {
   prequalSlots: number;
 }
 
+/** Lottning: lägst startnummer i SL. Åkare som lagts till för hand (utan SL-nummer) hamnar sist. */
+const drawKey = (e: SlEntry) => e.slBib ?? 1e9 + e.bib;
+
 const valid = (r: SlRun): r is { status: 'OK'; timeUs: number } => r.status === 'OK' && typeof r.timeUs === 'number' && r.timeUs > 0;
 export const startedSl = (e: SlEntry) => e.run1.status !== 'DNS' || (e.run2.status !== 'DNS' && e.run2.status !== 'DNQ');
 
@@ -65,7 +77,7 @@ export function msrRankClass(className: string, entries: readonly SlEntry[]): Cl
   const pool: SlEntry[] = [];
   for (const e of entries) {
     if (e.struck) excluded.push({ entry: e, reason: 'Struken' });
-    else if (!startedSl(e)) excluded.push({ entry: e, reason: 'Startade inte i SL' });
+    else if (!e.manual && !startedSl(e)) excluded.push({ entry: e, reason: 'Startade inte i SL' });
     else if (!e.psl) excluded.push({ entry: e, reason: 'Inte anmäld till PSL' });
     else pool.push(e);
   }
@@ -73,21 +85,21 @@ export function msrRankClass(className: string, entries: readonly SlEntry[]): Cl
   const ladderSize = n >= 2 ? ladderSizeFor(Math.min(n, 32)) : 4;
   const q = ladderSize / 4;
   const ranked: RankedEntry[] = [];
-  const taken = new Set<number>();
+  const taken = new Set<string>();
   const take = (run: 'run1' | 'run2', count: number) => {
     const basis: RankBasis = run === 'run1' ? 'åk 1' : 'åk 2';
     const cands = pool
-      .filter(e => !taken.has(e.bib) && valid(e[run]))
-      .sort((a, b) => a[run].timeUs! - b[run].timeUs! || a.bib - b.bib)
+      .filter(e => !taken.has(e.id) && valid(e[run]))
+      .sort((a, b) => a[run].timeUs! - b[run].timeUs! || drawKey(a) - drawKey(b))
       .slice(0, count);
-    for (const e of cands) { taken.add(e.bib); ranked.push({ ...e, rank: ranked.length + 1, basis, prequal: false }); }
+    for (const e of cands) { taken.add(e.id); ranked.push({ ...e, rank: ranked.length + 1, basis, prequal: false }); }
   };
   take('run1', q);
   take('run2', q);
   take('run1', q);
   take('run2', Infinity);
-  for (const e of pool.filter(e => !taken.has(e.bib)).sort((a, b) => a.bib - b.bib)) {
-    taken.add(e.bib);
+  for (const e of pool.filter(e => !taken.has(e.id)).sort((a, b) => drawKey(a) - drawKey(b) || a.bib - b.bib)) {
+    taken.add(e.id);
     ranked.push({ ...e, rank: ranked.length + 1, basis: 'lottning', prequal: false });
   }
   const k = Math.max(0, n - 32);
@@ -99,16 +111,16 @@ export function msrRankClass(className: string, entries: readonly SlEntry[]): Cl
 }
 
 /**
- * Lägg in förkvalets resultat. `bestUs` = bästa tiden per startnummer
+ * Lägg in förkvalets resultat. `bestUs` = bästa tiden per åkare (SlEntry.id)
  * (null = ingen godkänd tid). Returnerar de 32 som går till stegen, rankade 1–32.
  */
-export function applyPrequal(c: ClassRanking, bestUs: Readonly<Record<number, number | null | undefined>>): RankedEntry[] {
+export function applyPrequal(c: ClassRanking, bestUs: Readonly<Record<string, number | null | undefined>>): RankedEntry[] {
   if (!c.prequalSlots) return c.ranked;
   const direct = c.ranked.filter(r => !r.prequal);
   const contenders = c.ranked.filter(r => r.prequal);
   const timed = contenders
-    .filter(r => typeof bestUs[r.bib] === 'number')
-    .sort((a, b) => bestUs[a.bib]! - bestUs[b.bib]! || a.rank - b.rank)
+    .filter(r => typeof bestUs[r.id] === 'number')
+    .sort((a, b) => bestUs[a.id]! - bestUs[b.id]! || a.rank - b.rank)
     .slice(0, c.prequalSlots);
   if (timed.length < c.prequalSlots) {
     // För få med godkänd tid: fyll på efter ursprunglig ranking.
@@ -126,4 +138,31 @@ export function msrRankAll(entries: readonly SlEntry[]): ClassRanking[] {
     byClass.set(e.className, list);
   }
   return [...byClass].map(([name, list]) => msrRankClass(name, list));
+}
+
+/**
+ * Standard: seedning efter nummerlapp (lägst nummer = rank 1). Inga krav på SL-tider.
+ * Struken och ej anmäld räknas inte.
+ */
+export function standardRankClass(className: string, entries: readonly SlEntry[]): ClassRanking {
+  const excluded: ClassRanking['excluded'] = [];
+  const pool: SlEntry[] = [];
+  for (const e of entries) {
+    if (e.struck) excluded.push({ entry: e, reason: 'Struken' });
+    else if (!e.psl) excluded.push({ entry: e, reason: 'Inte anmäld till PSL' });
+    else pool.push(e);
+  }
+  const n = pool.length;
+  const ranked = pool.sort((a, b) => a.bib - b.bib).map((e, i): RankedEntry => ({ ...e, rank: i + 1, basis: 'startnummer', prequal: false }));
+  return { className, ladderSize: n >= 2 ? ladderSizeFor(Math.min(n, 32)) : 4, ranked, excluded, prequalSlots: 0 };
+}
+
+export type RankRule = 'msr' | 'standard';
+
+/** Gruppera per klass och ranka med vald regel. Klassernas ordning följer första förekomst. */
+export function rankAll(entries: readonly SlEntry[], rule: RankRule): ClassRanking[] {
+  if (rule === 'msr') return msrRankAll(entries);
+  const byClass = new Map<string, SlEntry[]>();
+  for (const e of entries) byClass.set(e.className, [...(byClass.get(e.className) ?? []), e]);
+  return [...byClass].map(([name, list]) => standardRankClass(name, list));
 }
