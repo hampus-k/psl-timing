@@ -117,7 +117,7 @@ describe('Nummerlappsserier', () => {
 
 const ladder = (id: string, n: number): ClassLadder => {
   const racers: Racer[] = Array.from({ length: n }, (_, i) => ({ id: `${id}-${i + 1}`, bib: 100 + i, rank: i + 1, firstName: '', lastName: '', club: '' }));
-  return { id, name: id, bracket: createBracket(racers, 500_000) };
+  return { id, name: id, bracket: createBracket(racers, 500_000, { soloRuns: false }) };
 };
 
 describe('Körschema utifrån och in', () => {

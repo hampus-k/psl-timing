@@ -3,7 +3,7 @@
  * Samma regler som när åket bekräftas (scoreRun/decideHeat i @psl/core).
  */
 import type { Lane, RunRecord, RunView } from '@psl/core';
-import { decideHeat, formatSeconds, getHeat, scoreRun, seedOf } from '@psl/core';
+import { decideHeat, formatSeconds, getHeat, scoreRun, seedOf, NO_RACER } from '@psl/core';
 import type { Snapshot } from '@psl/server';
 import { bracketOf } from './classes';
 
@@ -15,9 +15,18 @@ export interface Outcome {
   heatReason: string;
   /** Åk 2: sammanlagd differens per bana inklusive påslaget från åk 1. */
   totals: Record<Lane, number> | null;
+  /** Ensamåk: åkaren går vidare efter åk 1. */
+  solo?: boolean;
 }
 
 const NONE: Outcome = { runWinner: null, heatWinner: null, heatReason: '', totals: null };
+
+/** Bana utan åkare i ett ensamåk, annars null. */
+export function emptyLane(s: Snapshot | null): Lane | null {
+  const c = s?.current;
+  if (!c) return null;
+  return c.lanes.red === NO_RACER ? 'red' : c.lanes.blue === NO_RACER ? 'blue' : null;
+}
 
 /**
  * Åk 2: påslaget från åk 1 per bana (618.1, 618.24). Förloraren i åk 1 har
@@ -44,6 +53,11 @@ export function outcome(s: Snapshot | null): Outcome {
   if (!c || c.view.phase !== 'both-finished') return NONE;
   const b = bracketOf(s, c.slot.classId);
   if (!b) return NONE;
+  const empty = emptyLane(s);
+  if (empty) {
+    const lane: Lane = empty === 'red' ? 'blue' : 'red';
+    return { runWinner: lane, heatWinner: lane, heatReason: 'Ensamåk (618.10)', totals: null, solo: true };
+  }
   const run: RunRecord = { red: c.lanes.red, blue: c.lanes.blue, redResult: c.view.red, blueResult: c.view.blue };
   const laneOf = (id: string | null | undefined): Lane | null => (id === c.lanes.red ? 'red' : id === c.lanes.blue ? 'blue' : null);
   try {
@@ -62,6 +76,7 @@ export function outcome(s: Snapshot | null): Outcome {
 
 /** Etikett för vinnarbanan. */
 export function winLabel(o: Outcome, lane: Lane, runIndex: 0 | 1): string {
+  if (o.solo) return o.runWinner === lane ? 'Går vidare' : '';
   if (runIndex === 1 && o.heatWinner === lane) return 'Vinner heatet';
   if (o.runWinner === lane) return runIndex === 0 ? 'Vann åk 1' : 'Vann åk 2';
   return '';

@@ -121,12 +121,57 @@ describe('Competition', () => {
   });
 });
 
+describe('Köra om ett åk', () => {
+  const go = (c: Competition, t: number) => { c.apply({ t: 'arm' }); c.apply(time(2, T0 + t)); c.apply(time(3, T0 + t + 1000)); c.apply({ t: 'confirm' }); };
+  const heat = (c: Competition, id: string) => c.snapshot().classes[0]!.bracket.heats.find(h => h.id === id)!;
+
+  it('stryker åket, flyttar det till start och tar bort vinnaren ur nästa heat', () => {
+    const c = new Competition();
+    c.apply(setup);
+    go(c, 1e6); go(c, 2e6); go(c, 3e6); // R0H0 åk 1, R0H1 åk 1, R0H0 åk 2
+    expect(heat(c, 'R0H0').winner).not.toBe(null);
+    expect(heat(c, 'R1H0').top).not.toBe(null);
+    c.apply({ t: 'rerun', heatId: 'R0H0', runIndex: 1 });
+    let s = c.snapshot();
+    expect(heat(c, 'R0H0').winner).toBe(null);
+    expect(heat(c, 'R0H0').runs[0]).not.toBe(null);
+    expect(heat(c, 'R1H0').top).toBe(null);
+    expect(s.current?.slot).toMatchObject({ heatId: 'R0H0', runIndex: 1 });
+    expect(s.recent[0]).toMatchObject({ heatId: 'R0H0', runIndex: 1, voided: true });
+    go(c, 4e6);
+    expect(heat(c, 'R0H0').winner).not.toBe(null);
+    s = c.snapshot();
+    expect(s.recent.filter(r => r.heatId === 'R0H0' && r.runIndex === 1).map(r => !!r.voided)).toEqual([false, true]);
+  });
+
+  it('åk 1 om när åk 2 är kört stryker båda åken', () => {
+    const c = new Competition();
+    c.apply(setup);
+    go(c, 1e6); go(c, 2e6); go(c, 3e6);
+    c.apply({ t: 'rerun', heatId: 'R0H0', runIndex: 0 });
+    expect(heat(c, 'R0H0').runs).toEqual([null, null]);
+    expect(c.snapshot().current?.slot).toMatchObject({ heatId: 'R0H0', runIndex: 0 });
+  });
+
+  it('vägrar när nästa heat har börjat eller ett åk pågår', () => {
+    const c = new Competition();
+    c.apply(setup);
+    for (let i = 1; i <= 4; i++) go(c, i * 1e6); // båda semifinalerna klara
+    go(c, 5e6); // lilla finalen åk 1
+    expect(() => c.apply({ t: 'rerun', heatId: 'R0H0', runIndex: 1 })).toThrow(/Lilla finalen har redan börjat/);
+    c.apply({ t: 'arm' });
+    expect(() => c.apply({ t: 'rerun', heatId: 'BRONZE', runIndex: 0 })).toThrow(/Backa/);
+    c.apply({ t: 'reset' });
+    expect(() => c.apply({ t: 'rerun', heatId: 'R1H0', runIndex: 0 })).toThrow(/inte kört/);
+  });
+});
+
 describe('Flera klasser', () => {
   const cls = (id: string, n: number, bib0: number) => ({
     id, name: `Klass ${id}`,
     racers: Array.from({ length: n }, (_, i) => ({ id: `${id}${i + 1}`, bib: bib0 + i, rank: i + 1, firstName: 'F', lastName: `E${i}`, club: 'SK' })),
   });
-  const multi: CompetitionEvent = { t: 'setup', name: 'MSR', penaltyUs: 500_000, channels: { red: 2, blue: 3 }, classes: [cls('S', 6, 50), cls('L', 12, 100)] };
+  const multi: CompetitionEvent = { t: 'setup', name: 'MSR', penaltyUs: 500_000, channels: { red: 2, blue: 3 }, classes: [cls('S', 6, 50), cls('L', 12, 100)], soloRun: false };
 
   it('kör den stora klassen först och numrerar heaten i körordning', () => {
     const c = new Competition();
@@ -139,6 +184,28 @@ describe('Flera klasser', () => {
     expect(s.schedule.filter(x => x.classId === 'L' && x.heatId.startsWith('R0'))).toHaveLength(8);
     const firstS = s.schedule.find(x => x.classId === 'S')!;
     expect(firstS.heatNo).toBe(9); // S börjar efter L:s kvartsfinaler 5–8 (samma nivå)
+  });
+
+  it('ensamåk: tom bana räknas som klar, åk 2 utgår och åkaren går vidare', () => {
+    const c = new Competition();
+    c.apply({ ...multi, soloRun: undefined, classes: [cls('S', 3, 50)] });
+    let s = c.snapshot();
+    expect(s.soloRun).toBe(true);
+    // 3 i 4-stege: S1 ensam i semifinal 1 (heat 1), S2–S3 i semifinal 2 (heat 2).
+    expect(s.schedule.filter(x => x.heatId === 'R0H0')).toEqual([expect.objectContaining({ runIndex: 0, heatNo: 1 })]);
+    expect(s.current?.lanes).toEqual({ red: 'S1', blue: '' });
+    c.apply({ t: 'arm' });
+    expect(c.snapshot().current?.view.phase).toBe('armed');
+    expect(() => c.apply({ t: 'status', lane: 'blue', status: 'OK' })).toThrow(/ensamåk/);
+    c.apply(time(3, T0 + 5)); // impuls i tomma banan blir oparad
+    expect(c.snapshot().unpaired).toHaveLength(1);
+    c.apply(time(2, T0 + 10));
+    expect(c.snapshot().current?.view.phase).toBe('both-finished');
+    c.apply({ t: 'confirm' });
+    s = c.snapshot();
+    const h = s.classes[0]!.bracket.heats.find(x => x.id === 'R0H0')!;
+    expect(h.winner).toBe('S1');
+    expect(s.current?.slot.heatId).toBe('R0H1');
   });
 
   it('klassordningen kan ändras före start men inte efter', () => {

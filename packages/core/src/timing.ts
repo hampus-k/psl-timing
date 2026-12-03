@@ -47,6 +47,8 @@ export class RunTimer {
   private finish: Record<Lane, Impulse | null> = { red: null, blue: null };
   private status: Record<Lane, Status> = { red: 'OK', blue: 'OK' };
   private arrival: Lane[] = [];
+  /** Ensamåk: banan utan åkare. Räknas som klar men inte som en målgång. */
+  private absent: Lane | null = null;
   /** Impulser som kom när ingen väntades ("oparade tider"). */
   readonly unpaired: Impulse[] = [];
 
@@ -59,7 +61,15 @@ export class RunTimer {
     this.finish = { red: null, blue: null };
     this.status = { red: 'OK', blue: 'OK' };
     this.arrival = [];
+    this.absent = null;
     this.armed = true;
+  }
+
+  /** Ensamåk: banan har ingen åkare. Tider i den banan läggs bland oparade. */
+  setAbsent(lane: Lane): void {
+    if (this.finish[lane]) { this.unpaired.push(this.finish[lane]!); this.finish[lane] = null; }
+    this.absent = lane;
+    this.status[lane] = 'DNS';
   }
 
   /** "Tillbaka till start": som arm men lämnar åket ej redo. */
@@ -145,7 +155,7 @@ export class RunTimer {
     else if (b) first = 'blue';
     const stamps = [r, b].filter((x): x is Impulse => x !== null).map(x => x.stampUs);
     const both = this.done('red') && this.done('blue');
-    const any = this.done('red') || this.done('blue');
+    const any = (['red', 'blue'] as const).some(l => l !== this.absent && this.done(l));
     return {
       phase: !this.armed ? 'idle' : both ? 'both-finished' : any ? 'one-finished' : 'armed',
       red: res('red'),

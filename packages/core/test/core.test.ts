@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createBracket, confirmRun, getHeat, lanesFor, runningOrder, upcoming, seedOrder, swapLanes, undoRun,
-  scoreRun, decideHeat, RunTimer, formatSeconds, ranking, JuryRequiredError,
+  scoreRun, decideHeat, RunTimer, formatSeconds, ranking, JuryRequiredError, NO_RACER,
   type Racer, type RunRecord, type Bracket, type Lane, type Status,
 } from '../src/index.js';
 
@@ -52,11 +52,44 @@ describe('stege (618.16)', () => {
     expect(lanesFor(b, getHeat(b, 'R0H0'), 0)).toEqual({ red: 'r8', blue: 'r1' });
   });
 
-  it('åkare utan motståndare i första omgången går vidare (618.10)', () => {
-    const b = createBracket(racers(6), P); // stege 8, seed 1 och 2 saknar motståndare
+  it('utan ensamåk går åkare utan motståndare vidare direkt (618.10)', () => {
+    const b = createBracket(racers(6), P, { soloRuns: false }); // stege 8, seed 1 och 2 saknar motståndare
     expect(getHeat(b, 'R0H0').walkover).toBe(true);
     expect(getHeat(b, 'R1H0').top).toBe('r1');
     expect(getHeat(b, 'R0H3').winner).toBe('r2');
+  });
+
+  it('ensamåk: åk 1 ensam, åk 2 utgår, går vidare efter bekräftat åk', () => {
+    const b = createBracket(racers(6), P); // ensamåk är standard
+    const h = getHeat(b, 'R0H0');
+    expect(h.walkover).toBe(false);
+    expect(h.solo).toBe(true);
+    expect(getHeat(b, 'R1H0').top).toBe(null);
+    expect(lanesFor(b, h, 0)).toEqual({ red: 'r1', blue: NO_RACER });
+    expect(() => lanesFor(b, h, 1)).toThrow(/utgår/);
+    const order = runningOrder(b).filter(s => s.heatId === 'R0H0');
+    expect(order).toEqual([{ heatId: 'R0H0', runIndex: 0 }]);
+    expect(upcoming(b, 1)).toEqual([{ heatId: 'R0H0', runIndex: 0 }]);
+    confirmRun(b, 'R0H0', 0, { red: 'r1', blue: NO_RACER, redResult: { status: 'OK', finishUs: 1 }, blueResult: { status: 'DNS' } });
+    expect(h.winner).toBe('r1');
+    expect(h.reason).toMatch(/Ensamåk/);
+    expect(getHeat(b, 'R1H0').top).toBe('r1');
+    undoRun(b, 'R0H0');
+    expect(h.winner).toBe(null);
+    expect(getHeat(b, 'R1H0').top).toBe(null);
+  });
+
+  it('ensamåk i semifinal ger ensam åkare i lilla finalen och plats 3', () => {
+    const b = createBracket(racers(3), P); // stege 4: 1 ensam, 2 mot 3
+    const run = (id: string, red: string, blue: string) => confirmRun(b, id, 0, { red, blue, redResult: { status: 'OK', finishUs: 1 }, blueResult: blue ? { status: 'OK', finishUs: 2 } : { status: 'DNS' } });
+    run('R0H0', 'r1', NO_RACER);
+    run('R0H1', 'r2', 'r3');
+    confirmRun(b, 'R0H1', 1, { red: 'r3', blue: 'r2', redResult: { status: 'OK', finishUs: 3 }, blueResult: { status: 'OK', finishUs: 1 } });
+    const br = getHeat(b, 'BRONZE');
+    expect(br.solo).toBe(true);
+    expect(br.top).toBe('r3');
+    run('BRONZE', 'r3', NO_RACER);
+    expect(ranking(b).find(r => r.racerId === 'r3')?.place).toBe(3);
   });
 
   it('vägrar fel banor och dubbla startnummer', () => {

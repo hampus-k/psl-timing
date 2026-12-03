@@ -1,11 +1,12 @@
 <script lang="ts">
   import type { Lane, Status, ScheduledRun as Slot } from '@psl/core';
-  import { getHeat } from '@psl/core';
+  import { getHeat, heatId, roundCount } from '@psl/core';
+  import type { Finished } from '@psl/server';
   import type { Connection } from '../lib/conn.svelte';
   import { laneLabel, racerName, resultText, timeOfDay, secSv } from '../lib/format';
   import { bracketOf, classNameOf, multiClass, progress, racerById } from '../lib/classes';
   import HeatStrip from '../components/HeatStrip.svelte';
-  import { carryOver, carryText, outcome, run2Total, winLabel } from '../lib/outcome';
+  import { carryOver, carryText, emptyLane, outcome, run2Total, winLabel } from '../lib/outcome';
   import Readout from '../components/Readout.svelte';
 
   let { conn }: { conn: Connection } = $props();
@@ -14,6 +15,7 @@
   const cur = $derived(s?.current ?? null);
   const out = $derived(outcome(s));
   const carry = $derived(carryOver(s));
+  const empty = $derived(emptyLane(s));
   const b = $derived(cur ? bracketOf(s, cur.slot.classId) : null);
   const hasComp = $derived((s?.classes.length ?? 0) > 0);
   const v = $derived(cur?.view ?? null);
@@ -32,7 +34,7 @@
     const b = bracketOf(s, slot.classId);
     if (!b) return { red: '', blue: '' };
     const h = getHeat(b, slot.heatId);
-    const top = racerName(b, h.top, 'short'), bottom = racerName(b, h.bottom, 'short');
+    const top = racerName(b, h.top, 'short'), bottom = h.solo ? 'Ensamåk' : racerName(b, h.bottom, 'short');
     const first = h.laneSwap ? { red: bottom, blue: top } : { red: top, blue: bottom };
     if (slot.runIndex === 0) return first;
     const r1 = h.runs[0];
@@ -44,7 +46,7 @@
     return {
       title: `Heat ${cur.slot.heatNo}`,
       of: progress(s),
-      info: [multiClass(s) ? cur.className : '', cur.heatLabel].filter(Boolean).join(' · '),
+      info: [multiClass(s) ? cur.className : '', cur.heatLabel, empty ? 'Ensamåk, åk 2 utgår' : ''].filter(Boolean).join(' · '),
     };
   });
 
@@ -59,6 +61,27 @@
   const status = (lane: Lane, st: Status) => run(() => conn.send({ t: 'status', lane, status: st }));
   const assign = (id: string, lane: Lane) => run(() => conn.send({ t: 'assign', unpairedId: id, lane }));
   const discard = (id?: string) => run(() => conn.send(id ? { t: 'discard', unpairedId: id } : { t: 'discard' }));
+  let marked = $state<string | null>(null);
+  const recentKey = (f: Finished) => `${f.classId}/${f.heatId}/${f.runIndex}`;
+  const rerun = (f: Finished) => run(async () => {
+    await conn.send({ t: 'rerun', classId: f.classId, heatId: f.heatId, runIndex: f.runIndex });
+    marked = null;
+  });
+  /** Vad mer som händer om åket körs om. */
+  function rerunWarnings(f: Finished): string[] {
+    const b = bracketOf(s, f.classId);
+    if (!b) return [];
+    const h = getHeat(b, f.heatId);
+    const out: string[] = [];
+    if (f.runIndex === 0 && h.runs[1]) out.push('Åk 2 är redan kört och körs också om, eftersom påslaget från åk 1 kan ändras.');
+    if (h.winner) {
+      const r = roundCount(b.size);
+      const next = !h.bronze && h.round + 1 < r ? getHeat(b, heatId(h.round + 1, h.index >> 1)) : null;
+      if (next?.runs[0]) out.push('Nästa heat har redan börjat. Kör om det först.');
+      else if (next) out.push(`${racerName(b, h.winner, 'short')} tas bort från nästa heat tills heatet är avgjort igen.`);
+    }
+    return out;
+  }
   const undo = (classId: string, heatId: string) => run(() => conn.send({ t: 'undo', classId, heatId }));
   let jury = $state<Lane | null>(null);
   const confirmJury = () => jury && run(() => conn.send({ t: 'confirm', juryWinner: jury! }));
@@ -126,6 +149,13 @@
           {@const rt = tot ? { text: tot.big, tone: tot.tone } : rt0}
           {@const wl = winLabel(out, lane, cur.slot.runIndex)}
           {@const framed = cur.slot.runIndex === 1 && out.heatWinner ? out.heatWinner === lane : out.runWinner === lane}
+          {#if empty === lane}
+          <article class="lane emptylane">
+            <div class="lanehead" style:background={laneColor[lane]}><span>{laneLabel[lane]}</span><span>{lane === 'red' ? 'vänster' : 'höger'}</span></div>
+            <div class="lanebody"><div class="name">Ingen åkare</div>
+              <div class="muted">Ensamåk: motståndare saknas. Åkaren i andra banan åker åk 1 ensam och går vidare. Åk 2 utgår (618.10).</div></div>
+          </article>
+          {:else}
           <article class="lane" class:winner={framed}>
             <div class="lanehead" style:background={laneColor[lane]}><span>{laneLabel[lane]}</span>
               {#if framed}<span class="badge">✓ {wl}</span>{:else}<span>{lane === 'red' ? 'vänster' : 'höger'}</span>{/if}</div>
@@ -158,6 +188,7 @@
               </div>
             </div>
           </article>
+          {/if}
         {/each}
       </div>
       {#if carry && v}
@@ -192,16 +223,31 @@
     <div class="finish">
       <div class="gate">Mållinje</div>
       <strong class="muted small">Senast i mål · nyast överst</strong>
-      {#each s.recent as f, i (f.classId + f.heatId + f.runIndex)}
+      {#each s.recent as f, i (f.classId + f.heatId + f.runIndex + (f.voided ? 'v' : '') + i)}
         {@const rr = resultText(f.red.result, f.blue.result)}
         {@const br = resultText(f.blue.result, f.red.result)}
-        <div class="fin">
+        {@const key = recentKey(f)}
+        <div class="fin" class:voided={f.voided} class:marked={marked === key}>
           <div class="muted small">Heat {f.heatNo} · {multiClass(s) ? `${f.className} · ` : ''}{f.heatLabel} · åk {f.runIndex + 1}
-            {#if i === 0 && !busy}<button class="link" onclick={() => undo(f.classId, f.heatId)}>Ångra</button>{/if}</div>
-          <div class="pair">
-            <div class="frow red"><span>{racerName(bracketOf(s, f.classId), f.red.racerId, 'short')}</span><strong class="tabular {rr.tone}">{rr.text}</strong></div>
-            <div class="frow blue"><span>{racerName(bracketOf(s, f.classId), f.blue.racerId, 'short')}</span><strong class="tabular {br.tone}">{br.text}</strong></div>
-          </div>
+            {#if f.voided}<strong class="omkort">Omkört, gäller inte</strong>{/if}
+            {#if i === 0 && !busy && !f.voided}<button class="link" onclick={() => undo(f.classId, f.heatId)}>Ångra</button>{/if}</div>
+          <button class="pair finpick" disabled={f.voided} aria-pressed={marked === key} title="Markera för att köra om"
+            onclick={() => (marked = marked === key ? null : key)}>
+            <div class="frow red"><span>{f.red.racerId ? racerName(bracketOf(s, f.classId), f.red.racerId, 'short') : 'Ensamåk'}</span><strong class="tabular {rr.tone}">{f.red.racerId ? rr.text : ''}</strong></div>
+            <div class="frow blue"><span>{f.blue.racerId ? racerName(bracketOf(s, f.classId), f.blue.racerId, 'short') : 'Ensamåk'}</span><strong class="tabular {br.tone}">{f.blue.racerId ? br.text : ''}</strong></div>
+          </button>
+          {#if marked === key && !f.voided}
+            {@const w = rerunWarnings(f)}
+            <div class="rerun" role="group" aria-label="Kör om">
+              <div><strong>Kör om heat {f.heatNo} åk {f.runIndex + 1}?</strong> Tiderna stryks (de finns kvar i loggen) och åket flyttas till start.
+                {#each w as line}<div class="small">{line}</div>{/each}</div>
+              <div class="row">
+                <button class="btn primary small" disabled={busy} onclick={() => rerun(f)}>Kör om</button>
+                <button class="btn small" onclick={() => (marked = null)}>Avbryt</button>
+              </div>
+              {#if busy}<div class="small muted">Backa aktuellt åk till start först.</div>{/if}
+            </div>
+          {/if}
         </div>
       {:else}
         <div class="muted">Inga bekräftade åk ännu.</div>
@@ -259,6 +305,7 @@
   .of { font-size: 24px; color: var(--ink-2); margin-left: 8px; }
   .h1 { font-size: 40px; line-height: 1; } .h2 { font-size: 28px; color: var(--ink-2); margin-left: 10px; }
   .lane { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .lane.emptylane { border-style: dashed; opacity: .75; }
   .lanehead { color: #fff; padding: 10px 16px; display: flex; justify-content: space-between; font-weight: 600; }
   .lanebody { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
   .who { display: flex; gap: 16px; align-items: center; }
@@ -282,6 +329,13 @@
   .actions { display: flex; flex-wrap: wrap; gap: 10px; }
   .jury { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
   .fin { display: flex; flex-direction: column; gap: 4px; }
+  .finpick { all: unset; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; cursor: pointer; border-radius: 10px; }
+  .finpick:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+  .fin.marked .finpick { box-shadow: 0 0 0 3px #f0c75e; }
+  .fin.voided .finpick { cursor: default; opacity: .5; text-decoration: line-through; }
+  .omkort { color: #8a5a00; margin-left: 8px; }
+  .rerun .row { justify-content: flex-start; } .rerun .row .btn { flex: 0 0 auto; }
+  .rerun { background: #fff4d6; border: 1px solid #f0c75e; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
   .frow { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 8px; font-size: 15px; }
   .link { background: none; border: 0; color: var(--blue); text-decoration: underline; font-size: 13px; margin-left: 8px; }
   .unp { padding: 10px 0; border-top: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 6px; }

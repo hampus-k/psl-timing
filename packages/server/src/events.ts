@@ -5,7 +5,15 @@
  * Impulser från klockan loggas som händelser, precis som operatörens knapptryck.
  * Det gör att en omstart av servern återskapar exakt samma läge, även mitt i ett åk.
  */
-import type { Lane, Racer, Status } from '@psl/core';
+import type { ClassRanking, Lane, Racer, RankRule, Status } from '@psl/core';
+
+/** Rankingen som stegarna byggdes på, så att rankinglistan och rapporten alltid kan skrivas ut. */
+export interface RankingPrintData {
+  rule: RankRule;
+  /** I nummerlappsordning, med nummerlappen i `bib`. */
+  rankings: ClassRanking[];
+  prequalText: Record<string, string>;
+}
 
 export interface ChannelMap {
   /** Kanal för startimpulsen (valfri, används bara för rullande åktid). */
@@ -41,6 +49,9 @@ export interface ClassSetup {
 export type CompetitionEvent =
   | {
       t: 'setup'; name: string; penaltyUs: number; channels: ChannelMap;
+      /** Ensamåk i åk 1 när motståndare saknas (618.10). Standard på; av ger walk over utan åk. */
+      soloRun?: boolean;
+      rankingPrint?: RankingPrintData;
       classes?: ClassSetup[];
       /** Klassernas ordning inom varje nivå; saknas den används standardordningen. */
       order?: string[];
@@ -53,6 +64,8 @@ export type CompetitionEvent =
   | { t: 'classOrder'; order: string[] }
   | { t: 'select'; classId?: string; heatId: string; runIndex: 0 | 1 }
   | { t: 'swapLanes'; classId?: string; heatId: string }
+  /** Kör om ett bekräftat åk: resultatet stryks (finns kvar i loggen) och åket flyttas till start. */
+  | { t: 'rerun'; classId?: string; heatId: string; runIndex: 0 | 1 }
   | { t: 'arm' }
   | { t: 'reset' }
   | { t: 'impulse'; time: ClockTime }

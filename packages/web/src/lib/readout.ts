@@ -10,7 +10,7 @@
  */
 import type { Snapshot } from '@psl/server';
 import { formatSeconds } from '@psl/core';
-import { carryOver, outcome } from './outcome';
+import { carryOver, emptyLane, outcome } from './outcome';
 
 export interface Readout { label: string; big: string; sub: string; rolling: boolean }
 
@@ -23,6 +23,18 @@ export function readout(s: Snapshot | null, clockNowUs: number | null, penaltyUs
   const carryNote = cv && (cv.red > 0 || cv.blue > 0)
     ? ` ${cv.red > 0 ? 'Röd' : 'Blå'} bana har påslag +${formatSeconds(Math.max(cv.red, cv.blue), 3).replace('.', ',')} s från åk 1 och måste vinna åket med mer än det.`
     : '';
+  const empty = emptyLane(s);
+  if (empty) {
+    const lane = empty === 'red' ? 'blue' : 'red';
+    const sv = lane === 'red' ? 'Röd' : 'Blå';
+    if (v.phase === 'idle') return { label: 'Ensamåk, inte redo', big: '—', sub: `${sv} bana åker ensam i åk 1. Åk 2 utgår. Tryck Tidtagning redo.`, rolling: false };
+    if (v.phase === 'armed') {
+      if (c.startUs !== null && clockNowUs !== null) return { label: 'Åktid sedan start', big: formatSeconds(Math.max(0, clockNowUs - c.startUs), 2), sub: 'Ensamåk. Väntar på målgång.', rolling: true };
+      return { label: 'Ensamåk, redo', big: '0.00', sub: `${sv} bana åker ensam. Väntar på målgång.`, rolling: false };
+    }
+    const r = v[lane];
+    return { label: 'Ensamåk klart', big: r.status === 'OK' ? 'I mål' : r.status, sub: 'Åkaren går vidare utan åk 2 (618.10). Kontrollera och bekräfta.', rolling: false };
+  }
   if (v.phase === 'idle') return { label: 'Inte redo', big: '—', sub: `Kontrollera att rätt par står i rätt bana och tryck Tidtagning redo.${carryNote}`, rolling: false };
   if (v.phase === 'armed') {
     if (c.startUs !== null && clockNowUs !== null) {

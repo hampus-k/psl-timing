@@ -5,25 +5,26 @@
   import Readout from '../components/Readout.svelte';
   import { bracketOf, multiClass, progress } from '../lib/classes';
   import HeatStrip from '../components/HeatStrip.svelte';
-  import { carryOver, carryText, outcome, run2Total, winLabel } from '../lib/outcome';
+  import { carryOver, carryText, emptyLane, outcome, run2Total, winLabel } from '../lib/outcome';
 
   let { conn }: { conn: Connection } = $props();
   const s = $derived(conn.state);
   const cur = $derived(s?.current ?? null);
   const out = $derived(outcome(s));
   const carry = $derived(carryOver(s));
+  const empty = $derived(emptyLane(s));
   const b = $derived(cur ? bracketOf(s, cur.slot.classId) : null);
 
   const title = $derived.by(() => {
     if (!b || !cur) return '';
-    return `Heat ${cur.slot.heatNo} av ${progress(s).total} · ${multiClass(s) ? `${cur.className} · ` : ''}${cur.heatLabel} · Åk ${cur.slot.runIndex + 1}`;
+    return `Heat ${cur.slot.heatNo} av ${progress(s).total} · ${multiClass(s) ? `${cur.className} · ` : ''}${cur.heatLabel} · ${empty ? 'Ensamåk' : `Åk ${cur.slot.runIndex + 1}`}`;
   });
 
   /** Vad åkaren gjorde i förra omgången, för speakern att berätta. */
   function history(id: string): string {
     if (!b) return '';
-    const h = [...b.heats].reverse().find(x => x.winner === id && !x.walkover);
-    if (!h) return b.heats.some(x => x.walkover && x.winner === id) ? 'Gick vidare utan motståndare' : 'Första heatet';
+    const h = [...b.heats].reverse().find(x => x.winner === id && !x.walkover && !x.solo);
+    if (!h) return b.heats.some(x => (x.walkover || x.solo) && x.winner === id) ? 'Gick vidare utan motståndare' : 'Första heatet';
     const opp = h.top === id ? h.bottom : h.top;
     return `${h.bronze ? 'Lilla finalen' : roundName(b.size, h.round)}: slog ${racerName(b, opp, 'short')}`;
   }
@@ -51,6 +52,13 @@
       {@const wl = winLabel(out, lane, cur.slot.runIndex)}
       {@const framed = cur.slot.runIndex === 1 && out.heatWinner ? out.heatWinner === lane : out.runWinner === lane}
       {@const done = !!out.runWinner || !!out.heatWinner}
+      {#if empty === lane}
+      <article class="lane emptylane" style:order={i * 2}>
+        <div class="lanehead {lane}">{laneLabel[lane]}<span>{lane === 'red' ? 'vänster' : 'höger'}</span></div>
+        <div class="body"><div class="name">Ingen åkare</div>
+          <div class="hist">Ensamåk: motståndare saknas. Åkaren åker åk 1 ensam och går vidare, åk 2 utgår.</div></div>
+      </article>
+      {:else}
       <article class="lane" class:winner={framed} class:loser={done && !framed} style:order={i * 2}>
         <div class="lanehead {lane}">{laneLabel[lane]}{#if framed}<span class="badge">✓ {wl.toUpperCase()}</span>{:else if wl}<span>{wl}</span>{:else}<span>{lane === 'red' ? 'vänster' : 'höger'}</span>{/if}</div>
         <div class="body">
@@ -62,6 +70,7 @@
           {#if tot}<div class="detail">{tot.detail}</div>{/if}
         </div>
       </article>
+      {/if}
     {/each}
     <div class="mid"><Readout {conn} size={84} /></div>
   </section>
@@ -72,7 +81,11 @@
   <section class="bottom">
     {#if last}
       <div class="card"><div class="muted">Förra paret</div>
+        {#if !last.red.racerId || !last.blue.racerId}
+        <div class="big">Heat {last.heatNo}: {racerName(bracketOf(s, last.classId), last.red.racerId || last.blue.racerId)} åkte ensam och gick vidare</div>
+        {:else}
         <div class="big">Heat {last.heatNo} åk {last.runIndex + 1}: {racerName(bracketOf(s, last.classId), last.first === 'blue' ? last.blue.racerId : last.red.racerId)} före</div>
+        {/if}
         {#if last.diffUs !== null}<div>Differens {secSv(last.diffUs, 3)}</div>{/if}</div>
     {/if}
     {#if next}
@@ -80,7 +93,7 @@
       {@const h = nb ? getHeat(nb, next.heatId) : null}
       {#if nb && h}
       <div class="card"><div class="muted">Nästa par på start</div>
-        <div class="big">Heat {next.heatNo}{multiClass(s) ? ` (${s?.classes.find(c => c.id === next.classId)?.name})` : ''} åk {next.runIndex + 1}: {racerName(nb, h.top, 'short')} – {racerName(nb, h.bottom, 'short')}</div></div>
+        <div class="big">Heat {next.heatNo}{multiClass(s) ? ` (${s?.classes.find(c => c.id === next.classId)?.name})` : ''} åk {next.runIndex + 1}: {racerName(nb, h.top, 'short')} – {h.solo ? 'ensamåk' : racerName(nb, h.bottom, 'short')}</div></div>
       {/if}
     {/if}
     <div class="card"><div class="muted">Regel att nämna</div>
@@ -96,6 +109,7 @@
   .top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 320px) minmax(0, 1fr); gap: 20px; align-items: start; }
   .mid { order: 1; display: flex; } .mid :global(.readout) { flex-direction: column; justify-content: center; text-align: center; flex: 1; }
   .lane { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .lane.emptylane { border-style: dashed; opacity: .75; }
   .carry { align-self: flex-start; font-weight: 700; font-size: 18px; padding: 4px 14px; border-radius: 999px; background: var(--line-2); color: var(--ink-2); }
   .carry.has { background: #fff4d6; color: #8a5a00; border: 1px solid #f0c75e; }
   .detail { color: var(--ink-2); font-variant-numeric: tabular-nums; text-align: right; }

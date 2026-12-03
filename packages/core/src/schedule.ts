@@ -49,7 +49,7 @@ export function buildSchedule(classes: readonly ClassLadder[]): ScheduledRun[] {
       return { c, heats };
     });
     for (const runIndex of [0, 1] as const) {
-      for (const { c, heats } of perClass) for (const h of heats) order.push({ classId: c.id, heatId: h.id, runIndex });
+      for (const { c, heats } of perClass) for (const h of heats) if (runIndex === 0 || !h.solo) order.push({ classId: c.id, heatId: h.id, runIndex });
     }
   }
   const numbers = new Map<string, number>();

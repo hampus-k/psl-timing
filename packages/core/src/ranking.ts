@@ -56,6 +56,7 @@ export function ranking(b: Bracket): RankingRow[] {
     }
   }
   const bronze = b.heats.find(h => h.bronze);
+  if (bronze?.winner && !bronze.loser) rows.push(row(3, bronze.winner, 'Lilla finalen', 0));
   if (bronze?.winner && bronze.loser) {
     if (tieAtTop(bronze)) {
       const [x, y] = [bronze.winner, bronze.loser].sort((p, q) => bibOf(q) - bibOf(p));

@@ -28,8 +28,13 @@ export interface Heat {
   winner: RacerId | null;
   loser: RacerId | null;
   reason: string;
-  /** Walk over: ingen motståndare. */
+  /** Walk over: ingen motståndare och inget åk. */
   walkover: boolean;
+  /**
+   * Ensamåk: åkaren saknar motståndare men får åka åk 1 ensam (618.10).
+   * Åk 2 utgår och åkaren går vidare när åket bekräftats.
+   */
+  solo?: boolean;
 }
 
 export interface Bracket {
@@ -37,7 +42,18 @@ export interface Bracket {
   penaltyUs: number;
   racers: Record<RacerId, Racer>;
   heats: Heat[];
+  /** Ensamåk i heat utan motståndare (standard). Av: walk over utan åk. */
+  soloRuns?: boolean;
 }
+
+export interface BracketOptions {
+  size?: LadderSize;
+  /** Ensamåk när motståndare saknas. Standard på. */
+  soloRuns?: boolean;
+}
+
+/** Tom bana i ett ensamåk. */
+export const NO_RACER = '' as RacerId;
 
 export function roundCount(size: LadderSize): number {
   return Math.round(Math.log2(size));
@@ -73,7 +89,9 @@ export function ladderSizeFor(count: number): LadderSize {
   return (count <= 4 ? 4 : count <= 8 ? 8 : count <= 16 ? 16 : 32);
 }
 
-export function createBracket(racers: Racer[], penaltyUs: number, size?: LadderSize): Bracket {
+export function createBracket(racers: Racer[], penaltyUs: number, opts: LadderSize | BracketOptions = {}): Bracket {
+  const o: BracketOptions = typeof opts === 'number' ? { size: opts } : opts;
+  const size = o.size;
   const sorted = [...racers].sort((x, y) => (x.rank ?? x.bib) - (y.rank ?? y.bib) || x.bib - y.bib);
   const n = size ?? ladderSizeFor(sorted.length);
   if (sorted.length > n) throw new Error(`${sorted.length} åkare får inte plats i en stege på ${n}`);
@@ -82,7 +100,7 @@ export function createBracket(racers: Racer[], penaltyUs: number, size?: LadderS
     if (bibs.has(r.bib)) throw new Error(`Startnummer ${r.bib} finns två gånger`);
     bibs.add(r.bib);
   }
-  const b: Bracket = { size: n, penaltyUs, racers: Object.fromEntries(sorted.map(r => [r.id, r])), heats: [] };
+  const b: Bracket = { size: n, penaltyUs, racers: Object.fromEntries(sorted.map(r => [r.id, r])), heats: [], soloRuns: o.soloRuns ?? true };
   const rounds = roundCount(n);
   for (let rd = 0; rd < rounds; rd++) {
     for (let i = 0; i < n >> (rd + 1); i++) b.heats.push(newHeat(rd, i, false));
@@ -99,7 +117,7 @@ export function createBracket(racers: Racer[], penaltyUs: number, size?: LadderS
     if (!h.top && h.bottom) { h.top = h.bottom; h.bottom = null; }
     normalize(b, h);
   }
-  // Ensamma i första omgången: tillåts ett ensamåk men går vidare (618.10).
+  // Ensamma i första omgången: ensamåk i åk 1, eller walk over om ensamåk är avstängt (618.10).
   for (let i = 0; i < n / 2; i++) resolveWalkover(b, getHeat(b, heatId(0, i)));
   return b;
 }
@@ -119,9 +137,11 @@ export function getHeat(b: Bracket, id: string): Heat {
 }
 
 function resolveWalkover(b: Bracket, h: Heat): void {
-  if (h.winner || h.bronze) return;
+  if (h.winner || h.walkover || h.runs[0]) return;
   const present = [h.top, h.bottom].filter((x): x is RacerId => x !== null);
   if (present.length === 1 && feedersDone(b, h)) {
+    if (!h.top) { h.top = h.bottom; h.bottom = null; }
+    if (b.soloRuns !== false) { h.solo = true; return; }
     h.winner = present[0]!; h.walkover = true; h.reason = 'Saknar motståndare (618.10)';
     advance(b, h);
   } else if (present.length === 0 && feedersDone(b, h)) {
@@ -134,7 +154,7 @@ function resolveWalkover(b: Bracket, h: Heat): void {
 function feedersDone(b: Bracket, h: Heat): boolean {
   if (h.round === 0) return true;
   return [0, 1].every(k => {
-    const f = getHeat(b, heatId(h.round - 1, h.index * 2 + k));
+    const f = getHeat(b, heatId(h.round - 1, h.bronze ? k : h.index * 2 + k));
     return f.walkover || f.winner !== null;
   });
 }
@@ -165,12 +185,17 @@ function advance(b: Bracket, h: Heat): void {
     if (br) {
       if (h.index === 0) br.top = h.loser; else br.bottom = h.loser;
       normalize(b, br);
+      resolveWalkover(b, br);
     }
   }
 }
 
 /** Åkarna i respektive bana för ett åk. */
 export function lanesFor(b: Bracket, h: Heat, runIndex: 0 | 1): Record<Lane, RacerId> {
+  if (h.solo && h.top) {
+    if (runIndex === 1) throw new Error(`Heat ${h.id} är ett ensamåk, åk 2 utgår`);
+    return h.laneSwap ? { red: NO_RACER, blue: h.top } : { red: h.top, blue: NO_RACER };
+  }
   if (!h.top || !h.bottom) throw new Error(`Heat ${h.id} har inte två åkare`);
   // 618.19: lägst startnummer (top efter normalize) i röd bana i åk 1.
   const run1 = h.laneSwap ? { red: h.bottom, blue: h.top } : { red: h.top, blue: h.bottom };
@@ -194,6 +219,12 @@ export function confirmRun(b: Bracket, id: string, runIndex: 0 | 1, run: RunReco
   const lanes = lanesFor(b, h, runIndex);
   if (lanes.red !== run.red || lanes.blue !== run.blue) throw new Error('Åkarna står i fel bana för detta åk');
   h.runs[runIndex] = run;
+  if (h.solo) {
+    // Ensamåk: åkaren går vidare oavsett resultat, åk 2 utgår (618.10).
+    h.winner = h.top; h.loser = null; h.reason = 'Ensamåk (618.10)';
+    advance(b, h);
+    return { decided: true, winner: h.top!, loser: NO_RACER, reason: h.reason, totals: {} };
+  }
   const d = decideHeat(h.top!, h.bottom!, h.runs, b.penaltyUs, x => seedOf(b, x));
   if (d.decided) {
     h.winner = d.winner; h.loser = d.loser; h.reason = d.reason;
@@ -210,24 +241,58 @@ export function undoRun(b: Bracket, id: string): void {
   const h = getHeat(b, id);
   if (!h.runs[0]) throw new Error('Inget åk att ångra');
   const idx: 0 | 1 = h.runs[1] ? 1 : 0;
-  if (h.winner) {
-    const rounds = roundCount(b.size);
-    if (!h.bronze && h.round + 1 < rounds) {
-      const next = getHeat(b, heatId(h.round + 1, h.index >> 1));
-      if (next.runs[0]) throw new Error('Nästa heat har redan börjat, ångra det först');
-      if (next.top === h.winner) next.top = null; else if (next.bottom === h.winner) next.bottom = null;
-      if (next.walkover) { next.walkover = false; next.winner = null; next.reason = ''; }
-    }
-    if (!h.bronze && h.round === rounds - 2) {
-      const br = b.heats.find(x => x.bronze);
-      if (br) {
-        if (br.runs[0]) throw new Error('Lilla finalen har redan börjat');
-        if (br.top === h.loser) br.top = null; else if (br.bottom === h.loser) br.bottom = null;
-      }
-    }
-  }
+  retract(b, h, 'ångra det först');
   h.runs[idx] = null;
   h.winner = null; h.loser = null; h.reason = '';
+}
+
+/**
+ * Kör om ett bekräftat åk: åkets resultat stryks och heatet blir oavgjort.
+ * Körs åk 1 om när åk 2 redan är kört stryks även åk 2, eftersom påslaget
+ * från åk 1 kan ändras. Om heatet redan fört en åkare vidare tas hen bort
+ * från nästa heat (och lilla finalen); det går bara om de heaten inte har börjat.
+ * Returnerar de åk som ströks.
+ */
+export function rerunRun(b: Bracket, id: string, runIndex: 0 | 1): (0 | 1)[] {
+  const h = getHeat(b, id);
+  if (!h.runs[runIndex]) throw new Error(`Åk ${runIndex + 1} i heatet är inte kört`);
+  retract(b, h, 'kör om det först');
+  const cleared: (0 | 1)[] = runIndex === 0 && h.runs[1] ? [0, 1] : [runIndex];
+  for (const i of cleared) h.runs[i] = null;
+  h.winner = null; h.loser = null; h.reason = '';
+  return cleared;
+}
+
+/** Ta tillbaka det ett avgjort heat fört vidare till nästa omgång och lilla finalen. */
+function retract(b: Bracket, h: Heat, hint: string): void {
+  if (!h.winner) return;
+  const rounds = roundCount(b.size);
+  const next = !h.bronze && h.round + 1 < rounds ? getHeat(b, heatId(h.round + 1, h.index >> 1)) : null;
+  const br = !h.bronze && h.round === rounds - 2 ? b.heats.find(x => x.bronze) ?? null : null;
+  if (next?.runs[0]) throw new Error(`Nästa heat (${next.round === rounds - 1 ? 'finalen' : roundName(b.size, next.round)}) har redan börjat, ${hint}`);
+  if (br?.runs[0]) throw new Error(`Lilla finalen har redan börjat, ${hint}`);
+  if (next) {
+    if (next.top === h.winner) next.top = null; else if (next.bottom === h.winner) next.bottom = null;
+    if (next.walkover) unresolve(b, next);
+    next.solo = false;
+  }
+  if (br) {
+    if (h.loser) { if (br.top === h.loser) br.top = null; else if (br.bottom === h.loser) br.bottom = null; }
+    if (br.walkover) { br.walkover = false; br.winner = null; br.reason = ''; }
+    br.solo = false;
+  }
+}
+
+/** Ta bort en walk over och det den förde vidare. */
+function unresolve(b: Bracket, h: Heat): void {
+  const rounds = roundCount(b.size);
+  if (h.winner && !h.bronze && h.round + 1 < rounds) {
+    const next = getHeat(b, heatId(h.round + 1, h.index >> 1));
+    if (next.top === h.winner) next.top = null; else if (next.bottom === h.winner) next.bottom = null;
+    if (next.walkover) unresolve(b, next);
+    next.solo = false;
+  }
+  h.walkover = false; h.winner = null; h.loser = null; h.reason = '';
 }
 
 /** Kastas när reglerna inte räcker och juryn måste ange vinnare (618.27). */
@@ -249,13 +314,13 @@ export function runningOrder(b: Bracket): Slot[] {
   const playable = (h: Heat) => !h.walkover;
   for (let rd = 0; rd < rounds - 1; rd++) {
     const hs = b.heats.filter(h => !h.bronze && h.round === rd && playable(h)).sort((x, y) => x.index - y.index);
-    for (const r of [0, 1] as const) for (const h of hs) out.push({ heatId: h.id, runIndex: r });
+    for (const r of [0, 1] as const) for (const h of hs) if (r === 0 || !h.solo) out.push({ heatId: h.id, runIndex: r });
   }
   const fin = b.heats.find(h => !h.bronze && h.round === rounds - 1);
   const br = b.heats.find(h => h.bronze);
   for (const r of [0, 1] as const) {
-    if (br) out.push({ heatId: br.id, runIndex: r });
-    if (fin && playable(fin)) out.push({ heatId: fin.id, runIndex: r });
+    if (br && playable(br) && (r === 0 || !br.solo)) out.push({ heatId: br.id, runIndex: r });
+    if (fin && playable(fin) && (r === 0 || !fin.solo)) out.push({ heatId: fin.id, runIndex: r });
   }
   return out;
 }
@@ -264,7 +329,7 @@ export function runningOrder(b: Bracket): Slot[] {
 export function upcoming(b: Bracket, count = 4): Slot[] {
   return runningOrder(b).filter(s => {
     const h = getHeat(b, s.heatId);
-    if (h.winner || h.runs[s.runIndex] || h.top === null || h.bottom === null) return false;
+    if (h.winner || h.runs[s.runIndex] || h.top === null || (h.bottom === null && !h.solo)) return false;
     return s.runIndex === 0 || h.runs[0] !== null;
   }).slice(0, count);
 }

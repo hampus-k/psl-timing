@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ClassLadder, RankRule, ScheduledRun, SlEntry, SlRun } from '@psl/core';
+  import type { ClassLadder, ClassRanking, RankRule, ScheduledRun, SlEntry, SlRun } from '@psl/core';
   import { applyPrequal, startedSl, buildSchedule, classBibOrder, createBracket, defaultClassOrder, getHeat, numberByRanking, parseBibSeries, rankAll, formatSeconds, seriesSize } from '@psl/core';
   import type { ClassSetup } from '@psl/server';
   import type { Connection } from '../lib/conn.svelte';
@@ -16,6 +16,7 @@
 
   let name = $state('');
   let penalty = $state('0,50');
+  let soloRun = $state(true);
   let chStart = $state('1');
   let chRed = $state('2');
   let chBlue = $state('3');
@@ -51,6 +52,7 @@
     if (st.classes.length) {
       name = st.name;
       penalty = (st.penaltyUs / 1e6).toFixed(2).replace('.', ',');
+      soloRun = st.soloRun ?? true;
       chStart = st.channels.start !== undefined ? String(st.channels.start) : '';
       chRed = String(st.channels.red); chBlue = String(st.channels.blue);
     }
@@ -129,7 +131,7 @@
   const ladders = $derived.by((): ClassLadder[] => {
     const out: ClassLadder[] = [];
     for (const c of classSetups) {
-      try { out.push({ id: c.id, name: c.name, bracket: createBracket(c.racers, 500_000) }); } catch { /* visas som varning */ }
+      try { out.push({ id: c.id, name: c.name, bracket: createBracket(c.racers, 500_000, { soloRuns: soloRun }) }); } catch { /* visas som varning */ }
     }
     return out;
   });
@@ -191,13 +193,16 @@
   }
 
   let printMode = $state<'list' | 'report' | null>(null);
+  /** Utskrift från den inlästa listan, eller från rankingen som tävlingen skapades med. */
+  let printFrom = $state<'local' | 'server'>('local');
+  const serverPrint = $derived(conn.state?.rankingPrint ?? null);
   /** Klasserna i nummerlappsordning (för utskrifterna). */
   const rankingsInOrder = $derived([...numbered].sort((a, b) => {
     const ia = bibOrder.indexOf(a.className), ib = bibOrder.indexOf(b.className);
     return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib);
   }));
-  async function printOut(m: 'list' | 'report') {
-    printMode = m;
+  async function printOut(m: 'list' | 'report', from: 'local' | 'server' = 'local') {
+    printMode = m; printFrom = from;
     await tick();
     window.print();
   }
@@ -217,9 +222,10 @@
     busy = true;
     try {
       await conn.send({
-        t: 'setup', name: name.trim() || 'Parallellslalom', penaltyUs: Math.round(p * 1e6),
+        t: 'setup', name: name.trim() || 'Parallellslalom', penaltyUs: Math.round(p * 1e6), soloRun,
         channels: { ...(chStart ? { start: num(chStart) } : {}), red: num(chRed), blue: num(chBlue) },
         classes: $state.snapshot(classSetups), order: $state.snapshot(order),
+        rankingPrint: { rule, rankings: $state.snapshot(rankingsInOrder) as ClassRanking[], prequalText: $state.snapshot(prequalText) },
         ...(started ? { fresh: true } : {}),
       });
       fresh = false;
@@ -238,6 +244,17 @@
 
 <main>
   <h1>Startlista och inställningar</h1>
+
+  {#if serverPrint && !(hasList && rosterDone)}
+    <section class="card">
+      <h2>Ranking för {conn.state?.name || 'tävlingen'}</h2>
+      <p class="muted">Rankingen som stegarna skapades med. Kan skrivas ut när som helst, även när tävlingen har börjat.</p>
+      <div class="row">
+        <button class="btn" onclick={() => printOut('list', 'server')}>Skriv ut rankinglista för nummerlappar</button>
+        <button class="btn" onclick={() => printOut('report', 'server')}>Skriv ut rankingrapport</button>
+      </div>
+    </section>
+  {/if}
 
   <section class="card">
     <h2>1. Läs in anmälningar</h2>
@@ -428,6 +445,8 @@
       <label>Tidspåslag (s)<input bind:value={penalty} inputmode="decimal" size="5" /></label>
     </div>
     <p class="muted">Tidspåslaget är högsta differensen i åk 1 och straffet för fel i åk 1. Rekommenderat 0,50 s (618.1).</p>
+    <label class="check"><input type="checkbox" bind:checked={soloRun} disabled={started && !fresh} /> Ensamåk när motståndare saknas</label>
+    <p class="muted">När stegen inte är full och en åkare saknar motståndare åker åkaren åk 1 ensam och går vidare; åk 2 utgår. Ensamåket får heatnummer. Utan bock går åkaren vidare utan att åka (walk over). Gäller när stegarna skapas.</p>
     <div class="row">
       <label>Startkanal<input bind:value={chStart} inputmode="numeric" size="3" /></label>
       <label>Mål röd bana<input bind:value={chRed} inputmode="numeric" size="3" /></label>
@@ -447,7 +466,8 @@
       {:else if conn.state?.classes.length}<span class="muted">Den befintliga tävlingen ersätts.</span>{/if}
     </section>
   {/if}
-  {#if printMode}<RankingPrint mode={printMode} title={name} {rule} rankings={rankingsInOrder} {prequalText} />{/if}
+  {#if printMode && printFrom === 'server' && serverPrint}<RankingPrint mode={printMode} title={conn.state?.name ?? name} rule={serverPrint.rule} rankings={serverPrint.rankings} prequalText={serverPrint.prequalText} />
+  {:else if printMode}<RankingPrint mode={printMode} title={name} {rule} rankings={rankingsInOrder} {prequalText} />{/if}
   {#if done}<p class="ok" role="status">{done} <a href="#/">Till tidtagningen</a></p>{/if}
   {#if conn.error}<p class="note" role="alert">{conn.error}</p>{/if}
 </main>

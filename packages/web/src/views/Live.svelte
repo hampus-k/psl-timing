@@ -17,7 +17,7 @@
   const runs = $derived((s?.schedule ?? []).map(r => {
     const bb = s?.classes.find(c => c.id === r.classId)?.bracket;
     const h = bb?.heats.find(x => x.id === r.heatId);
-    return { ...r, label: slotLabel(s, r), done: !!h?.runs[r.runIndex], top: racerById(s, h?.top), bottom: racerById(s, h?.bottom) };
+    return { ...r, label: slotLabel(s, r), done: !!h?.runs[r.runIndex], top: racerById(s, h?.top), bottom: racerById(s, h?.bottom), solo: !!h?.solo };
   }));
 
   const rounds = $derived.by(() => {
@@ -85,10 +85,11 @@
               {#if heatNo.get(h.id)}<div class="no">Heat {heatNo.get(h.id)}</div>{/if}
               {#each [h.top, h.bottom] as id}
                 <div class="slot" class:winner={!!id && h.winner === id} class:loser={!!id && h.loser === id}>
-                  <span>{id ? racerName(b, id, 'short') : h.walkover ? '—' : '…'}</span>
+                  <span>{id ? racerName(b, id, 'short') : h.walkover || h.solo ? '—' : '…'}</span>
                 </div>
               {/each}
-              {#if h.runs[0]}<div class="runs">Åk 1: {runText(h, 0)}{#if h.runs[1]}<br />Åk 2: {runText(h, 1)}<br /><strong>Totalt: {totalText(h)}</strong>{/if}</div>{/if}
+              {#if h.solo}<div class="runs">Ensamåk{h.winner ? ', gick vidare' : ', åk 2 utgår'}</div>
+              {:else if h.runs[0]}<div class="runs">Åk 1: {runText(h, 0)}{#if h.runs[1]}<br />Åk 2: {runText(h, 1)}<br /><strong>Totalt: {totalText(h)}</strong>{/if}</div>{/if}
               {#if h.walkover && h.winner}<div class="runs">Utan motståndare</div>{/if}
             </div>
           {/each}
@@ -102,20 +103,21 @@
             {#each [bronze.top, bronze.bottom] as id}
               <div class="slot" class:winner={!!id && bronze.winner === id}><span>{id ? racerName(b, id, 'short') : '…'}</span></div>
             {/each}
-            {#if bronze.runs[0]}<div class="runs">Åk 1: {runText(bronze, 0)}{#if bronze.runs[1]}<br />Åk 2: {runText(bronze, 1)}<br /><strong>Totalt: {totalText(bronze)}</strong>{/if}</div>{/if}
+            {#if bronze.solo}<div class="runs">Ensamåk</div>
+            {:else if bronze.runs[0]}<div class="runs">Åk 1: {runText(bronze, 0)}{#if bronze.runs[1]}<br />Åk 2: {runText(bronze, 1)}<br /><strong>Totalt: {totalText(bronze)}</strong>{/if}</div>{/if}
           </div>
         </section>
       {/if}
     </div>
   {:else if tab === 'schema'}
     {@const pr = progress(s)}
-    <p><strong>{pr.done} av {pr.total} heat klara</strong> ({pr.total - pr.done} kvar, {pr.total ? Math.round(100 * pr.done / pr.total) : 0} %). Heat utan motståndare räknas inte.</p>
+    <p><strong>{pr.done} av {pr.total} heat klara</strong> ({pr.total - pr.done} kvar, {pr.total ? Math.round(100 * pr.done / pr.total) : 0} %). Walk over-heat räknas inte; ensamåk räknas.</p>
     <table>
       <thead><tr><th>Heat</th><th>Åk</th><th>Klass och omgång</th><th>Röd/blå</th><th></th></tr></thead>
       <tbody>
         {#each runs as r (r.classId + r.heatId + r.runIndex)}
           <tr class:muted={r.done}><td class="tabular">{r.heatNo}</td><td>{r.runIndex + 1}</td><td>{r.label}</td>
-            <td>{r.top ? `${r.top.bib} ${r.top.lastName}` : '…'} – {r.bottom ? `${r.bottom.bib} ${r.bottom.lastName}` : '…'}</td><td>{r.done ? 'Kört' : ''}</td></tr>
+            <td>{r.top ? `${r.top.bib} ${r.top.lastName}` : '…'} – {r.bottom ? `${r.bottom.bib} ${r.bottom.lastName}` : r.solo ? 'ensamåk' : '…'}</td><td>{r.done ? 'Kört' : ''}</td></tr>
         {/each}
       </tbody>
     </table>

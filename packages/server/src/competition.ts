@@ -14,9 +14,9 @@ import {
   type Bracket, type Heat, type Lane, type LaneResult, type RacerId, type RankingRow, type RunRecord,
   type RunView, type Impulse, type ScheduledRun, type ClassLadder,
   buildSchedule, createBracket, confirmRun, defaultClassOrder, getHeat, lanesFor, ranking, roundName,
-  swapLanes, undoRun, JuryRequiredError, RunTimer,
+  swapLanes, undoRun, rerunRun, JuryRequiredError, RunTimer, NO_RACER,
 } from '@psl/core';
-import type { ChannelMap, ClassSetup, ClockTime, CompetitionEvent } from './events.js';
+import type { ChannelMap, ClassSetup, ClockTime, CompetitionEvent, RankingPrintData } from './events.js';
 import { OffsetEstimator } from './offset.js';
 
 /** Ett åk i schemat. */
@@ -33,6 +33,8 @@ export interface Finished {
   blue: { racerId: RacerId; result: LaneResult };
   diffUs: number | null;
   first: Lane | null;
+  /** Åket kördes om; resultatet gäller inte. */
+  voided?: boolean;
 }
 
 export interface UnpairedView {
@@ -56,6 +58,10 @@ export interface Snapshot {
   name: string;
   penaltyUs: number;
   channels: ChannelMap;
+  /** Ensamåk när motståndare saknas. */
+  soloRun: boolean;
+  /** Rankingen stegarna byggdes på (för utskrift), om den skickades med. */
+  rankingPrint: RankingPrintData | null;
   /** Klasserna i vald ordning. */
   classes: ClassView[];
   /** Hela körschemat med heatnummer. */
@@ -83,13 +89,15 @@ export interface Snapshot {
 /** Identitet för en impuls: unik per klocka och löpnummer. */
 export const impulseKey = (source: string, seq: number, stampUs: number) => `${source}#${seq}@${stampUs}`;
 
-const RECENT_MAX = 12;
+const RECENT_MAX = 40;
 const same = (a: { classId: string; heatId: string; runIndex: number } | null, b: { classId: string; heatId: string; runIndex: number } | null) =>
   !!a && !!b && a.classId === b.classId && a.heatId === b.heatId && a.runIndex === b.runIndex;
 
 export class Competition {
   name = '';
   penaltyUs = 500_000;
+  soloRun = true;
+  rankingPrint: RankingPrintData | null = null;
   channels: ChannelMap = { red: 2, blue: 3 };
   private classes = new Map<string, ClassLadder>();
   private order: string[] = [];
@@ -139,6 +147,7 @@ export class Competition {
         if (!slot) throw new Error('Inget åk att köra');
         this.timer.arm();
         this.timerSlot = slot; this.startUs = null;
+        this.markEmptyLane();
         break;
       }
       case 'reset':
@@ -148,25 +157,37 @@ export class Competition {
       case 'impulse': this.impulse(e.time); break;
       case 'manualFinish': {
         if (!this.timerSlot) throw new Error('Tryck Tidtagning redo först');
+        this.checkLane(e.lane);
         const id = impulseKey('manuell', this.version, e.stampUs);
         this.timer.addUnpaired({ lane: e.lane, stampUs: e.stampUs, seq: -1, manual: true, id, channel: 0 });
         this.timer.assignUnpairedById(id, e.lane);
         break;
       }
-      case 'assign': this.timer.assignUnpairedById(e.unpairedId, e.lane); break;
+      case 'assign': this.checkLane(e.lane); this.timer.assignUnpairedById(e.unpairedId, e.lane); break;
       case 'discard': this.timer.discardUnpaired(e.unpairedId); break;
       case 'status':
         if (!this.timerSlot) throw new Error('Tryck Tidtagning redo först');
+        this.checkLane(e.lane);
         this.timer.setStatus(e.lane, e.status);
         break;
       case 'confirm': this.confirm(e.juryWinner); break;
+      case 'rerun': {
+        const c = this.cls(e.classId);
+        if (this.timerBusy()) throw new Error('Backa aktuellt åk till start först');
+        const cleared = rerunRun(c.bracket, e.heatId, e.runIndex);
+        for (const r of this.recentList) {
+          if (r.classId === c.id && r.heatId === e.heatId && cleared.includes(r.runIndex)) r.voided = true;
+        }
+        this.selected = this.find(c.id, e.heatId, e.runIndex);
+        break;
+      }
       case 'undo': {
         const c = this.cls(e.classId);
         if (this.timerBusy()) throw new Error('Backa aktuellt åk till start först');
         const h = getHeat(c.bracket, e.heatId);
         const idx = h.runs[1] ? 1 : 0;
         undoRun(c.bracket, e.heatId);
-        this.recentList = this.recentList.filter(r => !(r.classId === c.id && r.heatId === e.heatId && r.runIndex === idx));
+        this.recentList = this.recentList.filter(r => r.voided || !(r.classId === c.id && r.heatId === e.heatId && r.runIndex === idx));
         this.selected = this.find(c.id, e.heatId, idx);
         break;
       }
@@ -189,14 +210,14 @@ export class Competition {
         racerIds.add(r.id);
       }
       try {
-        classes.set(cs.id, { id: cs.id, name: cs.name, bracket: createBracket(cs.racers, e.penaltyUs) });
+        classes.set(cs.id, { id: cs.id, name: cs.name, bracket: createBracket(cs.racers, e.penaltyUs, { soloRuns: e.soloRun ?? true }) });
       } catch (err) {
         throw new Error(`${cs.name || 'Klassen'}: ${(err as Error).message}`);
       }
     }
     const order = e.order ?? defaultClassOrder([...classes.values()]);
     if (order.length !== classes.size || !order.every(id => classes.has(id))) throw new Error('Klassordningen måste innehålla alla klasser en gång');
-    this.name = e.name; this.penaltyUs = e.penaltyUs; this.channels = e.channels;
+    this.name = e.name; this.penaltyUs = e.penaltyUs; this.soloRun = e.soloRun ?? true; this.rankingPrint = e.rankingPrint ?? null; this.channels = e.channels;
     this.classes = classes; this.order = [...order];
     this.selected = null; this.timer = new RunTimer(); this.timerSlot = null; this.startUs = null;
     this.recentList = [];
@@ -223,8 +244,27 @@ export class Competition {
     const c = this.classes.get(s.classId);
     if (!c) return false;
     const h = getHeat(c.bracket, s.heatId);
-    if (h.winner || h.walkover || h.runs[s.runIndex] || !h.top || !h.bottom) return false;
+    if (h.winner || h.walkover || h.runs[s.runIndex] || !h.top) return false;
+    if (h.solo) return s.runIndex === 0;
+    if (!h.bottom) return false;
     return s.runIndex === 0 || h.runs[0] !== null;
+  }
+
+  /** Ensamåk: den tomma banan räknas som klar så att åket kan bekräftas när åkaren är i mål. */
+  private markEmptyLane(): void {
+    const slot = this.timerSlot;
+    if (!slot) return;
+    const c = this.cls(slot.classId);
+    const lanes = lanesFor(c.bracket, getHeat(c.bracket, slot.heatId), slot.runIndex);
+    for (const l of ['red', 'blue'] as const) if (lanes[l] === NO_RACER) this.timer.setAbsent(l);
+  }
+
+  /** Ensamåk: den tomma banan tar inte emot tider eller status. */
+  private checkLane(lane: Lane): void {
+    const slot = this.slot();
+    if (!slot) return;
+    const c = this.cls(slot.classId);
+    if (lanesFor(c.bracket, getHeat(c.bracket, slot.heatId), slot.runIndex)[lane] === NO_RACER) throw new Error('Ingen åkare i den banan (ensamåk)');
   }
 
   private started(): boolean {
@@ -313,7 +353,7 @@ export class Competition {
       return { id, name: c.name, bracket: c.bracket, ranking: ranking(c.bracket), done: finals.every(h => h.winner || h.walkover) };
     });
     return {
-      name: this.name, penaltyUs: this.penaltyUs, channels: this.channels,
+      name: this.name, penaltyUs: this.penaltyUs, channels: this.channels, soloRun: this.soloRun, rankingPrint: this.rankingPrint,
       classes, schedule: this.schedule, started: this.started(), current,
       upcoming: this.upcomingSlots().filter(s => !same(s, slot)).slice(0, 8),
       unpaired: this.timer.unpaired.map(imp => ({
