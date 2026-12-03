@@ -2,8 +2,8 @@
  * Servern startar bryggan i skyltläge som en egen process (samma skript som
  * klockbryggan, med --display). Inställningen sparas i skylt.json.
  *
- * Skyltens protokoll är inte dokumenterat här ännu, därför är ramningen en
- * mall: {1} och {2} är raderna (24 tecken), \r \n \xNN är styrtecken.
+ * Standard är EMIT-skyltens protokoll (avläst från SSF Timing). Som reserv
+ * finns en egen mall: {1} och {2} är raderna (24 tecken), \r \n \xNN är styrtecken.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -12,6 +12,12 @@ export interface DisplayConfig {
   enabled: boolean;
   port?: string;
   baud: number;
+  /** emit = EMIT-skyltens protokoll, mall = egen ramning enligt template. */
+  protocol: 'emit' | 'mall';
+  /** EMIT: adresser i hex, t.ex. "06,07" (SSF Timing skickar till båda). */
+  emitAddresses: string;
+  /** EMIT: teckensnitt/färg i hex efter D4, t.ex. "6B". */
+  emitFont: string;
   /** T.ex. "{1}\r\n{2}\r\n" eller "\x02{1}{2}\x03". */
   template: string;
   /** Ersätt ÅÄÖ med AAO om skylten saknar dem. */
@@ -20,7 +26,7 @@ export interface DisplayConfig {
   repeatMs: number;
 }
 
-export const DEFAULT_DISPLAY: DisplayConfig = { enabled: false, baud: 4800, template: '{1}\\r\\n{2}\\r\\n', ascii: false, repeatMs: 2000 };
+export const DEFAULT_DISPLAY: DisplayConfig = { enabled: false, baud: 4800, protocol: 'emit', emitAddresses: '06,07', emitFont: '6B', template: '{1}\\r\\n{2}\\r\\n', ascii: false, repeatMs: 2000 };
 
 export class DisplayManager {
   private child: ChildProcess | null = null;
@@ -41,7 +47,8 @@ export class DisplayManager {
 
   static args(c: DisplayConfig, serverUrl: string): string[] | null {
     if (!c.enabled || !c.port) return null;
-    return ['--server', serverUrl, '--display', '--port', c.port, '--baud', String(c.baud), '--template', c.template,
+    return ['--server', serverUrl, '--display', '--port', c.port, '--baud', String(c.baud), '--framing', c.protocol,
+      '--address', c.emitAddresses, '--font', c.emitFont, '--template', c.template,
       '--repeat', String(c.repeatMs), ...(c.ascii ? ['--ascii'] : [])];
   }
 

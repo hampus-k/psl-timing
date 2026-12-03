@@ -8,6 +8,9 @@
   let enabled = $state(false);
   let port = $state('');
   let baud = $state('4800');
+  let protocol = $state<'emit' | 'mall'>('emit');
+  let addresses = $state('06,07');
+  let font = $state('6B');
   let template = $state('{1}\\r\\n{2}\\r\\n');
   let ascii = $state(false);
   let repeat = $state('2000');
@@ -23,7 +26,7 @@
     const c = conn.displayConfig;
     if (!c || filled) return;
     filled = true;
-    enabled = c.enabled; port = c.port ?? ''; baud = String(c.baud); template = c.template; ascii = c.ascii; repeat = String(c.repeatMs);
+    enabled = c.enabled; port = c.port ?? ''; baud = String(c.baud); protocol = c.protocol ?? 'emit'; addresses = c.emitAddresses ?? '06,07'; font = c.emitFont ?? '6B'; template = c.template; ascii = c.ascii; repeat = String(c.repeatMs);
   });
   $effect(() => { if (enabled && !ports.length) void refresh(); });
 
@@ -34,7 +37,7 @@
   }
   async function save() {
     busy = true; saved = '';
-    const cfg: DisplayConfig = { enabled, ...(port ? { port } : {}), baud: Number(baud), template, ascii, repeatMs: Number(repeat) };
+    const cfg: DisplayConfig = { enabled, ...(port ? { port } : {}), baud: Number(baud), protocol, emitAddresses: addresses, emitFont: font, template, ascii, repeatMs: Number(repeat) };
     try { await conn.setDisplay(cfg); saved = enabled ? 'Sparat. Skylten startas med de nya inställningarna.' : 'Skylten är avstängd.'; }
     catch { /* conn.error */ } finally { busy = false; }
   }
@@ -64,11 +67,26 @@
     {#if portError && enabled}<p class="note">{portError}</p>{/if}
     {#if enabled}
       <div class="row">
-        <label class="grow">Ramning (mall)<input bind:value={template} /></label>
+        <label>Protokoll
+          <select bind:value={protocol}>
+            <option value="emit">EMIT (som SSF Timing)</option>
+            <option value="mall">Egen mall</option>
+          </select>
+        </label>
+        {#if protocol === 'emit'}
+          <label>Adresser (hex)<input bind:value={addresses} size="8" /></label>
+          <label>Teckensnitt/färg (hex)<input bind:value={font} size="4" /></label>
+        {:else}
+          <label class="grow">Ramning (mall)<input bind:value={template} /></label>
+          <label class="check"><input type="checkbox" bind:checked={ascii} /> Skylten saknar ÅÄÖ</label>
+        {/if}
         <label>Skicka om (ms)<input bind:value={repeat} inputmode="numeric" size="6" /></label>
-        <label class="check"><input type="checkbox" bind:checked={ascii} /> Skylten saknar ÅÄÖ</label>
       </div>
-      <p class="muted small">{'{1}'} och {'{2}'} är raderna (24 tecken), \r \n och \xNN är styrtecken, t.ex. \x02{'{1}'}{'{2}'}\x03. Skyltens protokoll är inte bekräftat än; prova med testtexten tills skylten visar rätt.</p>
+      {#if protocol === 'emit'}
+        <p class="muted small">Samma ramar som SSF Timing skickar till EMIT-skylten. SSF Timing skickar till adress 06 och 07; 6B är teckensnittet som klockan visades med (gul). ÅÄÖ skickas som AAO.</p>
+      {:else}
+        <p class="muted small">{'{1}'} och {'{2}'} är raderna (24 tecken), \r \n och \xNN är styrtecken, t.ex. \x02{'{1}'}{'{2}'}\x03.</p>
+      {/if}
     {/if}
     <div class="row">
       <button class="btn primary" onclick={save} disabled={busy}>Spara skylt</button>
