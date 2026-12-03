@@ -78,39 +78,38 @@
   </div>
 
   {#if tab === 'stege'}
-    <div class="bracket">
-      {#each rounds as r}
-        <section class="round">
-          <h2>{r.name}</h2>
-          {#each r.heats as h (h.id)}
-            <div class="heat" class:done={!!h.winner}>
-              {#if heatNo.get(h.id)}<div class="no">Heat {heatNo.get(h.id)}</div>{/if}
-              {#each [h.top, h.bottom] as id}
-                <div class="slot" class:winner={!!id && h.winner === id} class:loser={!!id && h.loser === id}>
-                  <span>{id ? racerName(b, id, 'short') : h.walkover || h.solo ? '—' : '…'}</span>
-                </div>
-              {/each}
-              {#if h.solo}<div class="runs">Ensamåk{h.winner ? ', gick vidare' : ', åk 2 utgår'}</div>
-              {:else if h.runs[0]}<div class="runs">Åk 1: {runText(h, 0)}{#if h.runs[1]}<br />Åk 2: {runText(h, 1)}<br /><strong>Totalt: {totalText(h)}</strong>{/if}</div>{/if}
-              {#if h.walkover && h.winner}<div class="runs">Utan motståndare</div>{/if}
-            </div>
-          {/each}
-        </section>
+    <!-- Rutnät: varje heat i första omgången tar två rader, ett heat i omgång r tar 2^(r+1) rader
+         och centreras mellan heaten som matar det. Rubrikerna ligger i egen rad, en per kolumn. -->
+    <div class="bracket" style:grid-template-columns="repeat({rounds.length + (bronze ? 1 : 0)}, minmax(190px, 220px))">
+      {#each rounds as r, rd}
+        <h2 class="rhead" style:grid-column={rd + 1}>{r.name}</h2>
+        {#each r.heats as h (h.id)}
+          {@const span = 2 ** (rd + 1)}
+          <div class="cell" style:grid-column={rd + 1} style:grid-row="{2 + h.index * span} / span {span}">
+            {@render heatCard(h)}
+          </div>
+        {/each}
       {/each}
       {#if bronze}
-        <section class="round">
-          <h2>Lilla finalen</h2>
-          <div class="heat">
-            {#if heatNo.get(bronze.id)}<div class="no">Heat {heatNo.get(bronze.id)}</div>{/if}
-            {#each [bronze.top, bronze.bottom] as id}
-              <div class="slot" class:winner={!!id && bronze.winner === id}><span>{id ? racerName(b, id, 'short') : '…'}</span></div>
-            {/each}
-            {#if bronze.solo}<div class="runs">Ensamåk</div>
-            {:else if bronze.runs[0]}<div class="runs">Åk 1: {runText(bronze, 0)}{#if bronze.runs[1]}<br />Åk 2: {runText(bronze, 1)}<br /><strong>Totalt: {totalText(bronze)}</strong>{/if}</div>{/if}
-          </div>
-        </section>
+        <h2 class="rhead" style:grid-column={rounds.length + 1}>Lilla finalen</h2>
+        <div class="cell" style:grid-column={rounds.length + 1} style:grid-row="2 / span {2 ** rounds.length}">
+          {@render heatCard(bronze)}
+        </div>
       {/if}
     </div>
+    {#snippet heatCard(h: Heat)}
+      <div class="heat" class:done={!!h.winner}>
+        {#if heatNo.get(h.id)}<div class="no">Heat {heatNo.get(h.id)}</div>{/if}
+        {#each [h.top, h.bottom] as id}
+          <div class="slot" class:winner={!!id && h.winner === id} class:loser={!!id && h.loser === id}>
+            <span>{id ? racerName(b, id, 'short') : h.walkover || h.solo ? '—' : '…'}</span>
+          </div>
+        {/each}
+        {#if h.solo}<div class="runs">Ensamåk{h.winner ? ', gick vidare' : ', åk 2 utgår'}</div>
+        {:else if h.runs[0]}<div class="runs">Åk 1: {runText(h, 0)}{#if h.runs[1]}<br />Åk 2: {runText(h, 1)}<br /><strong>Totalt: {totalText(h)}</strong>{/if}</div>{/if}
+        {#if h.walkover && h.winner}<div class="runs">Utan motståndare</div>{/if}
+      </div>
+    {/snippet}
   {:else if tab === 'schema'}
     {@const pr = progress(s)}
     <p><strong>{pr.done} av {pr.total} heat klara</strong> ({pr.total - pr.done} kvar, {pr.total ? Math.round(100 * pr.done / pr.total) : 0} %). Walk over-heat räknas inte; ensamåk räknas.</p>
@@ -147,9 +146,9 @@
   h1 { font-size: 26px; }
   .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
   .tabs .btn[aria-pressed='true'] { background: var(--ink); color: #fff; }
-  .bracket { display: flex; gap: 16px; overflow-x: auto; align-items: stretch; }
-  .round { display: flex; flex-direction: column; justify-content: space-around; gap: 10px; min-width: 200px; }
-  .round h2 { font-size: 15px; color: var(--muted); }
+  .bracket { display: grid; column-gap: 16px; overflow-x: auto; grid-auto-rows: auto; align-items: center; }
+  .rhead { grid-row: 1; font-size: 15px; color: var(--muted); margin: 0 0 6px; }
+  .cell { padding: 5px 0; align-self: center; }
   .heat { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-size: 14px; }
   .slot { padding: 6px 10px; border-bottom: 1px solid var(--line-2); }
   .winner { font-weight: 700; background: #ecfdf3; }
