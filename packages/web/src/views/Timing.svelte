@@ -4,12 +4,14 @@
   import type { Connection } from '../lib/conn.svelte';
   import { laneLabel, racerName, resultText, timeOfDay, secSv } from '../lib/format';
   import { bracketOf, classNameOf, multiClass, racerById } from '../lib/classes';
+  import { outcome, winLabel } from '../lib/outcome';
   import Readout from '../components/Readout.svelte';
 
   let { conn }: { conn: Connection } = $props();
 
   const s = $derived(conn.state);
   const cur = $derived(s?.current ?? null);
+  const out = $derived(outcome(s));
   const b = $derived(cur ? bracketOf(s, cur.slot.classId) : null);
   const hasComp = $derived((s?.classes.length ?? 0) > 0);
   const v = $derived(cur?.view ?? null);
@@ -116,8 +118,11 @@
           {@const racer = racerById(s, id)}
           {@const res = v ? v[lane] : { status: 'OK' as Status }}
           {@const rt = v ? resultText(v[lane], v[lane === 'red' ? 'blue' : 'red']) : { text: '—', tone: 'none' }}
-          <article class="lane">
-            <div class="lanehead" style:background={laneColor[lane]}><span>{laneLabel[lane]}</span><span>{lane === 'red' ? 'vänster' : 'höger'}</span></div>
+          {@const wl = winLabel(out, lane, cur.slot.runIndex)}
+          {@const framed = cur.slot.runIndex === 1 && out.heatWinner ? out.heatWinner === lane : out.runWinner === lane}
+          <article class="lane" class:winner={framed}>
+            <div class="lanehead" style:background={laneColor[lane]}><span>{laneLabel[lane]}</span>
+              {#if framed}<span class="badge">✓ {wl}</span>{:else}<span>{lane === 'red' ? 'vänster' : 'höger'}</span>{/if}</div>
             <div class="lanebody">
               <div class="who">
                 <div class="num bib" style:color={laneColor[lane]}>{racer?.bib}</div>
@@ -137,10 +142,10 @@
                   <button class="btn small" type="button" onclick={() => (manualFor = null)}>Avbryt</button>
                 </form>
               {/if}
-              <div class="times">
+              <div class="times" class:wintimes={framed}>
                 <div><div class="muted small">Måltid (klocka){res.manual ? ' · rättad' : ''}</div>
                   <div class="tabular">{res.finishUs !== undefined ? timeOfDay(res.finishUs) : '—'}</div></div>
-                <div class="right"><div class="muted small">{rt.tone === 'win' ? 'Vann åket' : rt.tone === 'lose' ? 'Efter' : rt.tone === 'status' ? 'Status' : ''}</div>
+                <div class="right"><div class="muted small">{wl || (rt.tone === 'lose' ? 'Efter' : rt.tone === 'status' ? 'Status' : '')}</div>
                   <div class="num res {rt.tone}">{rt.text === '—' && busy ? 'I banan' : rt.text}</div></div>
               </div>
             </div>
@@ -253,6 +258,10 @@
   .times { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; border-top: 1px solid var(--line-2); padding-top: 12px; }
   .right { text-align: right; }
   .res { font-size: 40px; line-height: 1; white-space: nowrap; }
+  .lane.winner { border: 4px solid var(--green); box-shadow: 0 0 0 3px #c9efd8; }
+  .badge { background: #fff; color: var(--green); border-radius: 999px; padding: 1px 12px; font-weight: 800; letter-spacing: .02em; }
+  .wintimes { background: #e8f8ee; margin: 0 -16px -16px; padding: 12px 16px 16px; border-top-color: #bfe8cf; }
+  .wintimes .muted { color: var(--green); font-weight: 700; }
   .win { color: var(--green); } .status { color: var(--amber); } .none { color: var(--muted); }
   .actions { display: flex; flex-wrap: wrap; gap: 10px; }
   .jury { display: flex; gap: 8px; align-items: center; margin-top: 8px; }

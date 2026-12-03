@@ -10,6 +10,7 @@
  */
 import type { Snapshot } from '@psl/server';
 import { formatSeconds } from '@psl/core';
+import { outcome } from './outcome';
 
 export interface Readout { label: string; big: string; sub: string; rolling: boolean }
 
@@ -35,12 +36,15 @@ export function readout(s: Snapshot | null, clockNowUs: number | null, penaltyUs
     }
     return { label: 'Status satt', big: '—', sub: 'Väntar på andra banan.', rolling: false };
   }
+  const o = outcome(s);
+  const laneSv = (l: 'red' | 'blue') => (l === 'red' ? 'Röd' : 'Blå');
+  const heat = runNo === 2 && o.heatWinner ? ` ${laneSv(o.heatWinner)} bana vinner heatet (${o.heatReason.replace(/ \(618[^)]*\)/, '').toLowerCase()}).` : '';
   if (v.diffUs !== null) {
     const capped = runNo === 1 && v.diffUs > penaltyUs ? ` Begränsas till tidspåslaget ${formatSeconds(penaltyUs, 2).replace('.', ',')} s i åk 1.` : '';
     const reord = v.reordered ? ' Målgångarna kom i omvänd ordning från klockan; ordningen följer stämplarna.' : '';
-    return { label: 'Differens, exakt från klockan', big: `+${formatSeconds(v.diffUs, 3)}`, sub: `${v.first === 'red' ? 'Röd' : 'Blå'} bana vann åket.${capped}${reord} Kontrollera och bekräfta.`, rolling: false };
+    return { label: 'Differens, exakt från klockan', big: `+${formatSeconds(v.diffUs, 3)}`, sub: `${v.first === 'red' ? 'Röd' : 'Blå'} bana vann åket.${heat}${capped}${reord} Kontrollera och bekräfta.`, rolling: false };
   }
   const big = !rOk && !bOk ? 'Båda' : !rOk ? `Röd ${v.red.status}` : `Blå ${v.blue.status}`;
   const sub = runNo === 1 ? `I åk 1 ger fel eller fall tidspåslaget ${formatSeconds(penaltyUs, 2).replace('.', ',')} s (618.24, 618.28).` : 'I åk 2 förlorar den som gör fel heatet (618.24).';
-  return { label: 'Åket avgjort på status', big, sub, rolling: false };
+  return { label: 'Åket avgjort på status', big, sub: sub + heat, rolling: false };
 }

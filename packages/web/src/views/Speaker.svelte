@@ -4,10 +4,12 @@
   import { racerName, resultText, laneLabel, secSv } from '../lib/format';
   import Readout from '../components/Readout.svelte';
   import { bracketOf, multiClass } from '../lib/classes';
+  import { outcome, winLabel } from '../lib/outcome';
 
   let { conn }: { conn: Connection } = $props();
   const s = $derived(conn.state);
   const cur = $derived(s?.current ?? null);
+  const out = $derived(outcome(s));
   const b = $derived(cur ? bracketOf(s, cur.slot.classId) : null);
 
   const title = $derived.by(() => {
@@ -43,13 +45,16 @@
       {@const id = cur.lanes[lane]}
       {@const r = b.racers[id]}
       {@const st = status(lane)}
-      <article class="lane" style:order={i * 2}>
-        <div class="lanehead {lane}">{laneLabel[lane]}<span>{lane === 'red' ? 'vänster' : 'höger'}</span></div>
+      {@const wl = winLabel(out, lane, cur.slot.runIndex)}
+      {@const framed = cur.slot.runIndex === 1 && out.heatWinner ? out.heatWinner === lane : out.runWinner === lane}
+      {@const done = !!out.runWinner || !!out.heatWinner}
+      <article class="lane" class:winner={framed} class:loser={done && !framed} style:order={i * 2}>
+        <div class="lanehead {lane}">{laneLabel[lane]}{#if framed}<span class="badge">✓ {wl.toUpperCase()}</span>{:else if wl}<span>{wl}</span>{:else}<span>{lane === 'red' ? 'vänster' : 'höger'}</span>{/if}</div>
         <div class="body">
           <div class="who"><span class="num bib {lane}">{r?.bib}</span>
             <div><div class="name">{racerName(b, id)}</div><div class="muted">{r?.club}</div></div></div>
           <div class="hist">{history(id)}</div>
-          <div class="st"><span class="muted">Status</span><span class="num stv {st.tone}">{st.text}</span></div>
+          <div class="st" class:winst={framed}><span class="muted">{framed ? wl : st.tone === 'lose' ? 'Efter' : 'Status'}</span><span class="num stv {st.tone}">{st.text}</span></div>
         </div>
       </article>
     {/each}
@@ -82,6 +87,11 @@
   .top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 320px) minmax(0, 1fr); gap: 20px; align-items: start; }
   .mid { order: 1; display: flex; } .mid :global(.readout) { flex-direction: column; justify-content: center; text-align: center; flex: 1; }
   .lane { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .lane.winner { border: 5px solid var(--green); box-shadow: 0 0 0 4px #c9efd8; }
+  .lane.loser .body { opacity: .6; }
+  .badge { background: #fff; color: var(--green); border-radius: 999px; padding: 0 14px; font-weight: 800; }
+  .winst { background: #e8f8ee; margin: 0 -18px -18px; padding: 12px 18px 18px; }
+  .winst .muted { color: var(--green); font-weight: 700; }
   .lanehead { color: #fff; padding: 10px 18px; font-weight: 600; display: flex; justify-content: space-between; }
   .lanehead.red { background: var(--red); } .lanehead.blue { background: var(--blue); }
   .body { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
