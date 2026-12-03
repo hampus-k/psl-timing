@@ -55,3 +55,11 @@ describe('EMIT-protokollet (avlyssnat från SSF Timing)', () => {
     expect([...b].filter((x, i, a) => x === 0xff && a[i + 1] !== undefined && (a[i + 1] === 6 || a[i + 1] === 7)).length).toBe(2);
   });
 });
+
+import { emitAllLit } from '../src/display.js';
+describe('EMIT displaymotionering', () => {
+  it('alla lysdioder tända byte för byte', () => {
+    expect(hex(emitAllLit(6))).toBe('FF 06 A2 D2 00 D3 00 D4 63 94 18 FF');
+    expect(hex(emitFrame(6, [{ x: 0, y: 0, font: 0x63, text: ' ' }]))).toBe('FF 06 A2 D2 00 D3 00 D4 63 20 A4 FF');
+  });
+});

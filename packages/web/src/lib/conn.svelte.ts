@@ -109,8 +109,8 @@ class Connection {
     return this.request(id => ({ type: 'display-config', id, config }));
   }
 
-  displayTest(lines: [string, string] | null): Promise<void> {
-    return this.request(id => ({ type: 'display-test', id, lines }));
+  displayTest(lines: [string, string] | null, pattern?: 'alla'): Promise<void> {
+    return this.request(id => ({ type: 'display-test', id, lines, ...(pattern ? { pattern } : {}) }));
   }
 
   /** Välj klockans anslutning; servern startar om bryggan. */

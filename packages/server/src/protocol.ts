@@ -48,7 +48,7 @@ export type ClientMessage =
   | { type: 'library'; id: number; action: LibraryAction }
   | { type: 'display-config'; id: number; config: DisplayConfig }
   /** Visa en testtext på skylten i 15 s (tom = sluta). */
-  | { type: 'display-test'; id: number; lines: [string, string] | null };
+  | { type: 'display-test'; id: number; lines: [string, string] | null; pattern?: 'alla' };
 
 export type ServerMessage =
   | { type: 'state'; state: Snapshot }
@@ -59,5 +59,5 @@ export type ServerMessage =
   | { type: 'ports'; id: number; ports: PortInfo[]; error?: string }
   | { type: 'library'; view: LibraryView | null }
   /** Skyltens två rader, skickas vid varje ändring. */
-  | { type: 'display'; lines: [string, string]; test: boolean }
+  | { type: 'display'; lines: [string, string]; test: boolean; pattern?: 'alla' }
   | { type: 'display-config'; config: DisplayConfig | null };

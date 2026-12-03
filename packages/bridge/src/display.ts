@@ -13,6 +13,9 @@
  *   skyltar eller skyltsidor, inte två rader).
  * - D2 x, D3 y: position. Rad 1 har y = 00, rad 2 y = 12 (hex).
  * - D4: teckensnitt eller färg. Klockan skickas med 6B (gul), tömning med 70.
+ *   Displaymotionering i SSF Timing skickar D4 63 och byten 94 (hela skylten
+ *   tänd), omväxlande med ett mellanslag var 5:e sekund, bara till adress 06.
+ *   Bytes från 0x80 är alltså tecken i skyltens teckensnitt, inte kommandon.
  * - summa: de låga 8 bitarna av summan av alla bytes från adressen till
  *   sista texttecknet.
  */
@@ -40,7 +43,8 @@ export function renderFrame(template: string, lines: [string, string], ascii = f
   return Uint8Array.from(out);
 }
 
-export interface EmitSegment { x: number; y: number; font: number; text: string }
+/** text är vanlig text; raw är bytes som skickas som de är (t.ex. 0x94, helt tänt tecken). */
+export interface EmitSegment { x: number; y: number; font: number; text: string; raw?: number[] }
 
 /** Rad 2 börjar på y = 0x12 enligt SSF Timing. */
 export const EMIT_ROW2_Y = 0x12;
@@ -58,7 +62,7 @@ function emitText(s: string): number[] {
 /** En EMIT-ram till en adress. */
 export function emitFrame(address: number, segments: EmitSegment[]): Uint8Array {
   const body: number[] = [address & 0xff, 0xa2];
-  for (const g of segments) body.push(0xd2, g.x & 0xff, 0xd3, g.y & 0xff, 0xd4, g.font & 0xff, ...emitText(g.text));
+  for (const g of segments) body.push(0xd2, g.x & 0xff, 0xd3, g.y & 0xff, 0xd4, g.font & 0xff, ...(g.raw ?? emitText(g.text)));
   let sum = body.reduce((a, b) => (a + b) & 0xff, 0);
   // FF är ramtecknet. Blir summan FF tas ett avslutande mellanslag bort (gissning:
   // vi vet inte hur skylten själv hanterar det, så vi undviker det).
@@ -82,6 +86,11 @@ export function emitOn(address: number): Uint8Array {
   return emitFrame(address, [{ x: 0, y: 0, font: 0x70, text: ' ' }, { x: 0, y: EMIT_ROW2_Y, font: 0x70, text: ' ' }]);
 }
 
+/** Displaymotionering i SSF Timing: alla lysdioder tända. */
+export function emitAllLit(address: number): Uint8Array {
+  return emitFrame(address, [{ x: 0, y: 0, font: 0x63, text: '', raw: [0x94] }]);
+}
+
 /** "Display Av" i SSF Timing. */
 export function emitOff(address: number): Uint8Array {
   return emitFrame(address, [{ x: 0, y: 0, font: 0x70, text: ' ' }, { x: 0x4a, y: 0, font: 0x70, text: '     ' }, { x: 0, y: EMIT_ROW2_Y, font: 0x70, text: ' ' }]);
@@ -99,9 +108,9 @@ export interface DisplayOptions {
 }
 
 /** Bytes för en uppdatering av skylten med valt protokoll. */
-export function renderDisplay(opt: Pick<DisplayOptions, 'protocol' | 'template' | 'ascii' | 'addresses' | 'font'>, lines: [string, string]): Uint8Array {
-  if (opt.protocol === 'mall') return renderFrame(opt.template, lines, opt.ascii);
-  const parts = (opt.addresses ?? [6, 7]).map(a => emitLines(a, lines, opt.font ?? EMIT_DEFAULT_FONT));
+export function renderDisplay(opt: Pick<DisplayOptions, 'protocol' | 'template' | 'ascii' | 'addresses' | 'font'>, lines: [string, string], pattern?: 'alla'): Uint8Array {
+  if (opt.protocol === 'mall') return renderFrame(opt.template, pattern === 'alla' ? ['', ''] : lines, opt.ascii);
+  const parts = (opt.addresses ?? [6, 7]).map(a => (pattern === 'alla' ? emitAllLit(a) : emitLines(a, lines, opt.font ?? EMIT_DEFAULT_FONT)));
   return Uint8Array.from(parts.flatMap(p => [...p]));
 }
 
@@ -116,9 +125,10 @@ export async function runDisplay(opt: DisplayOptions): Promise<void> {
   }
   serial.onClose(r => { console.log(`Skyltens port stängdes: ${r}`); process.exit(1); });
   let lines: [string, string] | null = null;
+  let pattern: 'alla' | undefined;
   const send = async () => {
     if (!lines) return;
-    try { await serial.write(renderDisplay(opt, lines)); }
+    try { await serial.write(renderDisplay(opt, lines, pattern)); }
     catch (err) { console.log(`Kunde inte skriva till skylten: ${(err as Error).message}`); }
   };
   if (opt.repeatMs > 0) setInterval(() => void send(), opt.repeatMs);
@@ -127,9 +137,9 @@ export async function runDisplay(opt: DisplayOptions): Promise<void> {
     const ws = new WebSocket(opt.server);
     ws.on('open', () => { retry = 500; ws.send(JSON.stringify({ type: 'hello', role: 'viewer' })); });
     ws.on('message', d => {
-      let m: { type: string; lines?: [string, string] };
+      let m: { type: string; lines?: [string, string]; pattern?: 'alla' };
       try { m = JSON.parse(String(d)); } catch { return; }
-      if (m.type === 'display' && m.lines) { lines = m.lines; void send(); }
+      if (m.type === 'display' && m.lines) { lines = m.lines; pattern = m.pattern; void send(); }
     });
     ws.on('close', () => { setTimeout(connect, retry); retry = Math.min(retry * 2, 5000); });
     ws.on('error', () => { /* close följer */ });

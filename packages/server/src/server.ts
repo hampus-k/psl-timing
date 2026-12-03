@@ -77,10 +77,10 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
   opt.library?.onChange(() => broadcast({ type: 'library', view: opt.library!.view() }));
 
   // Skylten: rader från läget, eller en testtext en stund.
-  let test: { lines: [string, string]; until: number } | null = null;
+  let test: { lines: [string, string]; until: number; pattern?: 'alla' } | null = null;
   let lastDisplay = '';
   const displayMsg = (): ServerMessage => {
-    if (test && Date.now() < test.until) return { type: 'display', lines: test.lines, test: true };
+    if (test && Date.now() < test.until) return { type: 'display', lines: test.lines, test: true, ...(test.pattern ? { pattern: test.pattern } : {}) };
     test = null;
     return { type: 'display', lines: displayLines(app.comp.snapshot()), test: false };
   };
@@ -159,7 +159,9 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
         case 'display-test': {
           if (c.role !== 'operator') { send(c, { type: 'ack', id: m.id, ok: false, error: 'Endast operatören kan ändra' }); break; }
           const fitLine = (x: string) => String(x ?? '').slice(0, DISPLAY_WIDTH).padEnd(DISPLAY_WIDTH, ' ');
-          test = m.lines ? { lines: [fitLine(m.lines[0]), fitLine(m.lines[1])], until: Date.now() + 15_000 } : null;
+          const all = '█'.repeat(DISPLAY_WIDTH);
+          test = m.pattern === 'alla' ? { lines: [all, all], until: Date.now() + 15_000, pattern: 'alla' }
+            : m.lines ? { lines: [fitLine(m.lines[0]), fitLine(m.lines[1])], until: Date.now() + 15_000 } : null;
           pushDisplay();
           send(c, { type: 'ack', id: m.id, ok: true });
           break;

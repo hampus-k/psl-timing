@@ -42,6 +42,7 @@
     catch { /* conn.error */ } finally { busy = false; }
   }
   const test = () => conn.displayTest([t1, t2]).catch(() => {});
+  const testAll = () => conn.displayTest(null, 'alla').catch(() => {});
 </script>
 
 <section class="card">
@@ -83,7 +84,7 @@
         <label>Skicka om (ms)<input bind:value={repeat} inputmode="numeric" size="6" /></label>
       </div>
       {#if protocol === 'emit'}
-        <p class="muted small">Samma ramar som SSF Timing skickar till EMIT-skylten. SSF Timing skickar till adress 06 och 07; 6B är teckensnittet som klockan visades med (gul). ÅÄÖ skickas som AAO.</p>
+        <p class="muted small">Samma ramar som SSF Timing skickar till EMIT-skylten. SSF Timing skickar till adress 06 och 07; 6B är teckensnittet som klockan visades med (gul). ÅÄÖ skickas som AAO. "Tänd alla lysdioder" är samma test som Displaymotionering i SSF Timing.</p>
       {:else}
         <p class="muted small">{'{1}'} och {'{2}'} är raderna (24 tecken), \r \n och \xNN är styrtecken, t.ex. \x02{'{1}'}{'{2}'}\x03.</p>
       {/if}
@@ -96,6 +97,7 @@
       <label class="grow">Testtext rad 1<input bind:value={t1} maxlength="24" /></label>
       <label class="grow">Rad 2<input bind:value={t2} maxlength="24" /></label>
       <button class="btn" onclick={test}>Visa testtext</button>
+      <button class="btn" onclick={testAll}>Tänd alla lysdioder</button>
     </div>
   {/if}
 </section>
