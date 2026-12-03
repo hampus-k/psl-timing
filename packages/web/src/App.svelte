@@ -1,4 +1,5 @@
 <script lang="ts">
+  import logo from './assets/sslk-rund.png';
   import { connection } from './lib/conn.svelte';
   import Timing from './views/Timing.svelte';
   import Setup from './views/Setup.svelte';
@@ -28,7 +29,7 @@
 
 <header>
   <div class="brand">
-    <span class="logo">PSL-tid</span>
+    <img class="logo" src={logo} alt="Sundsvalls Slalomklubb" />
     <span class="comp">{conn.state?.name || 'Ingen tävling'}</span>
   </div>
   <nav aria-label="Vyer">
@@ -45,14 +46,14 @@
   </div>
 </header>
 
-<svelte:head><title>{r.title} · PSL-tid</title></svelte:head>
+<svelte:head><title>{r.title} · PSL Sundsvalls Slalomklubb</title></svelte:head>
 
 <r.view {conn} />
 
 <style>
   header { background: var(--ink); color: #fff; padding: 10px 24px; display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: center; justify-content: space-between; }
-  .brand { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
-  .logo { font-family: var(--font-num); font-weight: 700; font-size: 24px; }
+  .brand { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .logo { height: 48px; width: 48px; border-radius: 50%; background: #fff; display: block; }
   .comp { color: #d5dbe5; }
   nav { display: flex; gap: 4px; flex-wrap: wrap; }
   nav a { color: #d5dbe5; text-decoration: none; padding: 8px 12px; border-radius: 8px; font-weight: 600; }

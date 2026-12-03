@@ -2,6 +2,12 @@
   import type { ClassRanking, RankRule, SlEntry, SlRun } from '@psl/core';
   import { formatSeconds } from '@psl/core';
   import { parseRunTime } from '../lib/import';
+  import PrintLogo from './PrintLogo.svelte';
+
+  $effect(() => {
+    document.body.classList.add('ranking-print');
+    return () => document.body.classList.remove('ranking-print');
+  });
 
   let { mode, title, rule, rankings, prequalText }: {
     mode: 'list' | 'report';
@@ -23,6 +29,7 @@
 </script>
 
 <div class="print-area">
+  <PrintLogo />
   <div class="phead">
     <h1>{title || 'Parallellslalom'}</h1>
     <div>{mode === 'list' ? 'Rankinglista för nummerlappar' : 'Rankingrapport'} · {rule === 'msr' ? 'MSR PSL' : 'Standard (efter startnummer)'} · utskriven {printed}</div>
@@ -96,9 +103,10 @@
 <style>
   @media screen { .print-area { display: none; } }
   @media print {
-    :global(body > * header), :global(header) { display: none !important; }
-    :global(main > :not(.print-area)) { display: none !important; }
-    :global(main) { padding: 0 !important; max-width: none !important; }
+    /* Bara när rankingutskriften är monterad (CSS:en laddas alltid). */
+    :global(body.ranking-print header) { display: none !important; }
+    :global(body.ranking-print main > :not(.print-area)) { display: none !important; }
+    :global(body.ranking-print main) { padding: 0 !important; max-width: none !important; }
     .print-area { display: block; font-size: 11pt; color: #000; }
   }
   .phead { border-bottom: 2px solid #000; margin-bottom: 10px; padding-bottom: 6px; }

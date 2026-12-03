@@ -4,6 +4,7 @@
   import type { Connection } from '../lib/conn.svelte';
   import { racerName, secSv } from '../lib/format';
   import { slotLabel, racerById, progress } from '../lib/classes';
+  import PrintLogo from '../components/PrintLogo.svelte';
 
   let { conn }: { conn: Connection } = $props();
   const s = $derived(conn.state);
@@ -60,6 +61,7 @@
   <p class="pad">{s ? 'Ingen tävling inläst.' : 'Ansluter…'}</p>
 {:else}
 <main>
+  <PrintLogo />
   <div class="head">
     <h1>{s?.name}{#if (s?.classes.length ?? 0) > 1 && tab !== 'schema'} · {cls?.name}{/if}</h1>
     <div class="tabs no-print">
