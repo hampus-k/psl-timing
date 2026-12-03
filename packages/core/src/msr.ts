@@ -19,6 +19,7 @@
  * enligt ordalydelsen "Resterande åkare rankas från åk2".
  */
 import { ladderSizeFor } from './bracket.js';
+import { formatSeconds } from './timing.js';
 
 export type SlStatus = 'OK' | 'DNF' | 'DSQ' | 'DNS' | 'DNQ';
 
@@ -54,6 +55,10 @@ export interface RankedEntry extends SlEntry {
   basis: RankBasis;
   /** Måste köra förkval för att komma in i stegen. */
   prequal: boolean;
+  /** Regelsteg (MSR 1–5, standard 0). */
+  step?: number;
+  /** Hur åkaren fick sin rank, i klartext för rankingrapporten. */
+  explain?: string;
 }
 
 export interface ClassRanking {
@@ -65,6 +70,10 @@ export interface ClassRanking {
   /** Antal platser som förkvalet fyller (0 om ≤ 32 åkare). */
   prequalSlots: number;
 }
+
+/** Svenska ordningstal: 1:a, 2:a, 3:e, 11:e, 21:a. */
+const ord = (n: number) => `${n}:${(n % 10 === 1 || n % 10 === 2) && n % 100 !== 11 && n % 100 !== 12 ? 'a' : 'e'}`;
+const sec = (us: number) => formatSeconds(us, 2).replace('.', ',');
 
 /** Lottning: lägst startnummer i SL. Åkare som lagts till för hand (utan SL-nummer) hamnar sist. */
 const drawKey = (e: SlEntry) => e.slBib ?? 1e9 + e.bib;
@@ -86,26 +95,36 @@ export function msrRankClass(className: string, entries: readonly SlEntry[]): Cl
   const q = ladderSize / 4;
   const ranked: RankedEntry[] = [];
   const taken = new Set<string>();
-  const take = (run: 'run1' | 'run2', count: number) => {
+  const take = (run: 'run1' | 'run2', count: number, step: number) => {
     const basis: RankBasis = run === 'run1' ? 'åk 1' : 'åk 2';
     const cands = pool
       .filter(e => !taken.has(e.id) && valid(e[run]))
       .sort((a, b) => a[run].timeUs! - b[run].timeUs! || drawKey(a) - drawKey(b))
       .slice(0, count);
-    for (const e of cands) { taken.add(e.id); ranked.push({ ...e, rank: ranked.length + 1, basis, prequal: false }); }
+    cands.forEach((e, i) => {
+      taken.add(e.id);
+      const time = sec(e[run].timeUs!);
+      const explain = step === 4
+        ? `Steg 4: resterande med tid i åk 2, ${ord(i + 1)} bästa (${time})`
+        : `Steg ${step}: ${ord(i + 1)} bästa på ${basis}${step > 1 ? ' bland ej rankade' : ''} (${time}), ${count} platser i steget`;
+      ranked.push({ ...e, rank: ranked.length + 1, basis, prequal: false, step, explain });
+    });
   };
-  take('run1', q);
-  take('run2', q);
-  take('run1', q);
-  take('run2', Infinity);
+  take('run1', q, 1);
+  take('run2', q, 2);
+  take('run1', q, 3);
+  take('run2', Infinity, 4);
   for (const e of pool.filter(e => !taken.has(e.id)).sort((a, b) => drawKey(a) - drawKey(b) || a.bib - b.bib)) {
     taken.add(e.id);
-    ranked.push({ ...e, rank: ranked.length + 1, basis: 'lottning', prequal: false });
+    const explain = e.slBib !== undefined
+      ? `Steg 5: lottning, ingen tid kvar att ranka på. Lägst startnummer i SL först (nr ${e.slBib})`
+      : 'Steg 5: lottning, inlagd för hand utan SL-tid. Placeras efter dem med SL-nummer';
+    ranked.push({ ...e, rank: ranked.length + 1, basis: 'lottning', prequal: false, step: 5, explain });
   }
   const k = Math.max(0, n - 32);
   if (k > 0) {
     if (k > 16) throw new Error(`${className}: ${n} åkare. Förkvalet räcker för högst 48.`);
-    for (const r of ranked) if (r.rank >= 33 - k) r.prequal = true;
+    for (const r of ranked) if (r.rank >= 33 - k) { r.prequal = true; r.explain += `. Förkval om ${k} platser (rank ${33 - k}–${n})`; }
   }
   return { className, ladderSize, ranked, excluded, prequalSlots: k };
 }
@@ -153,7 +172,7 @@ export function standardRankClass(className: string, entries: readonly SlEntry[]
     else pool.push(e);
   }
   const n = pool.length;
-  const ranked = pool.sort((a, b) => a.bib - b.bib).map((e, i): RankedEntry => ({ ...e, rank: i + 1, basis: 'startnummer', prequal: false }));
+  const ranked = pool.sort((a, b) => a.bib - b.bib).map((e, i): RankedEntry => ({ ...e, rank: i + 1, basis: 'startnummer', prequal: false, step: 0, explain: `Nummerlapp ${e.bib}, lägst nummer får bäst rank` }));
   return { className, ladderSize: n >= 2 ? ladderSizeFor(Math.min(n, 32)) : 4, ranked, excluded, prequalSlots: 0 };
 }
 

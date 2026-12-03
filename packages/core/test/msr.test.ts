@@ -16,6 +16,9 @@ describe('MSR-ranking', () => {
     const r = msrRankClass('D 13-14', list);
     expect(r.ladderSize).toBe(16);
     expect(r.ranked.map(x => x.bib)).toEqual([1, 2, 3, 4, 16, 15, 14, 13, 5, 6, 7, 8, 12, 11, 10, 9]);
+    expect(r.ranked[0]!.explain).toBe('Steg 1: 1:a bästa på åk 1 (40,10), 4 platser i steget');
+    expect(r.ranked[4]!.explain).toBe('Steg 2: 1:a bästa på åk 2 bland ej rankade (48,40), 4 platser i steget');
+    expect(r.ranked[12]!.explain).toMatch(/^Steg 4: resterande med tid i åk 2, 1:a bästa/);
     expect(r.ranked.map(x => x.basis).slice(0, 13)).toEqual([...Array(4).fill('åk 1'), ...Array(4).fill('åk 2'), ...Array(4).fill('åk 1'), 'åk 2']);
   });
 

@@ -9,6 +9,8 @@
   import ClockSettings from '../components/ClockSettings.svelte';
   import ClassOrder from '../components/ClassOrder.svelte';
   import AddRacer from '../components/AddRacer.svelte';
+  import RankingPrint from '../components/RankingPrint.svelte';
+  import { tick } from 'svelte';
 
   let { conn }: { conn: Connection } = $props();
 
@@ -201,6 +203,23 @@
     rankMsg = 'Startnumren från filerna är tillbaka. Krockar visas i rött.';
   }
 
+  let printMode = $state<'list' | 'report' | null>(null);
+  /** Klasserna i vald klassordning (för utskrifterna). */
+  const rankingsInOrder = $derived([...rankings].sort((a, b) => {
+    const ia = order.indexOf(a.className), ib = order.indexOf(b.className);
+    return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib);
+  }));
+  async function printOut(m: 'list' | 'report') {
+    printMode = m;
+    await tick();
+    window.print();
+  }
+  $effect(() => {
+    const after = () => (printMode = null);
+    window.addEventListener('afterprint', after);
+    return () => window.removeEventListener('afterprint', after);
+  });
+
   const runText = (e: SlEntry, r: SlRun) => (r.status === 'OK' ? t(r.timeUs) : e.manual ? '–' : r.status);
   const missingPrequal = $derived(rankings.some(c => c.ranked.some(r => r.prequal && parseRunTime(prequalText[r.id]) === undefined)));
   const canCreate = $derived(ladders.length > 0 && !ladderErrors.length && !dupBibs.length && (!started || fresh));
@@ -380,6 +399,11 @@
         <button class="btn" onclick={renumber} disabled={!series.ranges.length || !!series.error} title={series.ranges.length ? '' : 'Ange nummerlappsserier i steg 2'}>Ge nya nummerlappar ur serierna</button>
         {#if entries.some(e => e.slBib && e.slBib !== e.bib)}<button class="btn" onclick={restoreBibs}>Tillbaka till startnumren i filerna</button>{/if}
       </div>
+      <div class="row">
+        <button class="btn" onclick={() => printOut('list')}>Skriv ut rankinglista för nummerlappar</button>
+        <button class="btn" onclick={() => printOut('report')}>Skriv ut rankingrapport</button>
+      </div>
+      <p class="muted small">Utskrifterna följer klassordningen i steg 4. Välj "Spara som PDF" i utskriftsrutan för att få en fil.</p>
       <p class="muted small">Nya nummerlappar delas ut i klassordningen och rankingordning, med början på lägsta numret i serierna.</p>
       {#if rankMsg}<p class="muted" role="status">{rankMsg}</p>{/if}
       {#each [...ladderErrors, ...tooFew] as w}<p class="note">{w}</p>{/each}
@@ -431,6 +455,7 @@
       {:else if conn.state?.classes.length}<span class="muted">Den befintliga tävlingen ersätts.</span>{/if}
     </section>
   {/if}
+  {#if printMode}<RankingPrint mode={printMode} title={name} {rule} rankings={rankingsInOrder} {prequalText} />{/if}
   {#if done}<p class="ok" role="status">{done} <a href="#/">Till tidtagningen</a></p>{/if}
   {#if conn.error}<p class="note" role="alert">{conn.error}</p>{/if}
 </main>
