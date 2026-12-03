@@ -18,7 +18,7 @@ class Connection {
   /** Tävlingslistan (null om servern inte har någon). */
   library = $state<LibraryView | null>(null);
   /** Skyltens två rader just nu, och om det är en testtext. */
-  display = $state<{ lines: [string, string]; test: boolean } | null>(null);
+  display = $state<{ lines: [string, string]; bytes: number[]; protocol: 'emit' | 'mall'; test: boolean } | null>(null);
   displayConfig = $state<DisplayConfig | null>(null);
   private portWaiters = new Map<number, (r: { ports: PortInfo[]; error?: string }) => void>();
   online = $state(false);
@@ -65,7 +65,7 @@ class Connection {
       case 'bridge': this.bridge = m.status; break;
       case 'clock-config': this.clock = m.config; break;
       case 'library': this.library = m.view; break;
-      case 'display': this.display = { lines: m.lines, test: m.test }; break;
+      case 'display': this.display = { lines: m.lines, bytes: m.bytes ?? [], protocol: m.protocol ?? 'mall', test: m.test }; break;
       case 'display-config': this.displayConfig = m.config; break;
       case 'ports': {
         const w = this.portWaiters.get(m.id);

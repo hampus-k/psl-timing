@@ -8,8 +8,7 @@
  *   psl-bridge --protocol ble [--name TBox-1234]
  *   psl-bridge --protocol sim [--period 10000]     simulerad klocka för test
  *   psl-bridge --sniff --port COM9 --baud 4800 [--out avlyssning.txt]   avlyssna en port
- *   psl-bridge --display --port COM5 --baud 4800 [--address 06,07] [--font 6B]   EMIT-skylt
- *   psl-bridge --display --framing mall --port COM5 --template '{1}\r\n{2}\r\n'   skylt med egen mall
+ *   psl-bridge --display --port COM5 --baud 4800 [--repeat 2000]   skylt (bytes från servern)
  */
 import { parseArgs } from 'node:util';
 import { BleTransport } from './ble.js';
@@ -18,7 +17,7 @@ import { ServerLink } from './link.js';
 import { FdsBinaryProtocol, FdsBleProtocol, FdsTimerProtocol } from './protocols.js';
 import { SerialTransport } from './serial.js';
 import { SimTransport } from './sim.js';
-import { parseAddresses, runDisplay } from './display.js';
+import { runDisplay } from './display.js';
 import { runSniff } from './sniff.js';
 import type { Protocol, Transport } from './types.js';
 
@@ -37,12 +36,7 @@ const { values } = parseArgs({
     sniff: { type: 'boolean', default: false },
     out: { type: 'string', default: 'avlyssning.txt' },
     gap: { type: 'string', default: '30' },
-    template: { type: 'string', default: '{1}\\r\\n{2}\\r\\n' },
-    ascii: { type: 'boolean', default: false },
     repeat: { type: 'string', default: '2000' },
-    framing: { type: 'string', default: 'emit' },
-    address: { type: 'string', default: '06,07' },
-    font: { type: 'string', default: '6B' },
   },
 });
 
@@ -62,8 +56,7 @@ if (values.sniff) {
   await runSniff({ port: values.port, baud: Number(values.baud), out: values.out!, gapMs: Number(values.gap) });
 } else if (values.display) {
   if (!values.port) { console.error('Ange --port för skylten'); process.exit(2); }
-  await runDisplay({ server: values.server!, port: values.port, baud: Number(values.baud), template: values.template!, ascii: !!values.ascii, repeatMs: Number(values.repeat),
-    protocol: values.framing === 'mall' ? 'mall' : 'emit', addresses: parseAddresses(values.address!), font: parseInt(values.font!, 16) || 0x6b });
+  await runDisplay({ server: values.server!, port: values.port, baud: Number(values.baud), repeatMs: Number(values.repeat) });
 } else {
 let protocol: Protocol;
 let make: () => Transport;

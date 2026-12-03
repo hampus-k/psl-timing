@@ -9,8 +9,8 @@
   let port = $state('');
   let baud = $state('4800');
   let protocol = $state<'emit' | 'mall'>('emit');
-  let addresses = $state('06,07');
-  let font = $state('6B');
+  let addresses = $state('06');
+  let font = $state('70');
   let template = $state('{1}\\r\\n{2}\\r\\n');
   let ascii = $state(false);
   let repeat = $state('2000');
@@ -26,7 +26,7 @@
     const c = conn.displayConfig;
     if (!c || filled) return;
     filled = true;
-    enabled = c.enabled; port = c.port ?? ''; baud = String(c.baud); protocol = c.protocol ?? 'emit'; addresses = c.emitAddresses ?? '06,07'; font = c.emitFont ?? '6B'; template = c.template; ascii = c.ascii; repeat = String(c.repeatMs);
+    enabled = c.enabled; port = c.port ?? ''; baud = String(c.baud); protocol = c.protocol ?? 'emit'; addresses = c.emitAddresses ?? '06'; font = c.emitFont ?? '70'; template = c.template; ascii = c.ascii; repeat = String(c.repeatMs);
   });
   $effect(() => { if (enabled && !ports.length) void refresh(); });
 
@@ -76,7 +76,7 @@
         </label>
         {#if protocol === 'emit'}
           <label>Adresser (hex)<input bind:value={addresses} size="8" /></label>
-          <label>Teckensnitt/färg (hex)<input bind:value={font} size="4" /></label>
+          <label>Teckensnitt (hex)<input bind:value={font} size="4" /></label>
         {:else}
           <label class="grow">Ramning (mall)<input bind:value={template} /></label>
           <label class="check"><input type="checkbox" bind:checked={ascii} /> Skylten saknar ÅÄÖ</label>
@@ -84,7 +84,7 @@
         <label>Skicka om (ms)<input bind:value={repeat} inputmode="numeric" size="6" /></label>
       </div>
       {#if protocol === 'emit'}
-        <p class="muted small">Samma ramar som SSF Timing skickar till EMIT-skylten. SSF Timing skickar till adress 06 och 07; 6B är teckensnittet som klockan visades med (gul). ÅÄÖ skickas som AAO. "Tänd alla lysdioder" är samma test som Displaymotionering i SSF Timing.</p>
+        <p class="muted small">Samma ramar som SSF Timing skickar till EMIT-skylten: namnet till vänster och tid eller marginal på x = 4A, teckensnitt 70, adress 06 (flera adresser med komma). ÅÄÖ skickas som [\]. "Tänd alla lysdioder" är samma test som Displaymotionering i SSF Timing. Kopian ovan ritas ur de bytes som skickas; skyltens storlek i kopian är uppskattad.</p>
       {:else}
         <p class="muted small">{'{1}'} och {'{2}'} är raderna (24 tecken), \r \n och \xNN är styrtecken, t.ex. \x02{'{1}'}{'{2}'}\x03.</p>
       {/if}

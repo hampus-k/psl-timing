@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import type { Racer } from '@psl/core';
-import { App, Competition, EventStore, Library, OffsetEstimator, displayLines, startServer, type ClockTime, type CompetitionEvent, type ServerMessage, type Snapshot } from '../src/index.js';
+import { App, Competition, EventStore, Library, OffsetEstimator, displayLines, displayRows, startServer, type ClockTime, type CompetitionEvent, type ServerMessage, type Snapshot } from '../src/index.js';
 
 const racers = (n: number): Racer[] =>
   Array.from({ length: n }, (_, i) => ({ id: `r${i + 1}`, bib: i + 1, firstName: `F${i + 1}`, lastName: `E${i + 1}`, club: 'SK' }));
@@ -357,21 +357,22 @@ describe('Gå tillbaka till en känd punkt', () => {
   });
 });
 
-describe('Skylt 2 × 24', () => {
-  it('visar heatet före start, vinnaren efter åket och står kvar tills nästa start', () => {
+describe("Skylt", () => {
+  it('visar banorna före start, plats och marginal efter åket och står kvar tills nästa start', () => {
     const c = new Competition();
     c.apply(setup);
-    let l = displayLines(c.snapshot());
-    expect(l.every(x => x.length === 24)).toBe(true);
-    expect(l[0].trim()).toBe('HEAT 1  ÅK 1');
-    expect(l[1].trim()).toMatch(/^RÖD \d+  –  BLÅ \d+$/);
+    let r = displayRows(c.snapshot());
+    expect(r[0].right).toBe('RÖD');
+    expect(r[1].right).toBe('BLÅ');
+    expect(r.every(x => x.left.length <= 10 && x.left.startsWith(" "))).toBe(true);
+    expect(displayLines(c.snapshot()).every(x => x.length === 24)).toBe(true);
     c.apply({ t: 'arm' }); c.apply(time(2, T0 + 1_000_000)); c.apply(time(3, T0 + 1_148_000));
-    l = displayLines(c.snapshot());
-    expect(l[1].trim()).toBe('VANN ÅK 1 +0,148');
+    r = displayRows(c.snapshot());
+    expect(r.map(x => [x.left.slice(0, 2), x.right])).toEqual([['1 ', 'VANN'], ['2 ', '+0,148']]);
     c.apply({ t: 'confirm' });
-    expect(displayLines(c.snapshot())[1].trim()).toBe('VANN ÅK 1 +0,148');
+    expect(displayRows(c.snapshot())[1].right).toBe('+0,148');
     c.apply({ t: 'arm' });
-    expect(displayLines(c.snapshot())[0].trim()).toBe('HEAT 2  ÅK 1');
+    expect(displayRows(c.snapshot())[0].right).toBe('RÖD');
   });
 });
 

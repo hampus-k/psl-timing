@@ -7,6 +7,8 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { emitAllLit, emitRows, parseAddresses, templateFrame } from '@psl/core';
+import { rowsToLines, type DisplayRows } from './display.js';
 
 export interface DisplayConfig {
   enabled: boolean;
@@ -14,9 +16,9 @@ export interface DisplayConfig {
   baud: number;
   /** emit = EMIT-skyltens protokoll, mall = egen ramning enligt template. */
   protocol: 'emit' | 'mall';
-  /** EMIT: adresser i hex, t.ex. "06,07" (SSF Timing skickar till båda). */
+  /** EMIT: adresser i hex, t.ex. "06" (SSF Timing skickar resultat till 06, klockan även till 07). */
   emitAddresses: string;
-  /** EMIT: teckensnitt/färg i hex efter D4, t.ex. "6B". */
+  /** EMIT: teckensnitt i hex efter D4. SSF Timing skickar resultat med 70. */
   emitFont: string;
   /** T.ex. "{1}\r\n{2}\r\n" eller "\x02{1}{2}\x03". */
   template: string;
@@ -26,7 +28,14 @@ export interface DisplayConfig {
   repeatMs: number;
 }
 
-export const DEFAULT_DISPLAY: DisplayConfig = { enabled: false, baud: 4800, protocol: 'emit', emitAddresses: '06,07', emitFont: '6B', template: '{1}\\r\\n{2}\\r\\n', ascii: false, repeatMs: 2000 };
+export const DEFAULT_DISPLAY: DisplayConfig = { enabled: false, baud: 4800, protocol: 'emit', emitAddresses: '06', emitFont: '70', template: '{1}\\r\\n{2}\\r\\n', ascii: false, repeatMs: 2000 };
+
+/** Bytes till skylten för raderna, med valt protokoll. Samma bytes ritas i webbens kopia. */
+export function displayBytes(c: DisplayConfig, rows: DisplayRows, pattern?: 'alla'): number[] {
+  if (c.protocol === 'mall') return templateFrame(c.template, pattern === 'alla' ? ['█'.repeat(24), '█'.repeat(24)] : rowsToLines(rows), c.ascii);
+  const font = parseInt(c.emitFont, 16);
+  return parseAddresses(c.emitAddresses).flatMap(a => (pattern === 'alla' ? emitAllLit(a) : emitRows(a, rows, Number.isFinite(font) ? font : 0x70)));
+}
 
 export class DisplayManager {
   private child: ChildProcess | null = null;
@@ -47,9 +56,7 @@ export class DisplayManager {
 
   static args(c: DisplayConfig, serverUrl: string): string[] | null {
     if (!c.enabled || !c.port) return null;
-    return ['--server', serverUrl, '--display', '--port', c.port, '--baud', String(c.baud), '--framing', c.protocol,
-      '--address', c.emitAddresses, '--font', c.emitFont, '--template', c.template,
-      '--repeat', String(c.repeatMs), ...(c.ascii ? ['--ascii'] : [])];
+    return ['--server', serverUrl, '--display', '--port', c.port, '--baud', String(c.baud), '--repeat', String(c.repeatMs)];
   }
 
   start(): void {

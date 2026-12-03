@@ -23,6 +23,7 @@ import type { Snapshot } from './competition.js';
 import type { ClockConfig, PortInfo } from './bridge-manager.js';
 import type { LibraryAction, LibraryView } from './library.js';
 import type { DisplayConfig } from './display-manager.js';
+import type { DisplayRows } from './display.js';
 
 export type Role = 'operator' | 'viewer' | 'bridge';
 
@@ -59,5 +60,5 @@ export type ServerMessage =
   | { type: 'ports'; id: number; ports: PortInfo[]; error?: string }
   | { type: 'library'; view: LibraryView | null }
   /** Skyltens två rader, skickas vid varje ändring. */
-  | { type: 'display'; lines: [string, string]; test: boolean; pattern?: 'alla' }
+  | { type: 'display'; lines: [string, string]; rows: DisplayRows; bytes: number[]; protocol: 'emit' | 'mall'; test: boolean; pattern?: 'alla' }
   | { type: 'display-config'; config: DisplayConfig | null };

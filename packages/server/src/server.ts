@@ -13,8 +13,8 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import type { App } from './app.js';
 import type { BridgeManager } from './bridge-manager.js';
 import type { Library } from './library.js';
-import type { DisplayManager } from './display-manager.js';
-import { displayLines, DISPLAY_WIDTH } from './display.js';
+import { DEFAULT_DISPLAY, displayBytes, type DisplayManager } from './display-manager.js';
+import { displayRows, rowsToLines, DISPLAY_WIDTH, type DisplayRows } from './display.js';
 import type { BridgeStatus, ClientMessage, Role, ServerMessage } from './protocol.js';
 
 export interface ServerOptions {
@@ -80,9 +80,13 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
   let test: { lines: [string, string]; until: number; pattern?: 'alla' } | null = null;
   let lastDisplay = '';
   const displayMsg = (): ServerMessage => {
-    if (test && Date.now() < test.until) return { type: 'display', lines: test.lines, test: true, ...(test.pattern ? { pattern: test.pattern } : {}) };
+    const cfg = opt.displayManager?.config ?? DEFAULT_DISPLAY;
+    const make = (rows: DisplayRows, isTest: boolean, pattern?: 'alla'): ServerMessage => ({
+      type: 'display', rows, lines: rowsToLines(rows), bytes: displayBytes(cfg, rows, pattern), protocol: cfg.protocol, test: isTest, ...(pattern ? { pattern } : {}),
+    });
+    if (test && Date.now() < test.until) return make([{ left: test.lines[0], right: '' }, { left: test.lines[1], right: '' }], true, test.pattern);
     test = null;
-    return { type: 'display', lines: displayLines(app.comp.snapshot()), test: false };
+    return make(displayRows(app.comp.snapshot()), false);
   };
   const pushDisplay = () => {
     const m = displayMsg();
@@ -158,7 +162,7 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
         }
         case 'display-test': {
           if (c.role !== 'operator') { send(c, { type: 'ack', id: m.id, ok: false, error: 'Endast operatören kan ändra' }); break; }
-          const fitLine = (x: string) => String(x ?? '').slice(0, DISPLAY_WIDTH).padEnd(DISPLAY_WIDTH, ' ');
+          const fitLine = (x: string) => String(x ?? '').slice(0, DISPLAY_WIDTH).trimEnd();
           const all = '█'.repeat(DISPLAY_WIDTH);
           test = m.pattern === 'alla' ? { lines: [all, all], until: Date.now() + 15_000, pattern: 'alla' }
             : m.lines ? { lines: [fitLine(m.lines[0]), fitLine(m.lines[1])], until: Date.now() + 15_000 } : null;

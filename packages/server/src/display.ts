@@ -1,67 +1,84 @@
 /**
- * Text till en tvåradig teckenskylt (t.ex. EMIT, 2 × 24 tecken).
+ * Innehållet på en tvåradig skylt (t.ex. EMIT), uppställt som SSF Timing:
+ * varje rad har en vänstertext (plats + namn, x = 0) och en högertext (x = 4A).
  *
- * - Före start och under åket: heatnummer, åk och vilka som åker i vilken bana.
- * - När åket är klart (före och efter bekräftelse): vinnaren och marginalen.
- *   I åk 2 är marginalen sammanlagd med påslaget från åk 1 (det som avgör matchen).
+ * - Före start och under åket: rad 1 röd bana, rad 2 blå bana, namn och bana.
+ * - När åket är klart (före och efter bekräftelse): samma rader med plats 1/2,
+ *   VANN (åk 1) eller VIDARE (matchen avgjord i åk 2) för vinnaren och
+ *   marginalen för den andra. I åk 2 är marginalen sammanlagd med påslaget.
  * - Den senaste bekräftade tiden står kvar tills nästa åk startas (Tidtagning redo).
+ *
+ * För en egen mall och förhandsvisningen blir raderna 24 tecken:
+ * vänstertexten till vänster och högertexten högerställd.
  */
-import { decideHeat, formatSeconds, getHeat, scoreRun, seedOf, type Bracket, type Heat, type RunRecord } from '@psl/core';
+import { EMIT_LEFT_WIDTH, EMIT_RIGHT_WIDTH, decideHeat, formatSeconds, getHeat, scoreRun, seedOf, type Bracket, type DisplayRow, type Heat, type Lane, type RunRecord } from '@psl/core';
 import type { Snapshot } from './competition.js';
 
 export const DISPLAY_WIDTH = 24;
+export type DisplayRows = [DisplayRow, DisplayRow];
 
-const fit = (s: string, w = DISPLAY_WIDTH) => s.slice(0, w).padEnd(w, ' ');
 const sec = (us: number) => formatSeconds(us, 3).replace('.', ',');
+const NAME = EMIT_LEFT_WIDTH - 2;
 
-function name(b: Bracket, id: string | null | undefined): string {
+/** "EFTERNAMN Förnamn", kapat som hos SSF Timing (9 tecken). */
+function racerName(b: Bracket, id: string | null | undefined): string {
   const r = id ? b.racers[id] : undefined;
-  return r ? `${r.bib} ${r.lastName.toUpperCase()}` : '';
+  return r ? `${r.lastName.toUpperCase()} ${r.firstName}`.slice(0, NAME).trimEnd() : '';
 }
-function bib(b: Bracket, id: string | null | undefined): string {
-  const r = id ? b.racers[id] : undefined;
-  return r ? String(r.bib) : '–';
+const row = (mark: string, name: string, right: string): DisplayRow => ({ left: `${mark.trim() ? `${mark} ` : ' '}${name}`, right: right.slice(0, EMIT_RIGHT_WIDTH) });
+const text = (left: string, right = ''): DisplayRow => ({ left: left.slice(0, DISPLAY_WIDTH - (right ? EMIT_RIGHT_WIDTH + 1 : 0)), right });
+
+function lanesRows(b: Bracket, lanes: Record<Lane, string>): DisplayRows {
+  return [
+    lanes.red ? row(' ', racerName(b, lanes.red), 'RÖD') : text(''),
+    lanes.blue ? row(' ', racerName(b, lanes.blue), 'BLÅ') : text(''),
+  ];
 }
 
-/** Vinnare och marginal för ett åk (bekräftat eller väntande). */
-function resultLines(b: Bracket, h: Heat, runIndex: 0 | 1, run: RunRecord): [string, string] {
+/** Plats, vinnare och marginal för ett åk (bekräftat eller väntande). */
+function resultRows(b: Bracket, h: Heat, runIndex: 0 | 1, run: RunRecord): DisplayRows {
+  const status = (lane: Lane) => (lane === 'red' ? run.redResult : run.blueResult).status;
   if (!run.red || !run.blue) {
-    const id = run.red || run.blue;
-    const res = run.red ? run.redResult : run.blueResult;
-    return [name(b, id), res.status === 'OK' ? 'ENSAMÅK, GÅR VIDARE' : `ENSAMÅK ${res.status}, VIDARE`];
+    const lane: Lane = run.red ? 'red' : 'blue';
+    const r = row('1', racerName(b, run[lane]), status(lane) === 'OK' ? 'VIDARE' : status(lane));
+    return lane === 'red' ? [r, text('')] : [text(''), r];
   }
   const sc = scoreRun(run, runIndex, b.penaltyUs);
+  let winner: string | null = sc.winner;
+  let winText = 'VANN';
+  let loserText = (id: string) => `+${sec(sc.diffUs[id] ?? 0)}`;
   if (runIndex === 1 && h.top && h.bottom && h.runs[0]) {
     const d = decideHeat(h.top, h.bottom, [h.runs[0], run], b.penaltyUs, x => seedOf(b, x));
     if (d.decided) {
-      const loser = d.winner === h.top ? h.bottom : h.top;
+      winner = d.winner;
+      winText = 'VIDARE';
       const margin = Math.abs((d.totals[h.top] ?? 0) - (d.totals[h.bottom] ?? 0));
-      const st = loser === run.red ? run.redResult.status : run.blueResult.status;
-      const tail = /sammanlagd/.test(d.reason) ? `+${sec(margin)}` : st !== 'OK' ? `(${bib(b, loser)} ${st})` : '';
-      return [name(b, d.winner), `VINNER MATCHEN ${tail}`.trim()];
+      loserText = () => (/sammanlagd/.test(d.reason) ? `+${sec(margin)}` : '');
     }
   }
-  if (!sc.winner) return ['', sc.bothOutRun2 ? 'BÅDA UR, ÅK 1 GÄLLER' : 'JURYN AVGÖR'];
-  const loser = sc.winner === run.red ? run.blue : run.red;
-  const st = loser === run.red ? run.redResult.status : run.blueResult.status;
-  const tail = st !== 'OK' ? `(${bib(b, loser)} ${st})` : `+${sec(sc.diffUs[loser] ?? 0)}`;
-  return [name(b, sc.winner), `VANN ÅK ${runIndex + 1} ${tail}`];
+  const one = (lane: Lane): DisplayRow => {
+    const id = run[lane];
+    const st = status(lane);
+    if (!winner) return row(' ', racerName(b, id), st !== 'OK' ? st : 'JURY');
+    if (id === winner) return row('1', racerName(b, id), winText);
+    return row('2', racerName(b, id), st !== 'OK' ? st : loserText(id));
+  };
+  return [one('red'), one('blue')];
 }
 
-export function displayLines(s: Snapshot): [string, string] {
+export function displayRows(s: Snapshot): DisplayRows {
   const cur = s.current;
   const bracketOf = (classId: string) => s.classes.find(c => c.id === classId)?.bracket ?? null;
-  const out = (a: string, b: string): [string, string] => [fit(a), fit(b)];
-  if (!s.classes.length) return out(s.name.toUpperCase(), '');
+  if (!s.classes.length) return [text(s.name.toUpperCase()), text('')];
   const v = cur?.view;
   if (cur && v && v.phase !== 'idle') {
     const b = bracketOf(cur.slot.classId)!;
     const h = getHeat(b, cur.slot.heatId);
     if (v.phase === 'both-finished') {
       const run: RunRecord = { red: cur.lanes.red, blue: cur.lanes.blue, redResult: v.red, blueResult: v.blue };
-      try { return out(...resultLines(b, h, cur.slot.runIndex, run)); } catch { /* visa heatet */ }
+      try { return resultRows(b, h, cur.slot.runIndex, run); } catch { /* visa heatet */ }
     }
-    return out(`HEAT ${cur.slot.heatNo}  ÅK ${cur.slot.runIndex + 1}`, lanesText(b, cur.lanes));
+    return lanesRows(b, cur.lanes);
   }
   const last = s.recent.find(r => !r.voided);
   if (last) {
@@ -69,14 +86,23 @@ export function displayLines(s: Snapshot): [string, string] {
     if (b) {
       const h = getHeat(b, last.heatId);
       const run = h.runs[last.runIndex];
-      if (run) { try { return out(...resultLines(b, h, last.runIndex, run)); } catch { /* nästa heat */ } }
+      if (run) { try { return resultRows(b, h, last.runIndex, run); } catch { /* nästa heat */ } }
     }
   }
-  if (cur) return out(`HEAT ${cur.slot.heatNo}  ÅK ${cur.slot.runIndex + 1}`, lanesText(bracketOf(cur.slot.classId)!, cur.lanes));
-  return out(s.name.toUpperCase(), 'TÄVLINGEN ÄR KLAR');
+  if (cur) return lanesRows(bracketOf(cur.slot.classId)!, cur.lanes);
+  return [text(s.name.toUpperCase()), text('TÄVLINGEN ÄR KLAR')];
 }
 
-function lanesText(b: Bracket, lanes: { red: string; blue: string }): string {
-  if (!lanes.red || !lanes.blue) return `ENSAMÅK ${name(b, lanes.red || lanes.blue)}`;
-  return `RÖD ${bib(b, lanes.red)}  –  BLÅ ${bib(b, lanes.blue)}`;
+/** Raderna som 24 tecken: vänstertexten och högertexten högerställd. */
+export function rowsToLines(rows: DisplayRows): [string, string] {
+  const one = (r: DisplayRow) => {
+    if (!r.right) return r.left.slice(0, DISPLAY_WIDTH).padEnd(DISPLAY_WIDTH, ' ');
+    const w = DISPLAY_WIDTH - EMIT_RIGHT_WIDTH;
+    return r.left.slice(0, w - 1).padEnd(w, ' ') + r.right.slice(0, EMIT_RIGHT_WIDTH).padStart(EMIT_RIGHT_WIDTH, ' ');
+  };
+  return [one(rows[0]), one(rows[1])];
+}
+
+export function displayLines(s: Snapshot): [string, string] {
+  return rowsToLines(displayRows(s));
 }
