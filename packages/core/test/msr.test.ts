@@ -137,11 +137,11 @@ describe('Körschema utifrån och in', () => {
     expect(lvl4.slice(0, 10).every(x => x.runIndex === 0)).toBe(true);
     // Heatnummer i körordning, varje heat ett nummer.
     expect(sched.filter(x => x.runIndex === 0).map(x => x.heatNo)).toEqual(sched.filter(x => x.runIndex === 0).map((_, i) => i + 1));
-    // Finalnivån: lilla final före final för varje klass, åk 1 sedan åk 2.
+    // Finalnivån: alla lilla finaler före finalerna, åk 1 sedan åk 2.
     const fin = sched.slice(-12);
     expect(fin.map(x => `${x.classId}:${x.heatId}:${x.runIndex}`)).toEqual([
-      'A:BRONZE:0', 'A:R4H0:0', 'B:BRONZE:0', 'B:R3H0:0', 'C:BRONZE:0', 'C:R2H0:0',
-      'A:BRONZE:1', 'A:R4H0:1', 'B:BRONZE:1', 'B:R3H0:1', 'C:BRONZE:1', 'C:R2H0:1',
+      'A:BRONZE:0', 'B:BRONZE:0', 'C:BRONZE:0', 'A:R4H0:0', 'B:R3H0:0', 'C:R2H0:0',
+      'A:BRONZE:1', 'B:BRONZE:1', 'C:BRONZE:1', 'A:R4H0:1', 'B:R3H0:1', 'C:R2H0:1',
     ]);
   });
 

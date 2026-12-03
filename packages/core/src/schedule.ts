@@ -48,8 +48,12 @@ export function buildSchedule(classes: readonly ClassLadder[]): ScheduledRun[] {
         .sort((x, y) => (level === 1 ? Number(y.bronze) - Number(x.bronze) : 0) || x.index - y.index);
       return { c, heats };
     });
+    // Finalnivån: alla klassers lilla finaler före finalerna, i varje åk (618.22).
+    const groups = level === 1
+      ? [perClass.map(x => ({ c: x.c, heats: x.heats.filter(h => h.bronze) })), perClass.map(x => ({ c: x.c, heats: x.heats.filter(h => !h.bronze) }))]
+      : [perClass];
     for (const runIndex of [0, 1] as const) {
-      for (const { c, heats } of perClass) for (const h of heats) if (runIndex === 0 || !h.solo) order.push({ classId: c.id, heatId: h.id, runIndex });
+      for (const g of groups) for (const { c, heats } of g) for (const h of heats) if (runIndex === 0 || !h.solo) order.push({ classId: c.id, heatId: h.id, runIndex });
     }
   }
   const numbers = new Map<string, number>();
