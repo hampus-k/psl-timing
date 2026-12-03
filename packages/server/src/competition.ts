@@ -37,6 +37,30 @@ export interface Finished {
   voided?: boolean;
 }
 
+/** En punkt att gå tillbaka till: direkt efter ett bekräftat heat (eller efter att stegarna skapats). */
+export interface Checkpoint {
+  eventId: number;
+  /** Serverns väggklocka (ms). */
+  at: number;
+  /** Heatet som bekräftades; null = före första heatet. */
+  finished: Finished | null;
+  /** Heatet kördes om eller ångrades senare. */
+  voided?: boolean;
+}
+
+/** En gjord återgång, för "Ångra återgång". */
+export interface RollbackView {
+  eventId: number;
+  at: number;
+  toEventId: number;
+  /** Antal händelser som återkallades. */
+  revoked: number;
+  /** Antal bekräftade heat bland dem. */
+  revokedHeats: number;
+  /** Kan ångras: inget har hänt efter återgången (utom klocktider). */
+  canRestore: boolean;
+}
+
 export interface UnpairedView {
   id: string;
   stampUs: number;
@@ -64,6 +88,10 @@ export interface Snapshot {
   competitionId: string;
   /** Avslutad tävling: kan visas och skrivas ut men inte ändras. */
   readonly: boolean;
+  /** Punkter att gå tillbaka till, äldst först. */
+  history: Checkpoint[];
+  /** Gjorda återgångar, senast sist. Sätts av App. */
+  rollbacks: RollbackView[];
   /** Rankingen stegarna byggdes på (för utskrift), om den skickades med. */
   rankingPrint: RankingPrintData | null;
   /** Klasserna i vald ordning. */
@@ -103,6 +131,11 @@ export class Competition {
   soloRun = true;
   competitionId = '';
   readonly = false;
+  /** Sätts av App före varje apply: händelsens id och tid i loggen. */
+  eventId = 0;
+  eventAt = 0;
+  history: Checkpoint[] = [];
+  rollbacks: RollbackView[] = [];
   rankingPrint: RankingPrintData | null = null;
   channels: ChannelMap = { red: 2, blue: 3 };
   private classes = new Map<string, ClassLadder>();
@@ -184,6 +217,10 @@ export class Competition {
         for (const r of this.recentList) {
           if (r.classId === c.id && r.heatId === e.heatId && cleared.includes(r.runIndex)) r.voided = true;
         }
+        for (const p of this.history) {
+          const f = p.finished;
+          if (f && !p.voided && f.classId === c.id && f.heatId === e.heatId && cleared.includes(f.runIndex)) p.voided = true;
+        }
         this.selected = this.find(c.id, e.heatId, e.runIndex);
         break;
       }
@@ -193,6 +230,10 @@ export class Competition {
         const h = getHeat(c.bracket, e.heatId);
         const idx = h.runs[1] ? 1 : 0;
         undoRun(c.bracket, e.heatId);
+        for (let i = this.history.length - 1; i >= 0; i--) {
+          const f = this.history[i]!.finished;
+          if (f && !this.history[i]!.voided && f.classId === c.id && f.heatId === e.heatId && f.runIndex === idx) { this.history[i]!.voided = true; break; }
+        }
         this.recentList = this.recentList.filter(r => r.voided || !(r.classId === c.id && r.heatId === e.heatId && r.runIndex === idx));
         this.selected = this.find(c.id, e.heatId, idx);
         break;
@@ -227,6 +268,7 @@ export class Competition {
     this.classes = classes; this.order = [...order];
     this.selected = null; this.timer = new RunTimer(); this.timerSlot = null; this.startUs = null;
     this.recentList = [];
+    this.history = [{ eventId: this.eventId, at: this.eventAt, finished: null }];
     this.rebuild();
   }
 
@@ -314,9 +356,13 @@ export class Competition {
       diffUs: v.diffUs, first: v.first,
     });
     this.recentList.length = Math.min(this.recentList.length, RECENT_MAX);
+    this.history.push({ eventId: this.eventId, at: this.eventAt, finished: { ...this.recentList[0]! } });
     this.timer = this.timer.next();
     this.timerSlot = null; this.startUs = null; this.selected = null;
   }
+
+  /** Pågår ett åk (tidtagning redo eller tider inne)? */
+  timerBusyPublic(): boolean { return this.timerBusy(); }
 
   private timerBusy(): boolean {
     return this.timerSlot !== null && this.timer.view().phase !== 'idle';
@@ -359,7 +405,8 @@ export class Competition {
       return { id, name: c.name, bracket: c.bracket, ranking: ranking(c.bracket), done: finals.every(h => h.winner || h.walkover) };
     });
     return {
-      name: this.name, penaltyUs: this.penaltyUs, channels: this.channels, soloRun: this.soloRun, competitionId: this.competitionId, readonly: this.readonly, rankingPrint: this.rankingPrint,
+      name: this.name, penaltyUs: this.penaltyUs, channels: this.channels, soloRun: this.soloRun, competitionId: this.competitionId, readonly: this.readonly,
+      history: this.history, rollbacks: this.rollbacks, rankingPrint: this.rankingPrint,
       classes, schedule: this.schedule, started: this.started(), current,
       upcoming: this.upcomingSlots().filter(s => !same(s, slot)).slice(0, 8),
       unpaired: this.timer.unpaired.map(imp => ({

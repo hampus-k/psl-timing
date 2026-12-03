@@ -66,6 +66,14 @@ export type CompetitionEvent =
   | { t: 'swapLanes'; classId?: string; heatId: string }
   /** Kör om ett bekräftat åk: resultatet stryks (finns kvar i loggen) och åket flyttas till start. */
   | { t: 'rerun'; classId?: string; heatId: string; runIndex: 0 | 1 }
+  /**
+   * Gå tillbaka till en känd punkt: alla händelser efter toEventId återkallas
+   * (de ligger kvar i loggen). Klocktider och kanalinställningar behålls; tider
+   * efter punkten blir oparade. Hanteras av App, inte Competition.
+   */
+  | { t: 'rollback'; toEventId: number }
+  /** Ångra en återgång: händelserna den återkallade gäller igen. */
+  | { t: 'restore'; rollbackEventId: number }
   | { t: 'arm' }
   | { t: 'reset' }
   | { t: 'impulse'; time: ClockTime }

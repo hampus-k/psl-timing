@@ -41,5 +41,10 @@ export class EventStore {
     return r.n;
   }
 
+  /** Konsekvent kopia av hela loggen till en ny fil (SQLite VACUUM INTO). */
+  backup(path: string): void {
+    this.db.prepare('VACUUM INTO ?').run(path);
+  }
+
   close(): void { this.db.close(); }
 }

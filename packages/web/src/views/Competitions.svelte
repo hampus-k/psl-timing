@@ -1,5 +1,8 @@
 <script lang="ts">
   import type { Connection } from '../lib/conn.svelte';
+  import type { Checkpoint } from '@psl/server';
+  import { racerName, resultText } from '../lib/format';
+  import { bracketOf, multiClass } from '../lib/classes';
 
   let { conn }: { conn: Connection } = $props();
   const lib = $derived(conn.library);
@@ -13,6 +16,31 @@
     busy = true;
     try { await conn.libraryAction(a); ask = null; } catch { /* conn.error visas */ } finally { busy = false; }
   }
+  const st = $derived(conn.state);
+  const points = $derived([...(st?.history ?? [])].reverse());
+  const lastPoint = $derived(st?.history.at(-1)?.eventId ?? null);
+  let target = $state<number | null>(null);
+  const time = (ms: number) => new Date(ms).toLocaleTimeString('sv-SE');
+  const after = (p: Checkpoint) => (st?.history ?? []).filter(x => x.eventId > p.eventId && x.finished && !x.voided).length;
+  function pointText(p: Checkpoint): string {
+    const f = p.finished;
+    if (!f) return 'Före första heatet (stegarna skapade)';
+    return `Heat ${f.heatNo} · ${multiClass(st) ? `${f.className} · ` : ''}${f.heatLabel} · åk ${f.runIndex + 1}`;
+  }
+  function sideText(p: Checkpoint, lane: 'red' | 'blue'): string {
+    const f = p.finished!;
+    const me = f[lane], other = f[lane === 'red' ? 'blue' : 'red'];
+    if (!me.racerId) return 'Ensamåk';
+    const r = resultText(me.result, other.result);
+    return `${racerName(bracketOf(st, f.classId), me.racerId, 'short')} ${r.text === '—' ? '' : r.text}`;
+  }
+  async function rollback(p: Checkpoint) {
+    try { await conn.send({ t: 'rollback', toEventId: p.eventId }); target = null; } catch { /* conn.error visas */ }
+  }
+  async function restore(id: number) {
+    try { await conn.send({ t: 'restore', rollbackEventId: id }); } catch { /* conn.error visas */ }
+  }
+
   async function create(e: Event) {
     e.preventDefault();
     await act({ op: 'create', name: newName });
@@ -58,6 +86,41 @@
         <p class="muted">Ingen tävling är öppen. Skapa en ny eller öppna en i listan.</p>
       {/if}
     </section>
+
+    {#if open && open.status === 'aktiv' && points.length}
+      <section class="card">
+        <h2>Gå tillbaka till en känd punkt</h2>
+        <p class="muted">Om något blev fel utan att det märktes: välj det senaste heatet där allt var rätt. Tävlingen blir som den var direkt efter det heatet. Inget raderas: heaten efter punkten återkallas men finns kvar i loggen, och deras klocktider läggs bland oparade tider så att de kan tilldelas igen. En säkerhetskopia sparas efter varje heat.</p>
+        {#each (st?.rollbacks ?? []).filter(r => r.canRestore) as rb (rb.eventId)}
+          <div class="ask">Tävlingen gick tillbaka kl. {time(rb.at)} ({rb.revokedHeats} heat återkallade).
+            <button class="btn small" onclick={() => restore(rb.eventId)}>Ångra återgången</button></div>
+        {/each}
+        <div class="scroll">
+          <table>
+            <thead><tr><th>Punkt</th><th>Röd</th><th>Blå</th><th>Bekräftat</th><th></th></tr></thead>
+            <tbody>
+              {#each points as p (p.eventId)}
+                <tr class:voided={p.voided} class:now={p.eventId === lastPoint}>
+                  <td>{pointText(p)}{#if p.voided} <span class="muted">(omkört)</span>{/if}</td>
+                  <td>{p.finished ? sideText(p, 'red') : ''}</td>
+                  <td>{p.finished ? sideText(p, 'blue') : ''}</td>
+                  <td class="tabular">{time(p.at)}</td>
+                  <td>{#if p.eventId === lastPoint}<span class="muted">Senaste</span>{:else}<button class="btn small" onclick={() => (target = p.eventId)}>Gå tillbaka hit</button>{/if}</td>
+                </tr>
+                {#if target === p.eventId}
+                  <tr><td colspan="5"><div class="ask">
+                    <strong>Gå tillbaka till: {pointText(p)}?</strong> {after(p)} heat efter punkten återkallas och nästa heat ställs på start. Det går att ångra så länge inget nytt heat har körts.
+                    <div class="row">
+                      <button class="btn primary small" onclick={() => rollback(p)}>Gå tillbaka hit</button>
+                      <button class="btn small" onclick={() => (target = null)}>Avbryt</button>
+                    </div></div></td></tr>
+                {/if}
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    {/if}
 
     <section class="card">
       <h2>Ny tävling</h2>
@@ -107,6 +170,9 @@
   .ask { margin-top: 12px; background: #fff4d6; border: 1px solid #f0c75e; border-radius: 10px; padding: 12px; }
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line-2); }
-  tr.current { background: #e8f8ee; }
+  tr.current, tr.now { background: #e8f8ee; }
+  tr.voided td:not(:last-child) { text-decoration: line-through; color: var(--muted); }
+  .scroll { max-height: 480px; overflow: auto; margin-top: 10px; }
+  .ask .btn { margin-left: 8px; }
   .small { font-size: 13px; }
 </style>

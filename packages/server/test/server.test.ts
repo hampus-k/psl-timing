@@ -302,6 +302,61 @@ describe('Tävlingslista', () => {
   });
 });
 
+describe('Gå tillbaka till en känd punkt', () => {
+  const go = (a: App, t: number) => { a.dispatch({ t: 'arm' }); a.dispatch(time(2, T0 + t)); a.dispatch(time(3, T0 + t + 1000)); a.dispatch({ t: 'confirm' }); };
+  const heat = (a: App, id: string) => a.comp.snapshot().classes[0]!.bracket.heats.find(h => h.id === id)!;
+
+  it('återkallar allt efter punkten, tiderna blir oparade, kan ångras och överlever omstart', () => {
+    dir = mkdtempSync(join(tmpdir(), 'psl-'));
+    const path = join(dir, 'r.db');
+    const a = new App(new EventStore(path));
+    a.dispatch(setup);
+    go(a, 1e6); go(a, 2e6); go(a, 3e6); // R0H0 åk 1, R0H1 åk 1, R0H0 åk 2
+    const hist = a.comp.snapshot().history;
+    expect(hist.map(p => p.finished?.heatNo ?? 0)).toEqual([0, 1, 2, 3]);
+    expect(heat(a, 'R0H0').winner).not.toBe(null);
+
+    a.dispatch({ t: 'rollback', toEventId: hist[1]!.eventId });
+    let s = a.comp.snapshot();
+    expect(heat(a, 'R0H0').runs[0]).not.toBe(null);
+    expect(heat(a, 'R0H0').runs[1]).toBe(null);
+    expect(heat(a, 'R0H1').runs[0]).toBe(null);
+    expect(s.current?.slot).toMatchObject({ heatId: 'R0H1', runIndex: 0 });
+    expect(s.unpaired).toHaveLength(4); // tiderna från de två återkallade heaten
+    expect(s.history).toHaveLength(2);
+    expect(s.rollbacks[0]).toMatchObject({ canRestore: true });
+
+    a.dispatch({ t: 'restore', rollbackEventId: s.rollbacks[0]!.eventId });
+    expect(heat(a, 'R0H0').winner).not.toBe(null);
+    expect(a.comp.snapshot().history).toHaveLength(4);
+
+    a.dispatch({ t: 'rollback', toEventId: hist[2]!.eventId });
+    go(a, 9e6); // nytt åk efter återgången
+    s = a.comp.snapshot();
+    expect(s.rollbacks.at(-1)).toMatchObject({ canRestore: false });
+    expect(() => a.dispatch({ t: 'restore', rollbackEventId: s.rollbacks.at(-1)!.eventId })).toThrow(/kan inte ångras/);
+    const before = a.comp.snapshot();
+    a.store!.close();
+
+    const b = new App(new EventStore(path));
+    expect({ ...b.comp.snapshot(), clockOffsetUs: 0 }).toEqual({ ...before, clockOffsetUs: 0 });
+    b.store!.close();
+  });
+
+  it('vägrar mitt i ett åk och till okända punkter', () => {
+    dir = mkdtempSync(join(tmpdir(), 'psl-'));
+    const a = new App(new EventStore(join(dir, 'r.db')));
+    a.dispatch(setup);
+    go(a, 1e6);
+    const p = a.comp.snapshot().history[0]!.eventId;
+    a.dispatch({ t: 'arm' });
+    expect(() => a.dispatch({ t: 'rollback', toEventId: p })).toThrow(/Backa/);
+    a.dispatch({ t: 'reset' });
+    expect(() => a.dispatch({ t: 'rollback', toEventId: 999 })).toThrow(/finns inte/);
+    a.store!.close();
+  });
+});
+
 describe('WebSocket', () => {
   it('bryggan skickar tider, operatören bekräftar, alla får nytt läge', async () => {
     dir = mkdtempSync(join(tmpdir(), 'psl-'));

@@ -222,7 +222,7 @@
 
     <div class="finish">
       <div class="gate">Mållinje</div>
-      <strong class="muted small">Senast i mål · nyast överst</strong>
+      <strong class="muted small">Senast i mål · nyast överst · <a href="#/tavlingar">gå tillbaka till en känd punkt</a></strong>
       {#each s.recent as f, i (f.classId + f.heatId + f.runIndex + (f.voided ? 'v' : '') + i)}
         {@const rr = resultText(f.red.result, f.blue.result)}
         {@const br = resultText(f.blue.result, f.red.result)}

@@ -11,7 +11,7 @@
  * Finns en äldre ensam tävlingsfil (data/tavling.db) läggs den in i listan.
  */
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import type { App } from './app.js';
 import { EventStore } from './store.js';
@@ -45,6 +45,8 @@ export type LibraryAction =
   | { op: 'finish' }
   | { op: 'reopen' }
   | { op: 'rename'; id: string; name: string };
+
+const BACKUPS = 20;
 
 interface IndexFile { open: string | null; list: CompetitionInfo[] }
 
@@ -172,11 +174,27 @@ export class Library {
     }
     const changed = (s.name && s.name !== info.name) || info.racers !== racers || info.heatsDone !== done || info.heatsTotal !== total;
     if (!changed) return;
+    if (info.heatsDone !== undefined && info.heatsDone !== done) this.backup(info);
     if (s.name) info.name = s.name;
     info.racers = racers; info.heatsDone = done; info.heatsTotal = total;
     info.updatedAt = Date.now();
     this.save();
     this.emit();
+  }
+
+  /** Säkerhetskopia efter varje heat; de senaste BACKUPS behålls per tävling. */
+  private backup(info: CompetitionInfo): void {
+    if (!this.store) return;
+    try {
+      const dir = join(this.dataDir, 'tavlingar', 'sakerhetskopior', info.id);
+      mkdirSync(dir, { recursive: true });
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      this.store.backup(join(dir, `${stamp}.db`));
+      const files = readdirSync(dir).filter(f => f.endsWith('.db')).sort();
+      for (const f of files.slice(0, Math.max(0, files.length - BACKUPS))) rmSync(join(dir, f), { force: true });
+    } catch (err) {
+      console.error('Säkerhetskopian misslyckades:', (err as Error).message);
+    }
   }
 
   private adoptLegacy(file: string): void {
