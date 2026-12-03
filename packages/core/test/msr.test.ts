@@ -110,6 +110,8 @@ describe('Nummerlappsserier', () => {
     expect([...r.bibs]).toEqual([['d1', 2], ['d2', 3], ['d3', 4], ['h1', 121], ['h2', 122]]);
     expect(r.ranges).toEqual([{ className: 'D 10', first: 2, last: 4 }, { className: 'H 11-12', first: 121, last: 122 }]);
     expect(numberByRanking([cls('D', ['a', 'b'])], parseBibSeries('1')).missing).toBe(1);
+    const own = numberByRanking([cls('H 11-12', ['h1']), cls('D 10', ['d1']), cls('X', ['x1'])], parseBibSeries(''), ['H 11-12']);
+    expect([...own.bibs]).toEqual([['h1', 1], ['d1', 2], ['x1', 3]]);
   });
 });
 

@@ -62,15 +62,18 @@ export function classBibOrder(names: readonly string[]): string[] {
 
 /**
  * Löpande nummerlappar efter ranking: klasserna i `classBibOrder`, inom klassen
- * rank 1 först. Numren tas i tur och ordning ur serierna (från 1 om inga serier).
+ * rank 1 först (eller i `order` om den ges). Numren tas i tur och ordning ur serierna (från 1 om inga serier).
  */
-export function numberByRanking(classes: readonly { className: string; ranked: readonly { id: string }[] }[], series: BibSeries): { bibs: Map<string, number>; missing: number; ranges: { className: string; first: number; last: number }[] } {
+export function numberByRanking(classes: readonly { className: string; ranked: readonly { id: string }[] }[], series: BibSeries, order?: readonly string[]): { bibs: Map<string, number>; missing: number; ranges: { className: string; first: number; last: number }[] } {
   const byName = new Map(classes.map(c => [c.className, c]));
   const bibs = new Map<string, number>();
   const used = new Set<number>();
   const ranges: { className: string; first: number; last: number }[] = [];
   let missing = 0;
-  for (const name of classBibOrder(classes.map(c => c.className))) {
+  const names = classBibOrder(classes.map(c => c.className));
+  // Egen ordning först; klasser som saknas i den kommer efter, i standardordning.
+  const sequence = order ? [...order.filter(n => byName.has(n)), ...names.filter(n => !order.includes(n))] : names;
+  for (const name of sequence) {
     let first = 0, last = 0;
     for (const r of byName.get(name)!.ranked) {
       const b = nextFreeBib(series, used);

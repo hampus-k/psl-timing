@@ -108,7 +108,15 @@
   const rankings = $derived(hasList && rosterDone ? rankAll(entries, rule) : []);
 
   /** Nummerlappar löpande efter ranking, lägsta klass först. */
-  const numbering = $derived(numberByRanking(rankings.filter(c => c.ranked.length >= 2), series));
+  let bibOrder = $state<string[]>([]);
+  let bibOrderKey = '';
+  $effect(() => {
+    const names = rankings.filter(c => c.ranked.length >= 2).map(c => c.className);
+    const key = [...names].sort().join('|');
+    if (key !== bibOrderKey) { bibOrderKey = key; bibOrder = classBibOrder(names); }
+  });
+  const moveBib = (i: number, d: -1 | 1) => { const o = [...bibOrder]; [o[i], o[i + d]] = [o[i + d]!, o[i]!]; bibOrder = o; };
+  const numbering = $derived(numberByRanking(rankings.filter(c => c.ranked.length >= 2), series, bibOrder));
   const numbered = $derived(rankings.map(c => ({ ...c, ranked: c.ranked.map(r => ({ ...r, bib: numbering.bibs.get(r.id) ?? 0 })) })));
   const classSetups = $derived.by((): ClassSetup[] => numbered.filter(c => c.ranked.length >= 2).map(c => {
     const best: Record<string, number | null> = {};
@@ -184,7 +192,10 @@
 
   let printMode = $state<'list' | 'report' | null>(null);
   /** Klasserna i nummerlappsordning (för utskrifterna). */
-  const rankingsInOrder = $derived(classBibOrder(numbered.map(c => c.className)).map(n => numbered.find(c => c.className === n)!));
+  const rankingsInOrder = $derived([...numbered].sort((a, b) => {
+    const ia = bibOrder.indexOf(a.className), ib = bibOrder.indexOf(b.className);
+    return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib);
+  }));
   async function printOut(m: 'list' | 'report') {
     printMode = m;
     await tick();
@@ -369,7 +380,19 @@
         <AddRacer classes={entryClasses} withTimes={rule === 'msr'} onadd={addManual} />
         <p class="muted small">Åkaren rankas direkt enligt regeln. {rule === 'msr' ? 'Utan SL-tider hamnar åkaren sist i klassen (lottning).' : ''}</p>
       </details>
-      {#if numbering.ranges.length}<p><strong>Nummerlappar:</strong> {numbering.ranges.map(r => `${r.className} ${r.first}–${r.last}`).join(' · ')}</p>{/if}
+      {#if numbering.ranges.length}
+        <h3>Nummerlappar</h3>
+        <p class="muted small">Standard är lägsta klassen först, damklass före herrklass. Ändra ordningen med pilarna.</p>
+        <ol class="biborder">
+          {#each bibOrder as cls, i (cls)}
+            {@const r = numbering.ranges.find(x => x.className === cls)}
+            <li><span class="bo-name">{cls}</span><span class="tabular">{r ? `${r.first}–${r.last}` : ''}</span>
+              <button class="btn small" disabled={i === 0} onclick={() => moveBib(i, -1)} aria-label="Flytta {cls} upp">▲</button>
+              <button class="btn small" disabled={i === bibOrder.length - 1} onclick={() => moveBib(i, 1)} aria-label="Flytta {cls} ned">▼</button></li>
+          {/each}
+        </ol>
+        <button class="btn small" onclick={() => (bibOrder = classBibOrder(bibOrder))}>Standardordning</button>
+      {/if}
       {#if numbering.missing}<p class="note">Nummerlapparna räcker inte: {numbering.missing} åkare saknar nummer. Utöka serierna i steg 2.</p>{/if}
       <div class="row">
         <button class="btn" onclick={() => printOut('list')}>Skriv ut rankinglista för nummerlappar</button>
@@ -444,6 +467,10 @@
   .tag { font-size: 12px; color: var(--muted); }
   .files { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
   .files li { display: flex; gap: 10px; align-items: center; }
+  h3 { font-size: 16px; margin-top: 12px; }
+  .biborder { margin: 6px 0 8px 22px; display: flex; flex-direction: column; gap: 4px; max-width: 420px; }
+  .biborder li { display: flex; gap: 8px; align-items: center; }
+  .bo-name { flex: 1; font-weight: 600; }
   .pqin { min-height: 32px; width: 90px; }
   .actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   .ok { color: var(--green); font-weight: 600; }
