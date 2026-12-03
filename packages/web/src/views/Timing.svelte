@@ -4,6 +4,7 @@
   import type { Connection } from '../lib/conn.svelte';
   import { laneLabel, racerName, resultText, timeOfDay, secSv } from '../lib/format';
   import { bracketOf, classNameOf, multiClass, progress, racerById } from '../lib/classes';
+  import HeatStrip from '../components/HeatStrip.svelte';
   import { carryOver, carryText, outcome, run2Total, winLabel } from '../lib/outcome';
   import Readout from '../components/Readout.svelte';
 
@@ -159,6 +160,10 @@
           </article>
         {/each}
       </div>
+      {#if carry && v}
+        {@const nm = (l: Lane) => `${l === 'red' ? 'Röd' : 'Blå'} · ${racerById(s, cur.lanes[l])?.bib ?? ''} ${racerById(s, cur.lanes[l])?.lastName ?? ''}`}
+        <HeatStrip {carry} {out} view={v} names={{ red: nm('red'), blue: nm('blue') }} />
+      {/if}
 
       <Readout {conn} />
 

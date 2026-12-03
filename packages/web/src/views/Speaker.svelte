@@ -4,6 +4,7 @@
   import { racerName, resultText, laneLabel, secSv } from '../lib/format';
   import Readout from '../components/Readout.svelte';
   import { bracketOf, multiClass, progress } from '../lib/classes';
+  import HeatStrip from '../components/HeatStrip.svelte';
   import { carryOver, carryText, outcome, run2Total, winLabel } from '../lib/outcome';
 
   let { conn }: { conn: Connection } = $props();
@@ -64,6 +65,10 @@
     {/each}
     <div class="mid"><Readout {conn} size={84} /></div>
   </section>
+  {#if carry}
+    {@const nm = (l: 'red' | 'blue') => `${l === 'red' ? 'Röd' : 'Blå'} · ${b.racers[cur.lanes[l]]?.bib ?? ''} ${b.racers[cur.lanes[l]]?.lastName ?? ''}`}
+    <HeatStrip {carry} {out} view={cur.view} names={{ red: nm('red'), blue: nm('blue') }} big />
+  {/if}
   <section class="bottom">
     {#if last}
       <div class="card"><div class="muted">Förra paret</div>
