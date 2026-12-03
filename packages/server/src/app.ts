@@ -13,11 +13,35 @@ import type { CompetitionEvent } from './events.js';
 import { EventStore } from './store.js';
 
 export class App {
-  readonly comp = new Competition();
+  comp = new Competition();
+  /** Loggen för den öppna tävlingen; null när ingen tävling är öppen. */
+  store: EventStore | null;
   private listeners = new Set<() => void>();
 
-  constructor(readonly store: EventStore) {
-    for (const s of store.all()) {
+  constructor(store: EventStore | null) {
+    this.store = store;
+    this.replay();
+  }
+
+  /** Byt till en annan tävlings logg (eller ingen). Den gamla loggen stängs inte här. */
+  load(store: EventStore | null, info: { id: string; readonly: boolean } = { id: '', readonly: false }): void {
+    this.store = store;
+    this.comp = new Competition();
+    this.replay();
+    this.comp.competitionId = info.id;
+    this.comp.readonly = info.readonly;
+    this.changed();
+  }
+
+  /** Avslutad tävling: går att visa och skriva ut men inte ändra. */
+  setReadonly(readonly: boolean): void {
+    this.comp.readonly = readonly;
+    this.changed();
+  }
+
+  private replay(): void {
+    if (!this.store) return;
+    for (const s of this.store.all()) {
       try { this.comp.apply(s.event); }
       catch (err) {
         // Ska inte hända; loggas men stoppar inte uppstarten.
@@ -29,6 +53,8 @@ export class App {
 
   /** Returnerar true om händelsen ändrade något (dubbletter av impulser ger false). */
   dispatch(event: CompetitionEvent): boolean {
+    if (!this.store) throw new Error('Ingen tävling är öppen. Skapa eller öppna en under Tävlingar.');
+    if (this.comp.readonly) throw new Error('Tävlingen är avslutad. Öppna den för ändring under Tävlingar.');
     const before = this.comp.version;
     this.comp.apply(event);
     if (event.t === 'impulse' && this.comp.lastImpulseDuplicate) {
@@ -41,8 +67,12 @@ export class App {
       console.error('KRITISKT: kunde inte skriva till händelseloggen', err);
       process.exit(70);
     }
-    for (const l of this.listeners) l();
+    this.changed();
     return true;
+  }
+
+  changed(): void {
+    for (const l of this.listeners) l();
   }
 
   onChange(fn: () => void): () => void {

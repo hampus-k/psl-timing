@@ -1,0 +1,205 @@
+/**
+ * Flera tävlingar: en händelselogg (SQLite) per tävling i mappen tavlingar/,
+ * och en lista i tavlingar.json. Bara en tävling är öppen åt gången.
+ *
+ * - Skapa: ny tom logg, öppnas direkt.
+ * - Stäng: loggen stängs, inget är öppet. Öppna igen när som helst och fortsätt.
+ * - Avsluta: tävlingen är klar och öppnas bara för visning och utskrift.
+ *   Den kan öppnas för ändring igen.
+ * - Den öppna tävlingen kommer ihåg sig själv: efter omstart öppnas den igen.
+ *
+ * Finns en äldre ensam tävlingsfil (data/tavling.db) läggs den in i listan.
+ */
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { basename, isAbsolute, join, relative } from 'node:path';
+import type { App } from './app.js';
+import { EventStore } from './store.js';
+
+export type CompetitionStatus = 'aktiv' | 'avslutad';
+
+export interface CompetitionInfo {
+  id: string;
+  name: string;
+  /** ms sedan 1970. */
+  createdAt: number;
+  updatedAt: number;
+  status: CompetitionStatus;
+  /** Loggfilen, relativt datamappen. */
+  file: string;
+  /** Antal åkare och körda heat, för listan. */
+  racers?: number;
+  heatsDone?: number;
+  heatsTotal?: number;
+}
+
+export interface LibraryView {
+  open: string | null;
+  list: CompetitionInfo[];
+}
+
+export type LibraryAction =
+  | { op: 'create'; name: string }
+  | { op: 'open'; id: string }
+  | { op: 'close' }
+  | { op: 'finish' }
+  | { op: 'reopen' }
+  | { op: 'rename'; id: string; name: string };
+
+interface IndexFile { open: string | null; list: CompetitionInfo[] }
+
+export class Library {
+  private index: IndexFile;
+  private readonly indexPath: string;
+  private store: EventStore | null = null;
+  private listeners = new Set<() => void>();
+
+  constructor(private readonly dataDir: string, private readonly app: App, legacyFile?: string) {
+    mkdirSync(join(dataDir, 'tavlingar'), { recursive: true });
+    this.indexPath = join(dataDir, 'tavlingar.json');
+    this.index = existsSync(this.indexPath)
+      ? JSON.parse(readFileSync(this.indexPath, 'utf8')) as IndexFile
+      : { open: null, list: [] };
+    if (!existsSync(this.indexPath) && legacyFile && existsSync(legacyFile)) this.adoptLegacy(legacyFile);
+    const open = this.index.open && this.find(this.index.open);
+    if (open) this.load(open);
+    else { this.index.open = null; this.app.load(null); }
+    this.save();
+    app.onChange(() => this.track());
+  }
+
+  view(): LibraryView {
+    return { open: this.index.open, list: [...this.index.list].sort((a, b) => b.updatedAt - a.updatedAt) };
+  }
+
+  onChange(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  apply(a: LibraryAction): void {
+    switch (a.op) {
+      case 'create': {
+        const name = a.name.trim();
+        if (!name) throw new Error('Ge tävlingen ett namn');
+        const id = `${new Date().toISOString().slice(0, 10)}-${randomBytes(3).toString('hex')}`;
+        const now = Date.now();
+        const info: CompetitionInfo = { id, name, createdAt: now, updatedAt: now, status: 'aktiv', file: join('tavlingar', `${id}.db`) };
+        this.index.list.push(info);
+        this.load(info);
+        break;
+      }
+      case 'open': {
+        const info = this.find(a.id);
+        if (!info) throw new Error('Tävlingen finns inte');
+        if (this.index.open !== info.id) this.load(info);
+        break;
+      }
+      case 'close':
+        this.unload();
+        this.app.load(null);
+        break;
+      case 'finish': {
+        const info = this.current();
+        info.status = 'avslutad'; info.updatedAt = Date.now();
+        this.app.setReadonly(true);
+        break;
+      }
+      case 'reopen': {
+        const info = this.current();
+        info.status = 'aktiv'; info.updatedAt = Date.now();
+        this.app.setReadonly(false);
+        break;
+      }
+      case 'rename': {
+        const info = this.find(a.id);
+        if (!info) throw new Error('Tävlingen finns inte');
+        const name = a.name.trim();
+        if (!name) throw new Error('Ge tävlingen ett namn');
+        info.name = name;
+        break;
+      }
+    }
+    this.save();
+    this.emit();
+  }
+
+  closeAll(): void {
+    this.store?.close();
+    this.store = null;
+  }
+
+  private current(): CompetitionInfo {
+    const info = this.index.open ? this.find(this.index.open) : undefined;
+    if (!info) throw new Error('Ingen tävling är öppen');
+    return info;
+  }
+
+  private find(id: string): CompetitionInfo | undefined {
+    return this.index.list.find(c => c.id === id);
+  }
+
+  private path(info: CompetitionInfo): string {
+    return isAbsolute(info.file) ? info.file : join(this.dataDir, info.file);
+  }
+
+  private load(info: CompetitionInfo): void {
+    this.unload();
+    this.store = new EventStore(this.path(info));
+    this.index.open = info.id;
+    this.app.load(this.store, { id: info.id, readonly: info.status === 'avslutad' });
+    this.track();
+  }
+
+  private unload(): void {
+    this.store?.close();
+    this.store = null;
+    this.index.open = null;
+  }
+
+  /** Håll namn och siffror i listan i takt med den öppna tävlingen. */
+  private track(): void {
+    const info = this.index.open ? this.find(this.index.open) : undefined;
+    if (!info) return;
+    const s = this.app.comp.snapshot();
+    const racers = s.classes.reduce((n, c) => n + Object.keys(c.bracket.racers).length, 0);
+    let done = 0, total = 0;
+    for (const r of s.schedule) {
+      const h = s.classes.find(c => c.id === r.classId)?.bracket.heats.find(x => x.id === r.heatId);
+      if (!h || h.walkover || (h.solo && r.runIndex === 1)) continue;
+      total++;
+      if (h.runs[r.runIndex]) done++;
+    }
+    const changed = (s.name && s.name !== info.name) || info.racers !== racers || info.heatsDone !== done || info.heatsTotal !== total;
+    if (!changed) return;
+    if (s.name) info.name = s.name;
+    info.racers = racers; info.heatsDone = done; info.heatsTotal = total;
+    info.updatedAt = Date.now();
+    this.save();
+    this.emit();
+  }
+
+  private adoptLegacy(file: string): void {
+    const probe = new EventStore(file);
+    const n = probe.count();
+    probe.close();
+    if (!n) return;
+    const now = Date.now();
+    const rel = relative(this.dataDir, file);
+    this.index.list.push({
+      id: basename(file).replace(/\.db$/, '') || 'tavling', name: 'Tidigare tävling', createdAt: now, updatedAt: now,
+      status: 'aktiv', file: rel.startsWith('..') ? file : rel,
+    });
+    this.index.open = this.index.list[0]!.id;
+  }
+
+  private save(): void {
+    const tmp = `${this.indexPath}.tmp`;
+    writeFileSync(tmp, JSON.stringify(this.index, null, 2));
+    renameSync(tmp, this.indexPath);
+  }
+
+  private emit(): void {
+    for (const l of this.listeners) l();
+  }
+}

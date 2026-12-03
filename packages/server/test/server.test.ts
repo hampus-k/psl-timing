@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import type { Racer } from '@psl/core';
-import { App, Competition, EventStore, OffsetEstimator, startServer, type ClockTime, type CompetitionEvent, type ServerMessage, type Snapshot } from '../src/index.js';
+import { App, Competition, EventStore, Library, OffsetEstimator, startServer, type ClockTime, type CompetitionEvent, type ServerMessage, type Snapshot } from '../src/index.js';
 
 const racers = (n: number): Racer[] =>
   Array.from({ length: n }, (_, i) => ({ id: `r${i + 1}`, bib: i + 1, firstName: `F${i + 1}`, lastName: `E${i + 1}`, club: 'SK' }));
@@ -247,13 +247,58 @@ describe('Händelselogg', () => {
     const dup = time(2, T0 + 9); a.dispatch(dup);
     expect(a.dispatch(dup)).toBe(false);
     const before = a.comp.snapshot();
-    a.store.close();
+    a.store!.close();
 
     const b = new App(new EventStore(path));
-    expect(b.store.count()).toBe(5);
+    expect(b.store!.count()).toBe(5);
     const after = b.comp.snapshot();
     expect({ ...after, clockOffsetUs: 0 }).toEqual({ ...before, clockOffsetUs: 0 });
-    b.store.close();
+    b.store!.close();
+  });
+});
+
+describe('Tävlingslista', () => {
+  it('skapar, stänger, öppnar igen och fortsätter; avslutad går bara att läsa', () => {
+    dir = mkdtempSync(join(tmpdir(), 'psl-'));
+    const app = new App(null);
+    const lib = new Library(dir, app);
+    expect(() => app.dispatch(setup)).toThrow(/Ingen tävling/);
+    lib.apply({ op: 'create', name: 'Klubbmästerskap' });
+    const first = lib.view().open!;
+    app.dispatch({ ...setup, name: 'KM 2026' }); app.dispatch({ t: 'arm' });
+    expect(lib.view().list[0]).toMatchObject({ name: 'KM 2026', racers: 4, heatsDone: 0 });
+    lib.apply({ op: 'create', name: 'MSR' });
+    expect(app.comp.snapshot().classes).toHaveLength(0);
+    lib.apply({ op: 'close' });
+    expect(lib.view().open).toBe(null);
+    lib.apply({ op: 'open', id: first });
+    expect(app.comp.snapshot().name).toBe('KM 2026');
+    expect(app.comp.snapshot().current?.view.phase).toBe('armed');
+    lib.apply({ op: 'finish' });
+    expect(app.comp.snapshot().readonly).toBe(true);
+    expect(() => app.dispatch({ t: 'reset' })).toThrow(/avslutad/);
+    lib.closeAll();
+    // Efter omstart öppnas samma tävling igen, fortfarande avslutad.
+    const app2 = new App(null);
+    const lib2 = new Library(dir, app2);
+    expect(lib2.view().open).toBe(first);
+    expect(app2.comp.snapshot()).toMatchObject({ name: 'KM 2026', readonly: true, competitionId: first });
+    lib2.apply({ op: 'reopen' });
+    app2.dispatch({ t: 'reset' });
+    expect(lib2.view().list.find(c => c.id === first)?.status).toBe('aktiv');
+    lib2.closeAll();
+  });
+
+  it('tar in en äldre ensam tävlingsfil', () => {
+    dir = mkdtempSync(join(tmpdir(), 'psl-'));
+    const old = new App(new EventStore(join(dir, 'tavling.db')));
+    old.dispatch(setup);
+    old.store!.close();
+    const app = new App(null);
+    const lib = new Library(dir, app, join(dir, 'tavling.db'));
+    expect(lib.view().list).toHaveLength(1);
+    expect(app.comp.snapshot().name).toBe('Test-PSL');
+    lib.closeAll();
   });
 });
 
@@ -303,7 +348,7 @@ describe('WebSocket', () => {
 
     for (const c of [op, br, view]) c.ws.close();
     await srv.close();
-    app.store.close();
+    app.store!.close();
   });
 });
 

@@ -6,7 +6,7 @@
  * - Tidssynk mot servern (NTP-liknande ping) så att den rullande tiden blir
  *   rätt även på en mobil eller surfplatta vars klocka går fel.
  */
-import type { CompetitionEvent, ServerMessage, Snapshot, BridgeStatus, ClockConfig, PortInfo } from '@psl/server';
+import type { CompetitionEvent, ServerMessage, Snapshot, BridgeStatus, ClockConfig, PortInfo, LibraryAction, LibraryView } from '@psl/server';
 
 type Cmd = Exclude<CompetitionEvent, { t: 'impulse' }>;
 
@@ -15,6 +15,8 @@ class Connection {
   bridge = $state<BridgeStatus | null>(null);
   /** Klockans anslutning som servern startar bryggan med (null = servern styr inte bryggan). */
   clock = $state<ClockConfig | null>(null);
+  /** Tävlingslistan (null om servern inte har någon). */
+  library = $state<LibraryView | null>(null);
   private portWaiters = new Map<number, (r: { ports: PortInfo[]; error?: string }) => void>();
   online = $state(false);
   error = $state<string | null>(null);
@@ -59,6 +61,7 @@ class Connection {
       case 'state': this.state = m.state; break;
       case 'bridge': this.bridge = m.status; break;
       case 'clock-config': this.clock = m.config; break;
+      case 'library': this.library = m.view; break;
       case 'ports': {
         const w = this.portWaiters.get(m.id);
         this.portWaiters.delete(m.id);
@@ -90,6 +93,11 @@ class Connection {
   /** Skicka ett kommando. Felet visas i gränssnittet och kastas vidare. */
   send(event: Cmd): Promise<void> {
     return this.request(id => ({ type: 'cmd', id, event }));
+  }
+
+  /** Skapa, öppna, stänga eller avsluta en tävling. */
+  libraryAction(action: LibraryAction): Promise<void> {
+    return this.request(id => ({ type: 'library', id, action }));
   }
 
   /** Välj klockans anslutning; servern startar om bryggan. */

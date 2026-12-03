@@ -9,16 +9,19 @@
  *   { type: 'ping', t0 }                 tidssynk (t0 = klientens ms)
  *   { type: 'clock-config', id, config } operatören väljer klockans anslutning
  *   { type: 'list-ports', id }           operatören vill se serieportarna
+ *   { type: 'library', id, action }      operatören skapar, öppnar, stänger eller avslutar en tävling
  *
  * Server → klient
  *   { type: 'state', state }             hela läget efter varje ändring
  *   { type: 'ack', id, ok, error? }      svar på cmd/time, skickas EFTER att händelsen skrivits till disk
  *   { type: 'pong', t0, serverMs }       tidssynk
  *   { type: 'bridge', status }
+ *   { type: 'library', view }            tävlingslistan och vilken som är öppen
  */
 import type { ClockTime, CompetitionEvent } from './events.js';
 import type { Snapshot } from './competition.js';
 import type { ClockConfig, PortInfo } from './bridge-manager.js';
+import type { LibraryAction, LibraryView } from './library.js';
 
 export type Role = 'operator' | 'viewer' | 'bridge';
 
@@ -40,7 +43,8 @@ export type ClientMessage =
   | { type: 'bridge-status'; status: BridgeStatus }
   | { type: 'ping'; t0: number }
   | { type: 'clock-config'; id: number; config: ClockConfig }
-  | { type: 'list-ports'; id: number };
+  | { type: 'list-ports'; id: number }
+  | { type: 'library'; id: number; action: LibraryAction };
 
 export type ServerMessage =
   | { type: 'state'; state: Snapshot }
@@ -48,4 +52,5 @@ export type ServerMessage =
   | { type: 'pong'; t0: number; serverMs: number }
   | { type: 'bridge'; status: BridgeStatus | null }
   | { type: 'clock-config'; config: ClockConfig | null }
-  | { type: 'ports'; id: number; ports: PortInfo[]; error?: string };
+  | { type: 'ports'; id: number; ports: PortInfo[]; error?: string }
+  | { type: 'library'; view: LibraryView | null };

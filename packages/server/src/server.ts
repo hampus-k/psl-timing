@@ -12,6 +12,7 @@ import { extname, join, normalize, resolve } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { App } from './app.js';
 import type { BridgeManager } from './bridge-manager.js';
+import type { Library } from './library.js';
 import type { BridgeStatus, ClientMessage, Role, ServerMessage } from './protocol.js';
 
 export interface ServerOptions {
@@ -23,6 +24,8 @@ export interface ServerOptions {
   operatorToken: string;
   /** Startar och styr bryggan; saknas den väljs klockan inte från webben. */
   bridgeManager?: BridgeManager;
+  /** Flera tävlingar; saknas den finns bara den tävling App har. */
+  library?: Library;
 }
 
 const MIME: Record<string, string> = {
@@ -67,6 +70,7 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
   const broadcast = (m: ServerMessage) => { const s = JSON.stringify(m); for (const c of clients) if (c.ws.readyState === c.ws.OPEN) c.ws.send(s); };
 
   app.onChange(() => broadcast({ type: 'state', state: app.comp.snapshot() }));
+  opt.library?.onChange(() => broadcast({ type: 'library', view: opt.library!.view() }));
 
   wss.on('connection', (ws, req) => {
     const url = new URL(req.url ?? '/', 'http://x');
@@ -77,6 +81,7 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
     send(c, { type: 'state', state: app.comp.snapshot() });
     send(c, { type: 'bridge', status: bridge });
     send(c, { type: 'clock-config', config: opt.bridgeManager?.config ?? null });
+    send(c, { type: 'library', view: opt.library?.view() ?? null });
 
     ws.on('message', raw => {
       let m: ClientMessage;
@@ -109,6 +114,13 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
             () => { send(c, { type: 'ack', id: m.id, ok: true }); broadcast({ type: 'clock-config', config: bm.config }); },
             err => send(c, { type: 'ack', id: m.id, ok: false, error: (err as Error).message }),
           );
+          break;
+        }
+        case 'library': {
+          const lib = opt.library;
+          if (c.role !== 'operator' || !lib) { send(c, { type: 'ack', id: m.id, ok: false, error: lib ? 'Endast operatören kan ändra' : 'Servern har ingen tävlingslista' }); break; }
+          try { lib.apply(m.action); send(c, { type: 'ack', id: m.id, ok: true }); }
+          catch (err) { send(c, { type: 'ack', id: m.id, ok: false, error: (err as Error).message }); }
           break;
         }
         case 'list-ports': {

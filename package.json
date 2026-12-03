@@ -1,7 +1,7 @@
 {
   "name": "psl-timing",
   "private": true,
-  "version": "0.4.6",
+  "version": "0.5.0",
   "description": "Tidtagning för parallellslalom (PSL) enligt SSF:s alpina tävlingsregler § 618",
   "workspaces": [
     "packages/*"

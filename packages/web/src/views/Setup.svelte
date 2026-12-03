@@ -44,11 +44,15 @@
   const isOpen = (key: string, def: boolean) => openCls[key] ?? def;
   const onToggle = (key: string) => (e: Event) => { openCls[key] = (e.currentTarget as HTMLDetailsElement).open; };
 
-  let filled = false;
+  let filled: string | null = null;
   $effect(() => {
     const st = conn.state;
-    if (!st || filled) return;
-    filled = true;
+    if (!st) return;
+    const libName = conn.library?.list.find(c => c.id === st.competitionId)?.name;
+    const key = `${st.competitionId}|${libName ?? ''}`;
+    if (filled === key) return;
+    filled = key;
+    if (!st.classes.length && libName) name = libName;
     if (st.classes.length) {
       name = st.name;
       penalty = (st.penaltyUs / 1e6).toFixed(2).replace('.', ',');

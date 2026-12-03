@@ -5,8 +5,10 @@
   import Setup from './views/Setup.svelte';
   import Speaker from './views/Speaker.svelte';
   import Live from './views/Live.svelte';
+  import Competitions from './views/Competitions.svelte';
 
   const routes = {
+    tavlingar: { title: 'Tävlingar', view: Competitions, operator: true },
     '': { title: 'Tidtagning', view: Timing, operator: true },
     start: { title: 'Startlista', view: Setup, operator: true },
     speaker: { title: 'Speaker', view: Speaker, operator: false },
@@ -46,6 +48,12 @@
   </div>
 </header>
 
+{#if conn.library && !conn.library.open && route !== 'tavlingar'}
+  <div class="banner">Ingen tävling är öppen. <a href="#/tavlingar">Skapa eller öppna en tävling</a>.</div>
+{:else if conn.state?.readonly}
+  <div class="banner">Avslutad tävling: den kan visas och skrivas ut men inte ändras. <a href="#/tavlingar">Öppna för ändring under Tävlingar</a>.</div>
+{/if}
+
 <svelte:head><title>{r.title} · PSL Sundsvalls Slalomklubb</title></svelte:head>
 
 <r.view {conn} />
@@ -62,4 +70,6 @@
   .dot { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; display: inline-block; }
   .dot.ok { background: #34d399; }
   .dot.warn { background: var(--warn); }
+  .banner { background: #fff4d6; border-bottom: 1px solid #f0c75e; color: #5c3d00; padding: 10px 24px; font-weight: 600; }
+  @media print { .banner { display: none; } }
 </style>

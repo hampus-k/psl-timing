@@ -60,6 +60,10 @@ export interface Snapshot {
   channels: ChannelMap;
   /** Ensamåk när motståndare saknas. */
   soloRun: boolean;
+  /** Tävlingens id i tävlingslistan ('' om ingen tävling är öppen). */
+  competitionId: string;
+  /** Avslutad tävling: kan visas och skrivas ut men inte ändras. */
+  readonly: boolean;
   /** Rankingen stegarna byggdes på (för utskrift), om den skickades med. */
   rankingPrint: RankingPrintData | null;
   /** Klasserna i vald ordning. */
@@ -97,6 +101,8 @@ export class Competition {
   name = '';
   penaltyUs = 500_000;
   soloRun = true;
+  competitionId = '';
+  readonly = false;
   rankingPrint: RankingPrintData | null = null;
   channels: ChannelMap = { red: 2, blue: 3 };
   private classes = new Map<string, ClassLadder>();
@@ -353,7 +359,7 @@ export class Competition {
       return { id, name: c.name, bracket: c.bracket, ranking: ranking(c.bracket), done: finals.every(h => h.winner || h.walkover) };
     });
     return {
-      name: this.name, penaltyUs: this.penaltyUs, channels: this.channels, soloRun: this.soloRun, rankingPrint: this.rankingPrint,
+      name: this.name, penaltyUs: this.penaltyUs, channels: this.channels, soloRun: this.soloRun, competitionId: this.competitionId, readonly: this.readonly, rankingPrint: this.rankingPrint,
       classes, schedule: this.schedule, started: this.started(), current,
       upcoming: this.upcomingSlots().filter(s => !same(s, slot)).slice(0, 8),
       unpaired: this.timer.unpaired.map(imp => ({

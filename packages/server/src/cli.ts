@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { App } from './app.js';
 import { BridgeManager } from './bridge-manager.js';
-import { EventStore } from './store.js';
+import { Library } from './library.js';
 import { startServer } from './server.js';
 
 const { values } = parseArgs({
@@ -35,8 +35,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const dataDir = dirname(resolve(values.data!));
 mkdirSync(dataDir, { recursive: true });
 
-const store = new EventStore(values.data!);
-const app = new App(store);
+const app = new App(null);
+// Tävlingarna ligger i datamappen; en äldre ensam tävlingsfil (--data) läggs in i listan.
+const library = new Library(dataDir, app, resolve(values.data!));
 const token = values.token ?? randomBytes(4).toString('hex');
 const port = Number(values.port);
 
@@ -51,6 +52,7 @@ const srv = startServer(app, {
   port, operatorToken: token,
   ...(values.web ? { webRoot: values.web } : {}),
   ...(bridgeManager ? { bridgeManager } : {}),
+  library,
 });
 
 srv.http.on('error', (err: NodeJS.ErrnoException) => {
@@ -61,7 +63,9 @@ srv.http.on('error', (err: NodeJS.ErrnoException) => {
 
 srv.http.on('listening', () => {
   const addrs = Object.values(networkInterfaces()).flat().filter(a => a && a.family === 'IPv4' && !a.internal).map(a => a!.address);
-  console.log(`PSL-tid: ${store.count()} händelser inlästa från ${resolve(values.data!)}`);
+  const v = library.view();
+  const open = v.list.find(c => c.id === v.open);
+  console.log(`PSL-tid: ${v.list.length} tävlingar i ${dataDir}. ${open ? `Öppen: ${open.name}` : 'Ingen tävling öppen.'}`);
   console.log(`  Tidtagning (den här datorn): http://localhost:${port}/`);
   for (const a of addrs) {
     console.log(`  Speaker och resultat:        http://${a}:${port}/#/speaker`);
@@ -78,6 +82,6 @@ function openBrowser(url: string): void {
   try { spawn(cmd, args, { stdio: 'ignore', detached: true, windowsHide: true }).unref(); } catch { /* öppna själv */ }
 }
 
-const shutdown = async () => { await bridgeManager?.stop(); await srv.close(); store.close(); process.exit(0); };
+const shutdown = async () => { await bridgeManager?.stop(); await srv.close(); library.closeAll(); process.exit(0); };
 process.on('SIGINT', () => void shutdown());
 process.on('SIGTERM', () => void shutdown());
