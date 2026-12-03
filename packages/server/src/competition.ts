@@ -291,7 +291,7 @@ export class Competition {
   heatLabel(c: ClassLadder, h: Heat): string {
     if (h.bronze) return 'Lilla finalen';
     if (h.round === Math.log2(c.bracket.size) - 1) return 'Final';
-    return `${roundName(c.bracket.size, h.round)} ${h.index + 1}`;
+    return `${roundName(c.bracket.size, h.round)}, par ${h.index + 1}`;
   }
 
   snapshot(): Snapshot {

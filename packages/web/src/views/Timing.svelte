@@ -3,7 +3,7 @@
   import { getHeat } from '@psl/core';
   import type { Connection } from '../lib/conn.svelte';
   import { laneLabel, racerName, resultText, timeOfDay, secSv } from '../lib/format';
-  import { bracketOf, classNameOf, multiClass, racerById } from '../lib/classes';
+  import { bracketOf, classNameOf, multiClass, progress, racerById } from '../lib/classes';
   import { outcome, winLabel } from '../lib/outcome';
   import Readout from '../components/Readout.svelte';
 
@@ -41,6 +41,7 @@
     if (!cur) return null;
     return {
       title: `Heat ${cur.slot.heatNo}`,
+      of: progress(s),
       info: [multiClass(s) ? cur.className : '', cur.heatLabel].filter(Boolean).join(' · '),
     };
   });
@@ -108,7 +109,8 @@
 
     {#if cur && heading && b}
       <div class="heading">
-        <div><span class="num h1">{heading.title}</span> <span class="num h2">Åk {cur.slot.runIndex + 1}</span></div>
+        <div><span class="num h1">{heading.title}</span><span class="num of">av {heading.of.total}</span> <span class="num h2">Åk {cur.slot.runIndex + 1}</span>
+          <div class="muted small">{heading.of.done} av {heading.of.total} heat klara</div></div>
         <span class="muted">{heading.info} · tidspåslag {secSv(s.penaltyUs)}</span>
       </div>
 
@@ -244,6 +246,7 @@
   .qheat { margin-left: auto; font-size: 13px; color: var(--muted); white-space: nowrap; }
   .qcell .btn { margin-left: auto; }
   .heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding: 10px 16px; border: 2px solid var(--ink); border-radius: 12px; }
+  .of { font-size: 24px; color: var(--ink-2); margin-left: 8px; }
   .h1 { font-size: 40px; line-height: 1; } .h2 { font-size: 28px; color: var(--ink-2); margin-left: 10px; }
   .lane { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   .lanehead { color: #fff; padding: 10px 16px; display: flex; justify-content: space-between; font-weight: 600; }

@@ -3,7 +3,7 @@
   import type { Connection } from '../lib/conn.svelte';
   import { racerName, resultText, laneLabel, secSv } from '../lib/format';
   import Readout from '../components/Readout.svelte';
-  import { bracketOf, multiClass } from '../lib/classes';
+  import { bracketOf, multiClass, progress } from '../lib/classes';
   import { outcome, winLabel } from '../lib/outcome';
 
   let { conn }: { conn: Connection } = $props();
@@ -14,7 +14,7 @@
 
   const title = $derived.by(() => {
     if (!b || !cur) return '';
-    return `Heat ${cur.slot.heatNo} · ${multiClass(s) ? `${cur.className} · ` : ''}${cur.heatLabel} · Åk ${cur.slot.runIndex + 1}`;
+    return `Heat ${cur.slot.heatNo} av ${progress(s).total} · ${multiClass(s) ? `${cur.className} · ` : ''}${cur.heatLabel} · Åk ${cur.slot.runIndex + 1}`;
   });
 
   /** Vad åkaren gjorde i förra omgången, för speakern att berätta. */

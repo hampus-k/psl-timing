@@ -6,7 +6,7 @@ import type { Snapshot } from '@psl/server';
 export function heatName(b: Bracket, h: Heat): string {
   if (h.bronze) return 'Lilla finalen';
   if (h.round === roundCount(b.size) - 1) return 'Final';
-  return `${roundName(b.size, h.round)} ${h.index + 1}`;
+  return `${roundName(b.size, h.round)}, par ${h.index + 1}`;
 }
 
 export function bracketOf(s: Snapshot | null, classId: string): Bracket | null {
@@ -32,4 +32,17 @@ export function slotLabel(s: Snapshot | null, slot: ScheduledRun): string {
   if (!b) return '';
   const h = getHeat(b, slot.heatId);
   return multiClass(s) ? `${classNameOf(s, slot.classId)} · ${heatName(b, h)}` : heatName(b, h);
+}
+
+/** Heat i hela tävlingen: totalt antal (utan walk over) och hur många som är klara. */
+export function progress(s: Snapshot | null): { total: number; done: number } {
+  if (!s) return { total: 0, done: 0 };
+  const heats = new Map<number, { classId: string; heatId: string }>();
+  for (const r of s.schedule) heats.set(r.heatNo, { classId: r.classId, heatId: r.heatId });
+  let done = 0;
+  for (const { classId, heatId } of heats.values()) {
+    const h = bracketOf(s, classId)?.heats.find(x => x.id === heatId);
+    if (h?.runs[1] || h?.winner) done++;
+  }
+  return { total: heats.size, done };
 }

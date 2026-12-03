@@ -3,7 +3,7 @@
   import { formatSeconds, roundCount, roundName, scoreRun } from '@psl/core';
   import type { Connection } from '../lib/conn.svelte';
   import { racerName, secSv } from '../lib/format';
-  import { slotLabel, racerById } from '../lib/classes';
+  import { slotLabel, racerById, progress } from '../lib/classes';
 
   let { conn }: { conn: Connection } = $props();
   const s = $derived(conn.state);
@@ -95,6 +95,8 @@
       {/if}
     </div>
   {:else if tab === 'schema'}
+    {@const pr = progress(s)}
+    <p><strong>{pr.done} av {pr.total} heat klara</strong> ({pr.total - pr.done} kvar, {pr.total ? Math.round(100 * pr.done / pr.total) : 0} %). Heat utan motståndare räknas inte.</p>
     <table>
       <thead><tr><th>Heat</th><th>Åk</th><th>Klass och omgång</th><th>Röd/blå</th><th></th></tr></thead>
       <tbody>
