@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChannelSettings from '../components/ChannelSettings.svelte';
   import ClockSettings from '../components/ClockSettings.svelte';
   import DisplaySettings from '../components/DisplaySettings.svelte';
   import type { Connection } from '../lib/conn.svelte';
@@ -9,8 +10,9 @@
 
 <main>
   <h1>Klocka och skylt</h1>
-  <p class="muted">Inställningarna hör till den här datorn och gäller alla tävlingar. Kanalnumren för start och mål ställs in per tävling under Startlista.</p>
+  <p class="muted">Inställningarna hör till den här datorn och gäller alla tävlingar.</p>
   <ClockSettings {conn} />
+  <ChannelSettings {conn} />
   <DisplaySettings {conn} />
 </main>
 

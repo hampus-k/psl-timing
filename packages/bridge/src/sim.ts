@@ -1,8 +1,8 @@
 /**
  * Simulerad TBox som talar FDS-Binary. För att prova hela kedjan utan klocka.
  *
- * Varje period: startimpuls på kanal 1, sedan målgång röd (kanal 2) och blå
- * (kanal 3) efter ca 4–6 s med en liten differens. Ibland skickas målgångarna
+ * Varje period: målgång röd (kanal 1) och blå (kanal 4), som standardkanalerna,
+ * ca 4–6 s efter förra paret, med en liten differens. Ibland skickas målgångarna
  * i omvänd ordning, och ibland "tappas" en så att bryggan måste hämta den
  * med nedladdning (som en riktig radiolucka).
  */
@@ -53,15 +53,14 @@ export class SimTransport implements Transport {
 
   private runPair(): void {
     this.cycle++;
-    this.emit(this.stamp(1, this.nowUs()), Msg.NEW_TIME);
     const runMs = 4000 + Math.random() * 2000;
     const diffMs = (Math.random() - 0.5) * 600;
     const reverse = this.cycle % 3 === 0;
     const drop = this.cycle % 5 === 0;
     this.timers.push(setTimeout(() => {
       const base = this.nowUs();
-      const red = this.stamp(2, base + Math.round(Math.min(0, diffMs) * -1000));
-      const blue = this.stamp(3, base + Math.round(Math.max(0, diffMs) * 1000));
+      const red = this.stamp(1, base + Math.round(Math.min(0, diffMs) * -1000));
+      const blue = this.stamp(4, base + Math.round(Math.max(0, diffMs) * 1000));
       const [a, b] = red.stampUs <= blue.stampUs ? [red, blue] : [blue, red];
       const order = reverse ? [b, a] : [a, b];
       // Den senare stämpeln skickas efter sin egen tid, den tidigare direkt.

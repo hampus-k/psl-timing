@@ -7,6 +7,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import type { ChannelMap } from './events.js';
 
 export type ClockProtocol = 'none' | 'fds-binary' | 'fds-timer' | 'sim';
 
@@ -15,6 +16,24 @@ export interface ClockConfig {
   /** Serieport, t.ex. COM3. */
   port?: string;
   baud?: number;
+  /**
+   * Klockans kanaler: start (valfri), mål röd och blå. Gäller nya tävlingar,
+   * och den öppna tävlingen när de sparas.
+   */
+  channels?: ChannelMap;
+}
+
+/** Standard (Hampus 2026-12-04): ingen startkanal, röd 1, blå 4. */
+export const DEFAULT_CHANNELS: ChannelMap = { red: 1, blue: 4 };
+
+/** Kontrollera kanalerna; kanal 0 eller tomt för start betyder ingen startkanal. */
+export function checkChannels(c: ChannelMap): ChannelMap {
+  const ok = (n: unknown) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 99;
+  if (!ok(c.red) || !ok(c.blue)) throw new Error('Mål röd och blå bana ska vara kanal 1–99');
+  if (c.red === c.blue) throw new Error('Röd och blå bana kan inte ha samma kanal');
+  const start = c.start && ok(c.start) ? c.start : undefined;
+  if (start !== undefined && (start === c.red || start === c.blue)) throw new Error('Startkanalen kan inte vara samma som en målkanal');
+  return { ...(start !== undefined ? { start } : {}), red: c.red, blue: c.blue };
 }
 
 export interface PortInfo { path: string; label: string }
@@ -93,9 +112,14 @@ export class BridgeManager {
     this.child = null;
   }
 
+  /** Spara inställningen. Bryggan startas om bara om anslutningen ändrats. */
   async apply(c: ClockConfig): Promise<void> {
-    this.config = { ...DEFAULT, ...c };
+    const before = this.config;
+    const channels = c.channels ? checkChannels(c.channels) : before.channels;
+    this.config = { ...DEFAULT, ...c, ...(channels ? { channels } : {}) };
     this.save();
+    const same = before.protocol === this.config.protocol && before.port === this.config.port && before.baud === this.config.baud;
+    if (same && this.child) return;
     await this.stop();
     this.backoff = 1000;
     this.start();

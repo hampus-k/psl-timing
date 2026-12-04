@@ -58,7 +58,7 @@ npm run bridge -- --protocol fds-timer --port COM3      # Tag Heuer-läget
 ```
 
 Klockan måste stå i samma protokoll som bryggan. Kanaler för start och mål
-ställs in under Startlista (standard: start 1, röd 2, blå 3).
+ställs in under Klocka och skylt (standard: ingen start, röd 1, blå 4).
 
 ## Nätverk
 

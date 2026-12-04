@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import type { Racer } from '@psl/core';
-import { App, Competition, EventStore, Library, OffsetEstimator, displayLines, displayRows, displayBytes, clockText, DEFAULT_DISPLAY, startServer, type ClockTime, type CompetitionEvent, type ServerMessage, type Snapshot } from '../src/index.js';
+import { App, Competition, EventStore, Library, OffsetEstimator, displayLines, displayRows, displayBytes, clockText, DEFAULT_DISPLAY, DEFAULT_CHANNELS, checkChannels, startServer, type ClockTime, type CompetitionEvent, type ServerMessage, type Snapshot } from '../src/index.js';
 
 const racers = (n: number): Racer[] =>
   Array.from({ length: n }, (_, i) => ({ id: `r${i + 1}`, bib: i + 1, firstName: `F${i + 1}`, lastName: `E${i + 1}`, club: 'SK' }));
@@ -373,6 +373,17 @@ describe("Skylt", () => {
     expect(displayRows(c.snapshot())[1].right).toBe('+0,148');
     c.apply({ t: 'arm' });
     expect(displayRows(c.snapshot())[0].right).toBe('RÖD');
+  });
+});
+
+describe('Kanaler', () => {
+  it('standard är röd 1 och blå 4 utan start, och 0 betyder ingen start', () => {
+    expect(new Competition().snapshot().channels).toEqual({ red: 1, blue: 4 });
+    expect(DEFAULT_CHANNELS).toEqual({ red: 1, blue: 4 });
+    expect(checkChannels({ start: 0, red: 1, blue: 4 })).toEqual({ red: 1, blue: 4 });
+    expect(checkChannels({ start: 5, red: 1, blue: 4 })).toEqual({ start: 5, red: 1, blue: 4 });
+    expect(() => checkChannels({ red: 2, blue: 2 })).toThrow(/samma kanal/);
+    expect(() => checkChannels({ start: 1, red: 1, blue: 4 })).toThrow(/Startkanalen/);
   });
 });
 

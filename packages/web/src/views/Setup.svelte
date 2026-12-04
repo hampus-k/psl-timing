@@ -16,9 +16,6 @@
   let name = $state('');
   let penalty = $state('0,50');
   let soloRun = $state(true);
-  let chStart = $state('1');
-  let chRed = $state('2');
-  let chBlue = $state('3');
   let nameOrder = $state<'first-last' | 'last-first'>('first-last');
   /** Inlästa filer. Åkarnas id börjar med filens prefix, t.ex. "f2-". */
   let files = $state<{ prefix: string; name: string; kind: 'sl' | 'startlist'; count: number }[]>([]);
@@ -56,8 +53,6 @@
       name = st.name;
       penalty = (st.penaltyUs / 1e6).toFixed(2).replace('.', ',');
       soloRun = st.soloRun ?? true;
-      chStart = st.channels.start !== undefined ? String(st.channels.start) : '';
-      chRed = String(st.channels.red); chBlue = String(st.channels.blue);
     }
   });
 
@@ -226,7 +221,7 @@
     try {
       await conn.send({
         t: 'setup', name: name.trim() || 'Parallellslalom', penaltyUs: Math.round(p * 1e6), soloRun,
-        channels: { ...(chStart ? { start: num(chStart) } : {}), red: num(chRed), blue: num(chBlue) },
+        channels: conn.clock?.channels ?? { red: 1, blue: 4 },
         classes: $state.snapshot(classSetups), order: $state.snapshot(order),
         rankingPrint: { rule, rankings: $state.snapshot(rankingsInOrder) as ClassRanking[], prequalText: $state.snapshot(prequalText) },
         ...(started ? { fresh: true } : {}),
@@ -236,12 +231,6 @@
     } catch { /* conn.error visas */ } finally { busy = false; }
   }
 
-  async function saveChannels() {
-    try {
-      await conn.send({ t: 'channels', channels: { ...(chStart ? { start: num(chStart) } : {}), red: num(chRed), blue: num(chBlue) } });
-      done = 'Kanalerna är sparade.';
-    } catch { /* visas */ }
-  }
   const t = (us: number | undefined) => (us ? formatSeconds(us, 2) : '');
 </script>
 
@@ -442,7 +431,7 @@
   {/if}
 
   <section class="card">
-    <h2>Tävling och kanaler</h2>
+    <h2>Tävling</h2>
     <div class="row">
       <label class="grow">Tävlingens namn<input bind:value={name} placeholder="t.ex. Mid Sweden Race PSL" /></label>
       <label>Tidspåslag (s)<input bind:value={penalty} inputmode="decimal" size="5" /></label>
@@ -450,13 +439,7 @@
     <p class="muted">Tidspåslaget är högsta differensen i åk 1 och straffet för fel i åk 1. Rekommenderat 0,50 s (618.1).</p>
     <label class="check"><input type="checkbox" bind:checked={soloRun} disabled={started && !fresh} /> Ensamåk när motståndare saknas</label>
     <p class="muted">När stegen inte är full och en åkare saknar motståndare åker åkaren åk 1 ensam och går vidare; åk 2 utgår. Ensamåket får heatnummer. Utan bock går åkaren vidare utan att åka (walk over). Gäller när stegarna skapas.</p>
-    <div class="row">
-      <label>Startkanal<input bind:value={chStart} inputmode="numeric" size="3" /></label>
-      <label>Mål röd bana<input bind:value={chRed} inputmode="numeric" size="3" /></label>
-      <label>Mål blå bana<input bind:value={chBlue} inputmode="numeric" size="3" /></label>
-      {#if conn.state?.classes.length}<button class="btn" onclick={saveChannels}>Spara kanaler</button>{/if}
-    </div>
-    <p class="muted">Klockans anslutning och skylten ställs in under <a href="#/utrustning">Klocka och skylt</a>. Kanalnumren är de som klockan skickar. Startkanalen behövs bara för rullande åktid. Lämna den tom om start inte är kopplad.</p>
+    <p class="muted">Klockans anslutning, kanaler och skylten ställs in under <a href="#/utrustning">Klocka och skylt</a>.</p>
   </section>
 
 

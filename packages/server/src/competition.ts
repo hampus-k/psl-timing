@@ -137,7 +137,7 @@ export class Competition {
   history: Checkpoint[] = [];
   rollbacks: RollbackView[] = [];
   rankingPrint: RankingPrintData | null = null;
-  channels: ChannelMap = { red: 2, blue: 3 };
+  channels: ChannelMap = { red: 1, blue: 4 };
   private classes = new Map<string, ClassLadder>();
   private order: string[] = [];
   private schedule: RunSlot[] = [];

@@ -165,7 +165,16 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
           const bm = opt.bridgeManager;
           if (c.role !== 'operator' || !bm) { send(c, { type: 'ack', id: m.id, ok: false, error: bm ? 'Endast operatören kan ändra' : 'Servern styr inte bryggan' }); break; }
           bm.apply(m.config).then(
-            () => { send(c, { type: 'ack', id: m.id, ok: true }); broadcast({ type: 'clock-config', config: bm.config }); },
+            () => {
+              // Nya kanaler gäller också den öppna tävlingen, om den har startat.
+              const s = app.comp.snapshot();
+              const ch = bm.config.channels;
+              if (m.config.channels && ch && s.classes.length && !s.readonly && JSON.stringify(ch) !== JSON.stringify(s.channels)) {
+                try { app.dispatch({ t: 'channels', channels: ch }); }
+                catch (err) { send(c, { type: 'ack', id: m.id, ok: false, error: (err as Error).message }); return; }
+              }
+              send(c, { type: 'ack', id: m.id, ok: true }); broadcast({ type: 'clock-config', config: bm.config });
+            },
             err => send(c, { type: 'ack', id: m.id, ok: false, error: (err as Error).message }),
           );
           break;
