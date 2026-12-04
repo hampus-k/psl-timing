@@ -5,7 +5,7 @@
  * Impulser från klockan loggas som händelser, precis som operatörens knapptryck.
  * Det gör att en omstart av servern återskapar exakt samma läge, även mitt i ett åk.
  */
-import type { ClassRanking, Lane, Racer, RankRule, Status } from '@psl/core';
+import type { ClassRanking, Lane, PlanConfig, Racer, RankRule, Status } from '@psl/core';
 
 /** Rankingen som stegarna byggdes på, så att rankinglistan och rapporten alltid kan skrivas ut. */
 export interface RankingPrintData {
@@ -61,6 +61,8 @@ export type CompetitionEvent =
       fresh?: boolean;
     }
   | { t: 'channels'; channels: ChannelMap }
+  /** Tidsschemat: första start, startintervall, pauser. Behålls vid återgång, som kanalerna. */
+  | { t: 'plan'; plan: PlanConfig }
   | { t: 'classOrder'; order: string[] }
   | { t: 'select'; classId?: string; heatId: string; runIndex: 0 | 1 }
   | { t: 'swapLanes'; classId?: string; heatId: string }

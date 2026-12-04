@@ -16,7 +16,7 @@ import { EventStore } from './store.js';
 interface Entry { id: number; at: number; event: CompetitionEvent; revokedBy: number | null }
 
 /** Händelser som aldrig återkallas: klocktider (de blir oparade) och kanalinställningen. */
-const keep = (e: CompetitionEvent) => e.t === 'impulse' || e.t === 'channels';
+const keep = (e: CompetitionEvent) => e.t === 'impulse' || e.t === 'channels' || e.t === 'plan';
 const meta = (e: CompetitionEvent) => e.t === 'rollback' || e.t === 'restore';
 
 export class App {

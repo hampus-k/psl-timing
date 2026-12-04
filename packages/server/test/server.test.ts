@@ -376,6 +376,17 @@ describe("Skylt", () => {
   });
 });
 
+describe('Tidsschema i tävlingen', () => {
+  it('sparas med plan-händelsen och kontrolleras', () => {
+    const c = new Competition();
+    c.apply(setup);
+    expect(c.snapshot().plan.firstStart).toBe('10:00');
+    c.apply({ t: 'plan', plan: { firstStart: '9:30', intervalS: 80, patrolEvery: 10, patrolMinutes: 3, lunchMinutes: 60, lunchAt: { level: 3 } } });
+    expect(c.snapshot().plan).toEqual({ firstStart: '09:30', intervalS: 80, patrolEvery: 10, patrolMinutes: 3, lunchMinutes: 60, lunchAt: { level: 3 } });
+    expect(() => c.apply({ t: 'plan', plan: { ...c.snapshot().plan, firstStart: 'nio' } })).toThrow(/TT:MM/);
+  });
+});
+
 describe('Kanaler', () => {
   it('standard är röd 1 och blå 4 utan start, och 0 betyder ingen start', () => {
     expect(new Competition().snapshot().channels).toEqual({ red: 1, blue: 4 });

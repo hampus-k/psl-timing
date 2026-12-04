@@ -1,0 +1,226 @@
+<script lang="ts">
+  import { DEFAULT_PLAN, formatClock, formatInterval, getHeat, parseClock, parseInterval, planRows, planStatus, roundCount, type PlanConfig, type ScheduledRun } from '@psl/core';
+  import PrintLogo from '../components/PrintLogo.svelte';
+  import { bracketOf, multiClass, slotLabel } from '../lib/classes';
+  import type { Connection } from '../lib/conn.svelte';
+
+  /*
+   * Tidsschema: ungefärliga hålltider för åkare och personal, och var vi är
+   * just nu jämfört med planen. Planen sparas i tävlingen (operatören ändrar).
+   */
+  let { conn }: { conn: Connection } = $props();
+  const s = $derived(conn.state);
+  const plan = $derived<PlanConfig>(s?.plan ?? DEFAULT_PLAN);
+  const canEdit = $derived(conn.role === 'operator' && !s?.readonly);
+
+  const LEVELS: Record<number, string> = { 1: 'finalerna', 2: 'semifinalerna', 3: 'kvartsfinalerna', 4: 'åttondelsfinalerna', 5: 'sextondelsfinalerna' };
+  const levelOf = (slot: ScheduledRun) => {
+    const b = bracketOf(s, slot.classId);
+    if (!b) return 0;
+    return roundCount(b.size) - getHeat(b, slot.heatId).round;
+  };
+  const slots = $derived(s?.schedule ?? []);
+  const levels = $derived([...new Set(slots.map(levelOf))].filter(l => l > 0).sort((a, b) => b - a));
+  const rows = $derived(planRows(slots, plan, levelOf));
+  const planned = $derived(new Map(rows.flatMap(r => (r.kind === 'heat' ? [[r.heatNo, r.at] as const] : []))));
+
+  // Klockan nu, i minuter sedan midnatt.
+  const clockOf = (ms: number) => { const d = new Date(ms); return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60; };
+  let now = $state(clockOf(Date.now()));
+  $effect(() => { const t = setInterval(() => (now = clockOf(Date.now())), 10_000); return () => clearInterval(t); });
+
+  // Körda heat och när de bekräftades (senaste gällande bekräftelsen).
+  const done = $derived.by(() => {
+    const m = new Map<number, number>();
+    if (!s) return m;
+    const when = new Map<number, number>();
+    for (const c of s.history) if (c.finished && !c.voided) when.set(c.finished.heatNo, clockOf(c.at));
+    for (const r of s.schedule) {
+      const h = bracketOf(s, r.classId)?.heats.find(x => x.id === r.heatId);
+      if (h?.runs[r.runIndex]) m.set(r.heatNo, when.get(r.heatNo) ?? now);
+    }
+    return m;
+  });
+  const status = $derived(planStatus(rows, plan, done, now));
+  const late = $derived(Math.round(status.lateMin));
+  const started = $derived(done.size > 0);
+  const nextPause = $derived(rows.find(r => r.kind === 'pause' && status.next !== null && r.beforeHeat >= status.next));
+
+  const lateText = (m: number) => (Math.abs(m) < 2 ? 'Enligt schemat' : m > 0 ? `${m} min efter schemat` : `${-m} min före schemat`);
+  const t = (min: number | null | undefined) => (min === null || min === undefined ? '' : formatClock(min));
+
+  // Hålltider per klass och omgång: första heatet i åk 1 och åk 2.
+  const holds = $derived.by(() => {
+    const out: { key: string; cls: string; round: string; run1?: ScheduledRun; run2?: ScheduledRun }[] = [];
+    const byKey = new Map<string, (typeof out)[number]>();
+    for (const r of slots) {
+      const b = bracketOf(s, r.classId);
+      if (!b) continue;
+      const h = getHeat(b, r.heatId);
+      const round = h.bronze ? 'Lilla finalen' : roundCount(b.size) - h.round === 1 ? 'Final' : slotLabel(s, r).replace(/^.* · /, '').replace(/, match \d+$/, '');
+      const key = `${r.classId}|${round}`;
+      let x = byKey.get(key);
+      if (!x) { x = { key, cls: s?.classes.find(c => c.id === r.classId)?.name ?? '', round }; byKey.set(key, x); out.push(x); }
+      if (r.runIndex === 0) x.run1 ??= r; else x.run2 ??= r;
+    }
+    return out;
+  });
+
+  // Inställningar.
+  let firstStart = $state('10:00');
+  let interval = $state('40 s');
+  let patrolEvery = $state('0');
+  let patrolMinutes = $state('3');
+  let lunchMinutes = $state('0');
+  let lunchWhere = $state('');
+  let lunchHeat = $state('');
+  let filled = '';
+  $effect(() => {
+    const key = JSON.stringify([s?.competitionId, plan]);
+    if (!s || filled === key) return;
+    filled = key;
+    firstStart = plan.firstStart; interval = formatInterval(plan.intervalS);
+    patrolEvery = String(plan.patrolEvery); patrolMinutes = String(plan.patrolMinutes);
+    lunchMinutes = String(plan.lunchMinutes);
+    lunchWhere = !plan.lunchAt ? '' : 'heatNo' in plan.lunchAt ? 'heat' : `level:${plan.lunchAt.level}`;
+    lunchHeat = plan.lunchAt && 'heatNo' in plan.lunchAt ? String(plan.lunchAt.heatNo) : '';
+  });
+  let saved = $state('');
+  const int = (x: string) => Number(x.trim() || 0);
+  async function save() {
+    saved = '';
+    const iv = parseInterval(interval);
+    if (iv === null) { conn.error = 'Skriv startintervallet som t.ex. 40 s, 1 min 20 s eller 1:20'; return; }
+    if (parseClock(firstStart) === null) { conn.error = 'Skriv första start som TT:MM, t.ex. 09:30'; return; }
+    const lunchAt = lunchWhere === 'heat' ? { heatNo: int(lunchHeat) } : lunchWhere.startsWith('level:') ? { level: int(lunchWhere.slice(6)) } : null;
+    try {
+      await conn.send({ t: 'plan', plan: { firstStart, intervalS: iv, patrolEvery: int(patrolEvery), patrolMinutes: int(patrolMinutes), lunchMinutes: lunchAt ? int(lunchMinutes) : 0, lunchAt } });
+      saved = 'Sparat.';
+    } catch { /* visas */ }
+  }
+</script>
+
+<main>
+  <PrintLogo />
+  <div class="head">
+    <h1>Tidsschema{#if s?.name}&nbsp;· {s.name}{/if}</h1>
+    {#if rows.length}<button class="btn small no-print" onclick={() => window.print()}>Skriv ut</button>{/if}
+  </div>
+
+  {#if !s || !slots.length}
+    <p class="muted">{s ? 'Stegarna är inte skapade ännu. Tidsschemat räknas fram när körordningen finns.' : 'Ansluter…'}</p>
+  {:else}
+    <section class="card status no-print" aria-live="polite">
+      <div class="big" class:late={late >= 2} class:early={late <= -2}>{started || late >= 2 ? lateText(late) : `Första start ${plan.firstStart}`}</div>
+      <div class="facts">
+        <div><span class="muted">Klockan</span> {t(now)}</div>
+        {#if status.next !== null}
+          <div><span class="muted">Nästa heat</span> {status.next} av {slots.length}: planerat {t(planned.get(status.next))}{#if started || late >= 2}, prognos <b>{t(status.forecast.get(status.next))}</b>{/if}</div>
+        {:else}
+          <div>Alla heat är körda.</div>
+        {/if}
+        {#if status.lastDone !== null}<div><span class="muted">Senast kört</span> heat {status.lastDone}, klart {t(done.get(status.lastDone))}</div>{/if}
+        {#if nextPause && nextPause.kind === 'pause'}
+          <div><span class="muted">{nextPause.type === 'lunch' ? 'Lunch' : 'Haspatrull'}</span> {nextPause.minutes} min före heat {nextPause.beforeHeat}: planerat {t(nextPause.at)}{#if started || late >= 2}, prognos <b>{t(nextPause.at + status.lateMin)}</b>{/if}</div>
+        {/if}
+        <div><span class="muted">Slut</span> planerat {t(status.plannedEnd)}{#if started || late >= 2}, prognos <b>{t(status.forecastEnd)}</b>{/if}</div>
+      </div>
+      <p class="muted small">Prognosen flyttar återstående heat lika mycket som vi ligger efter eller före just nu. Pauserna antas bli lika långa som planerat.</p>
+    </section>
+  {/if}
+
+  {#if canEdit}
+    <section class="card no-print">
+      <h2>Planera</h2>
+      <div class="row">
+        <label>Första start<input bind:value={firstStart} placeholder="09:30" size="6" /></label>
+        <label>Startintervall<input bind:value={interval} placeholder="40 s eller 1 min 20 s" size="12" /></label>
+        <label>Haspatrull var<input bind:value={patrolEvery} inputmode="numeric" size="3" /> heat</label>
+        <label>Paus (min)<input bind:value={patrolMinutes} inputmode="numeric" size="3" /></label>
+      </div>
+      <div class="row">
+        <label>Lunch
+          <select bind:value={lunchWhere}>
+            <option value="">Ingen lunch</option>
+            {#each levels as l}<option value={`level:${l}`}>Före {LEVELS[l] ?? `omgång ${l}`}</option>{/each}
+            <option value="heat">Före ett visst heat</option>
+          </select>
+        </label>
+        {#if lunchWhere === 'heat'}<label>Heat nr<input bind:value={lunchHeat} inputmode="numeric" size="4" /></label>{/if}
+        {#if lunchWhere}<label>Lunchens längd (min)<input bind:value={lunchMinutes} inputmode="numeric" size="4" /></label>{/if}
+        <button class="btn primary" onclick={save}>Spara schemat</button>
+        {#if saved}<span class="muted" role="status">{saved}</span>{/if}
+      </div>
+      <p class="muted small">Startintervallet är tiden från ett heat till nästa (ett heat = ett åk). Haspatrullen 0 = inga pauser; pausen läggs efter heat {plan.patrolEvery || 'N'}, {plan.patrolEvery ? plan.patrolEvery * 2 : '2N'} … Lunchen ersätter en patrullpaus på samma ställe.</p>
+    </section>
+  {/if}
+
+  {#if rows.length}
+    <section>
+      <h2>Hålltider per klass och omgång</h2>
+      <p class="muted small print-only">Ungefärliga tider. Första start {plan.firstStart}, startintervall {formatInterval(plan.intervalS)}{plan.patrolEvery ? `, haspatrull ${plan.patrolMinutes} min var ${plan.patrolEvery}:e heat` : ''}{rows.some(r => r.kind === 'pause' && r.type === 'lunch') ? `, lunch ${plan.lunchMinutes} min` : ''}.</p>
+      <table>
+        <thead><tr>{#if multiClass(s)}<th>Klass</th>{/if}<th>Omgång</th><th>Åk 1</th><th>Åk 2</th></tr></thead>
+        <tbody>
+          {#each holds as h (h.key)}
+            <tr>
+              {#if multiClass(s)}<td>{h.cls}</td>{/if}
+              <td>{h.round}</td>
+              <td>{#if h.run1}ca <b>{t(planned.get(h.run1.heatNo))}</b> <span class="muted">heat {h.run1.heatNo}</span>{#if status.forecast.has(h.run1.heatNo) && Math.abs(late) >= 2}<span class="fc no-print">&nbsp; prognos {t(status.forecast.get(h.run1.heatNo))}</span>{/if}{/if}</td>
+              <td>{#if h.run2}ca <b>{t(planned.get(h.run2.heatNo))}</b> <span class="muted">heat {h.run2.heatNo}</span>{#if status.forecast.has(h.run2.heatNo) && Math.abs(late) >= 2}<span class="fc no-print">&nbsp; prognos {t(status.forecast.get(h.run2.heatNo))}</span>{/if}{:else}<span class="muted">–</span>{/if}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="all">
+      <h2>Alla heat</h2>
+      <table>
+        <thead><tr><th>Heat</th><th>Planerat</th><th class="no-print">Prognos / klart</th><th>Klass och match</th><th>Åk</th></tr></thead>
+        <tbody>
+          {#each rows as r}
+            {#if r.kind === 'pause'}
+              <tr class="pause"><td></td><td>{t(r.at)}</td><td class="no-print"></td><td colspan="2"><b>{r.type === 'lunch' ? 'Lunch' : 'Haspatrull'}</b> {r.minutes} min</td></tr>
+            {:else}
+              {@const slot = slots.find(x => x.heatNo === r.heatNo)!}
+              <tr class:done={done.has(r.heatNo)} class:next={status.next === r.heatNo}>
+                <td>{r.heatNo}</td>
+                <td>{t(r.at)}</td>
+                <td class="no-print">{#if done.has(r.heatNo)}klart {t(done.get(r.heatNo))}{:else if started || late >= 2}{t(status.forecast.get(r.heatNo))}{/if}</td>
+                <td>{slotLabel(s, slot)}</td>
+                <td>{slot.runIndex + 1}</td>
+              </tr>
+            {/if}
+          {/each}
+        </tbody>
+      </table>
+    </section>
+  {/if}
+</main>
+
+<style>
+  main { max-width: 1100px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 20px; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h1 { font-size: 28px; } h2 { font-size: 20px; margin-bottom: 6px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 8px 0; }
+  .small { font-size: 13px; }
+  .status .big { font-size: 28px; font-weight: 700; color: var(--green); }
+  .status .big.late { color: var(--amber); }
+  .status .big.early { color: var(--blue); }
+  .facts { display: grid; gap: 4px; margin: 8px 0; font-size: 16px; }
+  .fc { color: var(--amber); font-size: 13px; }
+  tr.pause td { background: var(--bg-2); }
+  tr.done td { color: var(--muted); }
+  tr.next td { background: var(--warn-bg); font-weight: 600; }
+  .print-only { display: none; }
+  @media print {
+    :global(header), .no-print { display: none !important; }
+    .print-only { display: block; }
+    main { padding: 0; gap: 10px; }
+    th, td { padding: 2px 6px; font-size: 11px; }
+    tr.done td { color: inherit; }
+    tr.next td { background: none; font-weight: normal; }
+    .all { break-before: page; }
+  }
+</style>

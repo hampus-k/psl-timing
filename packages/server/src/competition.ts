@@ -15,6 +15,7 @@ import {
   type RunView, type Impulse, type ScheduledRun, type ClassLadder,
   buildSchedule, createBracket, confirmRun, defaultClassOrder, getHeat, lanesFor, ranking, roundName,
   swapLanes, undoRun, rerunRun, JuryRequiredError, RunTimer, NO_RACER,
+  DEFAULT_PLAN, formatClock, parseClock, type PlanConfig,
 } from '@psl/core';
 import type { ChannelMap, ClassSetup, ClockTime, CompetitionEvent, RankingPrintData } from './events.js';
 import { OffsetEstimator } from './offset.js';
@@ -38,6 +39,26 @@ export interface Finished {
 }
 
 /** En punkt att gå tillbaka till: direkt efter ett bekräftat heat (eller efter att stegarna skapats). */
+/** Kontrollera ett tidsschema från klienten. */
+export function checkPlan(p: PlanConfig): PlanConfig {
+  if (parseClock(p.firstStart) === null) throw new Error('Ange första start som TT:MM, t.ex. 09:30');
+  const int = (n: unknown, min: number, max: number, what: string) => {
+    if (typeof n !== 'number' || !Number.isFinite(n) || n < min || n > max) throw new Error(`${what} ska vara mellan ${min} och ${max}`);
+    return Math.round(n);
+  };
+  const lunchAt = !p.lunchAt ? null
+    : 'heatNo' in p.lunchAt ? { heatNo: int(p.lunchAt.heatNo, 1, 9999, 'Lunchens heatnummer') }
+    : { level: int(p.lunchAt.level, 1, 6, 'Lunchens omgång') };
+  return {
+    firstStart: formatClock(parseClock(p.firstStart)!),
+    intervalS: int(p.intervalS, 5, 1800, 'Startintervallet (s)'),
+    patrolEvery: int(p.patrolEvery, 0, 999, 'Haspatrullen (antal heat)'),
+    patrolMinutes: int(p.patrolMinutes, 0, 120, 'Haspatrullens paus (min)'),
+    lunchMinutes: int(p.lunchMinutes, 0, 300, 'Lunchen (min)'),
+    lunchAt,
+  };
+}
+
 export interface Checkpoint {
   eventId: number;
   /** Serverns väggklocka (ms). */
@@ -84,6 +105,8 @@ export interface Snapshot {
   channels: ChannelMap;
   /** Ensamåk när motståndare saknas. */
   soloRun: boolean;
+  /** Tidsschemat (hålltider). */
+  plan: PlanConfig;
   /** Tävlingens id i tävlingslistan ('' om ingen tävling är öppen). */
   competitionId: string;
   /** Avslutad tävling: kan visas och skrivas ut men inte ändras. */
@@ -129,6 +152,7 @@ export class Competition {
   name = '';
   penaltyUs = 500_000;
   soloRun = true;
+  plan: PlanConfig = { ...DEFAULT_PLAN };
   competitionId = '';
   readonly = false;
   /** Sätts av App före varje apply: händelsens id och tid i loggen. */
@@ -155,6 +179,7 @@ export class Competition {
   apply(e: CompetitionEvent): void {
     switch (e.t) {
       case 'setup': this.setup(e); break;
+      case 'plan': this.plan = checkPlan(e.plan); break;
       case 'channels':
         if (e.channels.red === e.channels.blue) throw new Error('Röd och blå bana kan inte ha samma kanal');
         this.channels = e.channels;
@@ -405,7 +430,7 @@ export class Competition {
       return { id, name: c.name, bracket: c.bracket, ranking: ranking(c.bracket), done: finals.every(h => h.winner || h.walkover) };
     });
     return {
-      name: this.name, penaltyUs: this.penaltyUs, channels: this.channels, soloRun: this.soloRun, competitionId: this.competitionId, readonly: this.readonly,
+      name: this.name, penaltyUs: this.penaltyUs, channels: this.channels, soloRun: this.soloRun, plan: this.plan, competitionId: this.competitionId, readonly: this.readonly,
       history: this.history, rollbacks: this.rollbacks, rankingPrint: this.rankingPrint,
       classes, schedule: this.schedule, started: this.started(), current,
       upcoming: this.upcomingSlots().filter(s => !same(s, slot)).slice(0, 8),
