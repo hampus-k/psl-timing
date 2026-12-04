@@ -56,6 +56,7 @@ export class FdsTimerProtocol implements Protocol {
       try {
         const l = parseTimerLine(line);
         if (l) emit({ stampUs: l.stampUs, channel: l.channel, seq: l.seq, manual: l.manual, recalled: l.kind === 'recalled', receivedAtMs: Date.now() });
+        else if (/^[TA]N/.test(line)) log(`Kunde inte tolka raden från klockan: ${JSON.stringify(line)}`);
       } catch (err) { log((err as Error).message); }
     });
     const td = new TextDecoder('latin1');

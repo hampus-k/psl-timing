@@ -105,6 +105,24 @@ describe('FDS-Timer (Tag Heuer-läge)', () => {
     expect(l.stampUs % US_PER_DAY).toBe(1_500_000);
   });
 
+  it('tolkar rader från en riktig TBox (utan startnummer, timme utan nolla)', () => {
+    // Avlyssnat 2026-12-04, COM5 9600 8N1.
+    const l = parseTimerLine('TN        10 M2  8:17:39.07500  9834\t06A4')!;
+    expect(l).toMatchObject({ kind: 'new', bib: 0, seq: 10, channel: 2, manual: true });
+    expect(l.stampUs).toBe((9834 - 366) * US_PER_DAY + (8 * 3600 + 17 * 60 + 39) * 1e6 + 75_000);
+    expect(parseTimerLine('TN        10 M3  8:17:40.52500  9834\t069D')).toMatchObject({ seq: 10, channel: 3 });
+    expect(parseTimerLine('TN        14 M2  8:17:44.63500  9834\t06A6')).toMatchObject({ seq: 14, channel: 2 });
+    expect(cs16('TN        11 M3  8:17:42.14500  9834')).toBe(0x069e);
+  });
+
+  it('läser en ström med riktiga TBox-rader', () => {
+    const got: number[] = [];
+    const s = new LineSplitter(l => got.push(parseTimerLine(l)!.seq));
+    s.push('TN        12 M2  8:17:42.65500  9834\t06A4\r\nTN        12 M3  8:1');
+    s.push('7:43.18500  9834\t06A4\r\n');
+    expect(got).toEqual([12, 12]);
+  });
+
   it('kastar vid fel checksumma', () => {
     expect(() => parseTimerLine('TN 0042 0017 02 10:00:00.12345 09832\t0000')).toThrow(/checksumma/);
   });

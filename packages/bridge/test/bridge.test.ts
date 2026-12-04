@@ -97,3 +97,17 @@ describe('FDS BLE', () => {
     expect([...t.written[1]!]).toEqual([1, 5, 0, 0]);
   });
 });
+
+describe('FDS-Timer från en riktig TBox', () => {
+  it('ger tider för rader utan startnummer', async () => {
+    const t = new FakeTransport();
+    const got: { channel: number; seq: number; manual: boolean }[] = [];
+    const logs: string[] = [];
+    await new FdsTimerProtocol().attach(t, e => got.push({ channel: e.channel, seq: e.seq, manual: e.manual }), m => logs.push(m));
+    const enc = (s: string) => new TextEncoder().encode(s);
+    t.feed(enc('TN        10 M2  8:17:39.07500  9834\t06A4\r\nTN        10 M3  8:17:40.5'));
+    t.feed(enc('2500  9834\t069D\r\n'));
+    expect(got).toEqual([{ channel: 2, seq: 10, manual: true }, { channel: 3, seq: 10, manual: true }]);
+    expect(logs).toEqual([]);
+  });
+});
