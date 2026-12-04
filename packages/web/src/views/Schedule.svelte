@@ -147,26 +147,35 @@
   {#if canEdit}
     <section class="card no-print">
       <h2>Planera</h2>
-      <div class="row">
-        <label>Första start<input bind:value={firstStart} placeholder="09:30" size="6" /></label>
-        <label>Startintervall<input bind:value={interval} placeholder="40 s eller 1 min 20 s" size="12" /></label>
-        <label>Haspatrull var<input bind:value={patrolEvery} inputmode="numeric" size="3" /> heat</label>
-        <label>Paus (min)<input bind:value={patrolMinutes} inputmode="numeric" size="3" /></label>
+      <div class="groups">
+        <fieldset>
+          <legend>Start</legend>
+          <label>Första start<input bind:value={firstStart} placeholder="09:30" /></label>
+          <label>Startintervall<input bind:value={interval} placeholder="40 s" /></label>
+        </fieldset>
+        <fieldset>
+          <legend>Haspatrull</legend>
+          <label>Paus efter var<span class="unit"><input bind:value={patrolEvery} inputmode="numeric" /><span>heat</span></span></label>
+          <label>Pausens längd<span class="unit"><input bind:value={patrolMinutes} inputmode="numeric" /><span>min</span></span></label>
+        </fieldset>
+        <fieldset>
+          <legend>Lunch</legend>
+          <label>Placering
+            <select bind:value={lunchWhere}>
+              <option value="">Ingen lunch</option>
+              {#each levels as l}<option value={`level:${l}`}>Före {LEVELS[l] ?? `omgång ${l}`}</option>{/each}
+              <option value="heat">Före ett visst heat</option>
+            </select>
+          </label>
+          {#if lunchWhere === 'heat'}<label>Heat nr<span class="unit"><input bind:value={lunchHeat} inputmode="numeric" /></span></label>{/if}
+          {#if lunchWhere}<label>Längd<span class="unit"><input bind:value={lunchMinutes} inputmode="numeric" /><span>min</span></span></label>{/if}
+        </fieldset>
       </div>
-      <div class="row">
-        <label>Lunch
-          <select bind:value={lunchWhere}>
-            <option value="">Ingen lunch</option>
-            {#each levels as l}<option value={`level:${l}`}>Före {LEVELS[l] ?? `omgång ${l}`}</option>{/each}
-            <option value="heat">Före ett visst heat</option>
-          </select>
-        </label>
-        {#if lunchWhere === 'heat'}<label>Heat nr<input bind:value={lunchHeat} inputmode="numeric" size="4" /></label>{/if}
-        {#if lunchWhere}<label>Lunchens längd (min)<input bind:value={lunchMinutes} inputmode="numeric" size="4" /></label>{/if}
+      <div class="actions">
         <button class="btn primary" onclick={save}>Spara schemat</button>
         {#if saved}<span class="muted" role="status">{saved}</span>{/if}
       </div>
-      <p class="muted small">Startintervallet är tiden från ett heat till nästa (ett heat = ett åk). Haspatrullen 0 = inga pauser; pausen läggs efter heat {plan.patrolEvery || 'N'}, {plan.patrolEvery ? plan.patrolEvery * 2 : '2N'} … Lunchen ersätter en patrullpaus på samma ställe.</p>
+      <p class="muted small">Startintervallet är tiden från ett heat till nästa (ett heat = ett åk). Haspatrull 0 = inga pauser; pausen läggs efter heat {plan.patrolEvery || 'N'}, {plan.patrolEvery ? plan.patrolEvery * 2 : '2N'} … Lunchen ersätter en patrullpaus på samma ställe.</p>
     </section>
   {/if}
 
@@ -225,8 +234,16 @@
   main { max-width: 1100px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 20px; }
   .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
   h1 { font-size: 28px; } h2 { font-size: 20px; margin-bottom: 6px; }
-  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 8px 0; }
   .small { font-size: 13px; }
+  .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 10px 0; }
+  fieldset { border: 1px solid var(--line-2); border-radius: 10px; padding: 8px 14px 14px; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: start; }
+  legend { font-weight: 700; padding: 0 6px; }
+  fieldset label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 14px; min-width: 0; }
+  fieldset label:has(select) { grid-column: 1 / -1; }
+  fieldset input, fieldset select { width: 100%; box-sizing: border-box; }
+  .unit { display: flex; align-items: center; gap: 6px; font-weight: 400; }
+  .unit input { width: 5em; flex: none; }
+  .actions { display: flex; align-items: center; gap: 12px; margin: 4px 0 8px; }
   .status .big { font-size: 28px; font-weight: 700; color: var(--green); }
   .status .big.late { color: var(--amber); }
   .status .big.early { color: var(--blue); }
