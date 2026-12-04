@@ -49,6 +49,16 @@
   const lateText = (m: number) => (Math.abs(m) < 2 ? 'Enligt schemat' : m > 0 ? `${m} min efter schemat` : `${-m} min före schemat`);
   const t = (min: number | null | undefined) => (min === null || min === undefined ? '' : formatClock(min));
 
+  // Lunchen, om den är vald: tid och var i körordningen.
+  const lunch = $derived(rows.find((r): r is Extract<typeof r, { kind: 'pause' }> => r.kind === 'pause' && r.type === 'lunch') ?? null);
+  const lunchWhereText = $derived.by(() => {
+    if (!lunch || !plan.lunchAt) return '';
+    const slot = slots.find(x => x.heatNo === lunch.beforeHeat);
+    const what = slot ? slotLabel(s, slot) : '';
+    return 'level' in plan.lunchAt ? `före ${LEVELS[plan.lunchAt.level] ?? 'omgången'} (heat ${lunch.beforeHeat})` : `före heat ${lunch.beforeHeat}${what ? ` (${what}, åk ${slot!.runIndex + 1})` : ''}`;
+  });
+  const lunchText = $derived(lunch ? `${t(lunch.at)}–${t(lunch.at + lunch.minutes)}` : '');
+
   // Hålltider per klass och omgång: första heatet i åk 1 och åk 2.
   const holds = $derived.by(() => {
     const out: { key: string; cls: string; round: string; run1?: ScheduledRun; run2?: ScheduledRun }[] = [];
@@ -65,6 +75,9 @@
     }
     return out;
   });
+
+  /** Hålltidsraden som lunchen ligger före. */
+  const lunchBeforeHold = $derived(lunch ? holds.find(h => (h.run1?.heatNo ?? Infinity) >= lunch.beforeHeat)?.key ?? null : null);
 
   // Inställningar.
   let firstStart = $state('10:00');
@@ -159,10 +172,16 @@
     <section>
       <h2>Hålltider per klass och omgång</h2>
       <p class="muted small print-only">Ungefärliga tider. Första start {plan.firstStart}, startintervall {formatInterval(plan.intervalS)}{plan.patrolEvery ? `, haspatrull ${plan.patrolMinutes} min var ${plan.patrolEvery}:e heat` : ''}{rows.some(r => r.kind === 'pause' && r.type === 'lunch') ? `, lunch ${plan.lunchMinutes} min` : ''}.</p>
+      {#if lunch}
+        <p class="lunch-banner"><b>Lunch {lunchText}</b> ({lunch.minutes} min), {lunchWhereText}.{#if (started || late >= 2) && status.next !== null && status.next <= lunch.beforeHeat}<span class="no-print">&nbsp;Prognos {t(lunch.at + status.lateMin)}–{t(lunch.at + lunch.minutes + status.lateMin)}.</span>{/if}</p>
+      {/if}
       <table>
         <thead><tr>{#if multiClass(s)}<th>Klass</th>{/if}<th>Omgång</th><th>Åk 1</th><th>Åk 2</th></tr></thead>
         <tbody>
           {#each holds as h (h.key)}
+            {#if lunch && h.key === lunchBeforeHold}
+              <tr class="lunch"><td colspan={multiClass(s) ? 4 : 3}><b>Lunch {lunchText}</b> ({lunch.minutes} min)</td></tr>
+            {/if}
             <tr>
               {#if multiClass(s)}<td>{h.cls}</td>{/if}
               <td>{h.round}</td>
@@ -181,7 +200,7 @@
         <tbody>
           {#each rows as r}
             {#if r.kind === 'pause'}
-              <tr class="pause"><td></td><td>{t(r.at)}</td><td class="no-print"></td><td colspan="2"><b>{r.type === 'lunch' ? 'Lunch' : 'Haspatrull'}</b> {r.minutes} min</td></tr>
+              <tr class="pause" class:lunch={r.type === 'lunch'}><td></td><td>{t(r.at)}{#if r.type === 'lunch'}–{t(r.at + r.minutes)}{/if}</td><td class="no-print">{#if (started || late >= 2) && status.next !== null && status.next <= r.beforeHeat}{t(r.at + status.lateMin)}{/if}</td><td colspan="2"><b>{r.type === 'lunch' ? 'Lunch' : 'Haspatrull'}</b> {r.minutes} min</td></tr>
             {:else}
               {@const slot = slots.find(x => x.heatNo === r.heatNo)!}
               <tr class:done={done.has(r.heatNo)} class:next={status.next === r.heatNo}>
@@ -211,6 +230,8 @@
   .facts { display: grid; gap: 4px; margin: 8px 0; font-size: 16px; }
   .fc { color: var(--amber); font-size: 13px; }
   tr.pause td { background: var(--bg-2); }
+  tr.lunch td { background: #fff3c4; border-top: 2px solid var(--warn); border-bottom: 2px solid var(--warn); font-size: 17px; }
+  .lunch-banner { border: 2px solid var(--warn); background: #fff3c4; border-radius: 10px; padding: 10px 14px; font-size: 17px; margin: 4px 0 10px; }
   tr.done td { color: var(--muted); }
   tr.next td { background: var(--warn-bg); font-weight: 600; }
   .print-only { display: none; }
@@ -221,6 +242,7 @@
     th, td { padding: 2px 6px; font-size: 11px; }
     tr.done td { color: inherit; }
     tr.next td { background: none; font-weight: normal; }
+    tr.lunch td, .lunch-banner { background: none; font-size: 13px; }
     .all { break-before: page; }
   }
 </style>
