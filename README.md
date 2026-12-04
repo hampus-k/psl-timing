@@ -62,9 +62,9 @@ ställs in under Klocka och skylt (standard: ingen start, röd 1, blå 4).
 
 ## Nätverk
 
-Servern skriver ut sina adresser när den startar. Datorn som kör servern är alltid
-operatör. Andra datorer blir operatör bara med adressen som har `?token=…`,
-annars får de läsa (speaker, resultat).
+Servern skriver ut sina adresser när den startar. Bara datorn som kör servern är
+operatör. Andra datorer ser bara Speaker, Resultat och Tidsschema (utan
+planeringen), och servern nekar alla kommandon som ändrar något från dem.
 
 ## Utveckling av webbklienten
 

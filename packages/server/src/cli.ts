@@ -8,7 +8,6 @@
  * eller i packages/bridge/dist). Klockans anslutning väljs i webbläsaren.
  */
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { networkInterfaces } from 'node:os';
@@ -25,7 +24,6 @@ const { values } = parseArgs({
     data: { type: 'string', default: 'data/tavling.db' },
     port: { type: 'string', default: '8080' },
     web: { type: 'string' },
-    token: { type: 'string' },
     bridge: { type: 'string' },
     'no-bridge': { type: 'boolean', default: false },
     open: { type: 'boolean', default: false },
@@ -39,7 +37,6 @@ mkdirSync(dataDir, { recursive: true });
 const app = new App(null);
 // Tävlingarna ligger i datamappen; en äldre ensam tävlingsfil (--data) läggs in i listan.
 const library = new Library(dataDir, app, resolve(values.data!));
-const token = values.token ?? randomBytes(4).toString('hex');
 const port = Number(values.port);
 
 let bridgeManager: BridgeManager | undefined;
@@ -54,7 +51,7 @@ if (!values['no-bridge']) {
 }
 
 const srv = startServer(app, {
-  port, operatorToken: token,
+  port,
   ...(values.web ? { webRoot: values.web } : {}),
   ...(bridgeManager ? { bridgeManager } : {}),
   ...(displayManager ? { displayManager } : {}),
@@ -74,8 +71,7 @@ srv.http.on('listening', () => {
   console.log(`PSL-tid: ${v.list.length} tävlingar i ${dataDir}. ${open ? `Öppen: ${open.name}` : 'Ingen tävling öppen.'}`);
   console.log(`  Tidtagning (den här datorn): http://localhost:${port}/`);
   for (const a of addrs) {
-    console.log(`  Speaker och resultat:        http://${a}:${port}/#/speaker`);
-    console.log(`  Operatör på annan dator:     http://${a}:${port}/?token=${token}`);
+    console.log(`  Speaker, resultat, schema:   http://${a}:${port}/#/speaker  (andra datorer kan bara läsa)`);
   }
   console.log('Stäng det här fönstret för att avsluta.');
   bridgeManager?.start();

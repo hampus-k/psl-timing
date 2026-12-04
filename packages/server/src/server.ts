@@ -2,9 +2,10 @@
  * HTTP + WebSocket. Serverar webbklienten och pushar läget till alla klienter.
  *
  * Behörighet (enkel, för lokalt nätverk):
- *  - Anslutningar från den egna datorn får vara operatör och brygga.
- *  - Andra datorer blir operatör bara med rätt nyckel (?token=... i adressen),
- *    annars bara läsare (speaker, liveresultat, tavla).
+ *  - Bara anslutningar från den egna datorn (127.0.0.1 eller datorns egen
+ *    adress) får vara operatör och brygga.
+ *  - Andra datorer är alltid läsare: de ser speaker, resultat och tidsschema,
+ *    och servern nekar alla kommandon som ändrar något från dem.
  */
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -23,7 +24,6 @@ export interface ServerOptions {
   /** Katalog med byggd webbklient. */
   webRoot?: string;
   /** Nyckel för operatörer på andra datorer. */
-  operatorToken: string;
   /** Startar och styr bryggan; saknas den väljs klockan inte från webben. */
   bridgeManager?: BridgeManager;
   /** Flera tävlingar; saknas den finns bara den tävling App har. */
@@ -39,9 +39,12 @@ const MIME: Record<string, string> = {
 
 interface Client { ws: WebSocket; role: Role; local: boolean }
 
-export function isLocal(req: IncomingMessage): boolean {
-  const a = req.socket.remoteAddress ?? '';
-  return a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1';
+/** Samma dator som servern: loopback, eller datorns egen adress (t.ex. http://192.168.1.10:8080 på servern). */
+export function isLocal(req: Pick<IncomingMessage, 'socket'>): boolean {
+  const norm = (a: string | undefined) => (a ?? '').replace(/^::ffff:/, '');
+  const remote = norm(req.socket.remoteAddress);
+  if (remote === '127.0.0.1' || remote === '::1') return true;
+  return !!remote && remote === norm(req.socket.localAddress);
 }
 
 export function startServer(app: App, opt: ServerOptions): { http: Server; close: () => Promise<void> } {
@@ -124,9 +127,7 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
   const displayTimer = setInterval(() => { if ((test && Date.now() >= test.until) || displayMode().mode === 'klocka') pushDisplay(); }, 250);
 
   wss.on('connection', (ws, req) => {
-    const url = new URL(req.url ?? '/', 'http://x');
     const local = isLocal(req);
-    const tokenOk = url.searchParams.get('token') === opt.operatorToken;
     const c: Client = { ws, role: 'viewer', local };
     clients.add(c);
     send(c, { type: 'state', state: app.comp.snapshot() });
@@ -144,7 +145,8 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
         case 'hello':
           if (m.role === 'viewer') c.role = 'viewer';
           else if (m.role === 'bridge' && local) c.role = 'bridge';
-          else if (m.role === 'operator' && (local || tokenOk || m.token === opt.operatorToken)) c.role = 'operator';
+          else if (m.role === 'operator' && local) c.role = 'operator';
+          send(c, { type: 'access', role: c.role, local });
           break;
         case 'ping':
           send(c, { type: 'pong', t0: m.t0, serverMs: Date.now() });
@@ -217,6 +219,7 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
         }
         case 'list-ports': {
           const bm = opt.bridgeManager;
+          if (c.role !== 'operator') { send(c, { type: 'ports', id: m.id, ports: [], error: 'Endast operatören' }); break; }
           if (!bm) { send(c, { type: 'ports', id: m.id, ports: [], error: 'Servern styr inte bryggan' }); break; }
           bm.listPorts().then(
             ports => send(c, { type: 'ports', id: m.id, ports }),

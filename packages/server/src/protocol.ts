@@ -2,7 +2,7 @@
  * Meddelanden över WebSocket (JSON).
  *
  * Klient → server
- *   { type: 'hello', role: 'operator' | 'viewer' | 'bridge', token? }
+ *   { type: 'hello', role: 'operator' | 'viewer' | 'bridge' }
  *   { type: 'cmd', id, event }           operatören (event = CompetitionEvent utom 'impulse')
  *   { type: 'time', id, time }           bryggan skickar en klocktid
  *   { type: 'bridge-status', status }    bryggan rapporterar anslutningsläge
@@ -39,7 +39,7 @@ export interface BridgeStatus {
 }
 
 export type ClientMessage =
-  | { type: 'hello'; role: Role; token?: string }
+  | { type: 'hello'; role: Role }
   | { type: 'cmd'; id: number; event: Exclude<CompetitionEvent, { t: 'impulse' }> }
   | { type: 'time'; id: number; time: ClockTime }
   | { type: 'bridge-status'; status: BridgeStatus }
@@ -64,4 +64,6 @@ export type ServerMessage =
   /** Skyltens två rader, skickas vid varje ändring. */
   | { type: 'display'; lines: [string, string]; rows: DisplayRows; bytes: number[]; protocol: 'emit' | 'mall'; test: boolean; pattern?: 'alla' }
   | { type: 'display-config'; config: DisplayConfig | null }
-  | { type: 'display-mode'; mode: DisplayMode };
+  | { type: 'display-mode'; mode: DisplayMode }
+  /** Svar på hello: vilken roll servern gav, och om klienten är på samma dator som servern. */
+  | { type: 'access'; role: Role; local: boolean };

@@ -19,6 +19,8 @@
     live: { title: 'Resultat', view: Live, operator: false },
   } as const;
   type Route = keyof typeof routes;
+  /** Andra datorer än servern kan bara läsa: speaker, resultat och tidsschema. */
+  const PUBLIC: readonly Route[] = ['speaker', 'live', 'schema'];
 
   const read = (): Route => {
     const h = location.hash.replace(/^#\/?/, '') as Route;
@@ -27,8 +29,11 @@
   let route = $state<Route>(read());
   addEventListener('hashchange', () => (route = read()));
 
-  // Operatör om man öppnar tidtagning/startlista; servern avgör behörigheten.
-  const conn = connection(routes[read()].operator ? 'operator' : 'viewer');
+  // Alla ber om att få vara operatör; servern ger det bara till den egna datorn.
+  const conn = connection('operator');
+  const external = $derived(conn.local === false);
+  const visible = $derived(Object.entries(routes).filter(([k]) => !external || PUBLIC.includes(k as Route)));
+  $effect(() => { if (external && !PUBLIC.includes(route)) location.hash = '#/speaker'; });
   const r = $derived(routes[route]);
   const bridgeOk = $derived(conn.bridge?.connected ?? false);
 </script>
@@ -39,7 +44,7 @@
     <span class="comp">{conn.state?.name || 'Ingen tävling'}</span>
   </div>
   <nav aria-label="Vyer">
-    {#each Object.entries(routes) as [key, x]}
+    {#each visible as [key, x]}
       <a href={`#/${key}`} aria-current={route === key ? 'page' : undefined}>{x.title}</a>
     {/each}
   </nav>
@@ -52,7 +57,9 @@
   </div>
 </header>
 
-{#if conn.library && !conn.library.open && route !== 'tavlingar' && route !== 'utrustning'}
+{#if external}
+  {#if conn.library && !conn.library.open}<div class="banner">Ingen tävling är öppen just nu.</div>{/if}
+{:else if conn.library && !conn.library.open && route !== 'tavlingar' && route !== 'utrustning'}
   <div class="banner">Ingen tävling är öppen. <a href="#/tavlingar">Skapa eller öppna en tävling</a>.</div>
 {:else if conn.state?.readonly}
   <div class="banner">Avslutad tävling: den kan visas och skrivas ut men inte ändras. <a href="#/tavlingar">Öppna för ändring under Tävlingar</a>.</div>
@@ -60,7 +67,7 @@
 
 <svelte:head><title>{r.title} · PSL Sundsvalls Slalomklubb</title></svelte:head>
 
-<r.view {conn} />
+{#if !external || PUBLIC.includes(route)}<r.view {conn} />{/if}
 
 <style>
   header { background: var(--ink); color: #fff; padding: 10px 24px; display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: center; justify-content: space-between; }

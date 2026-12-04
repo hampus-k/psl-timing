@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import type { Racer } from '@psl/core';
-import { App, Competition, EventStore, Library, OffsetEstimator, displayLines, displayRows, displayBytes, clockText, DEFAULT_DISPLAY, DEFAULT_CHANNELS, checkChannels, startServer, type ClockTime, type CompetitionEvent, type ServerMessage, type Snapshot } from '../src/index.js';
+import { App, Competition, EventStore, Library, OffsetEstimator, isLocal, displayLines, displayRows, displayBytes, clockText, DEFAULT_DISPLAY, DEFAULT_CHANNELS, checkChannels, startServer, type ClockTime, type CompetitionEvent, type ServerMessage, type Snapshot } from '../src/index.js';
 
 const racers = (n: number): Racer[] =>
   Array.from({ length: n }, (_, i) => ({ id: `r${i + 1}`, bib: i + 1, firstName: `F${i + 1}`, lastName: `E${i + 1}`, club: 'SK' }));
@@ -416,11 +416,22 @@ describe('Skyltens lägen', () => {
   });
 });
 
+describe('Behörighet', () => {
+  it('bara samma dator som servern räknas som lokal', () => {
+    const req = (remoteAddress: string, localAddress: string) => ({ socket: { remoteAddress, localAddress } }) as unknown as Parameters<typeof isLocal>[0];
+    expect(isLocal(req('127.0.0.1', '127.0.0.1'))).toBe(true);
+    expect(isLocal(req('::1', '::1'))).toBe(true);
+    expect(isLocal(req('::ffff:192.168.1.10', '::ffff:192.168.1.10'))).toBe(true);
+    expect(isLocal(req('192.168.1.23', '192.168.1.10'))).toBe(false);
+    expect(isLocal(req('::ffff:192.168.1.23', '::ffff:192.168.1.10'))).toBe(false);
+  });
+});
+
 describe('WebSocket', () => {
   it('bryggan skickar tider, operatören bekräftar, alla får nytt läge', async () => {
     dir = mkdtempSync(join(tmpdir(), 'psl-'));
     const app = new App(new EventStore(join(dir, 'w.db')));
-    const srv = startServer(app, { port: 0, host: '127.0.0.1', operatorToken: 'abc' });
+    const srv = startServer(app, { port: 0, host: '127.0.0.1' });
     await new Promise(r => srv.http.once('listening', r));
     const port = (srv.http.address() as { port: number }).port;
 

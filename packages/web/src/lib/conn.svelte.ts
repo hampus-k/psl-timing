@@ -26,7 +26,12 @@ class Connection {
   error = $state<string | null>(null);
   /** Serverns Date.now() − klientens Date.now(), ms. */
   serverDeltaMs = $state(0);
-  readonly role: 'operator' | 'viewer';
+  /** Rollen klienten bad om; servern avgör (se role). */
+  readonly requested: 'operator' | 'viewer';
+  /** Rollen servern gav. Bara den egna datorn kan vara operatör. */
+  role = $state<'operator' | 'viewer'>('viewer');
+  /** Samma dator som servern? null tills servern svarat. */
+  local = $state<boolean | null>(null);
 
   private ws: WebSocket | null = null;
   private nextId = 1;
@@ -35,19 +40,18 @@ class Connection {
   private retry = 500;
 
   constructor(role: 'operator' | 'viewer') {
-    this.role = role;
+    this.requested = role;
     this.connect();
     setInterval(() => this.ping(), 5000);
   }
 
   private connect(): void {
-    const token = new URLSearchParams(location.search).get('token');
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${location.host}/ws${token ? `?token=${encodeURIComponent(token)}` : ''}`);
+    const ws = new WebSocket(`${proto}://${location.host}/ws`);
     this.ws = ws;
     ws.onopen = () => {
       this.online = true; this.retry = 500; this.bestRtt = Infinity;
-      ws.send(JSON.stringify({ type: 'hello', role: this.role, ...(token ? { token } : {}) }));
+      ws.send(JSON.stringify({ type: 'hello', role: this.requested }));
       for (let i = 0; i < 5; i++) setTimeout(() => this.ping(), i * 200);
     };
     ws.onmessage = ev => this.onMessage(JSON.parse(ev.data as string) as ServerMessage);
@@ -69,6 +73,7 @@ class Connection {
       case 'display': this.display = { lines: m.lines, bytes: m.bytes ?? [], protocol: m.protocol ?? 'mall', test: m.test }; break;
       case 'display-config': this.displayConfig = m.config; break;
       case 'display-mode': this.displayMode = m.mode; break;
+      case 'access': this.role = m.role === 'operator' ? 'operator' : 'viewer'; this.local = m.local; break;
       case 'ports': {
         const w = this.portWaiters.get(m.id);
         this.portWaiters.delete(m.id);

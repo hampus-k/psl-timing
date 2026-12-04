@@ -21,8 +21,9 @@ Kom igång
 Andra datorer och mobiler
 -------------------------
 Adresserna står i det svarta fönstret:
-  Speaker och resultat:     http://<datorns IP>:8080/#/speaker
-  Operatör på annan dator:  adressen med ?token=...
+  Speaker, resultat och tidsschema:  http://<datorns IP>:8080/#/speaker
+Andra datorer och mobiler kan bara läsa. Allt som ändrar tävlingen görs
+på datorn som kör PSL-tid.
 
 Data
 ----
