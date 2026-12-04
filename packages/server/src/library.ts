@@ -25,6 +25,10 @@ export interface CompetitionInfo {
   createdAt: number;
   updatedAt: number;
   status: CompetitionStatus;
+  /** Tävlingsdag "ÅÅÅÅ-MM-DD", backe och arrangerande klubb. */
+  date?: string;
+  venue?: string;
+  club?: string;
   /** Loggfilen, relativt datamappen. */
   file: string;
   /** Antal åkare och körda heat, för listan. */
@@ -39,12 +43,28 @@ export interface LibraryView {
 }
 
 export type LibraryAction =
-  | { op: 'create'; name: string }
+  | ({ op: 'create'; name: string } & CompetitionDetails)
   | { op: 'open'; id: string }
   | { op: 'close' }
   | { op: 'finish' }
   | { op: 'reopen' }
-  | { op: 'rename'; id: string; name: string };
+  | { op: 'rename'; id: string; name: string }
+  /** Ändra datum, backe och klubb (namnet följer tävlingens startlista). */
+  | ({ op: 'details'; id: string } & CompetitionDetails);
+
+export interface CompetitionDetails { date?: string; venue?: string; club?: string }
+
+/** Kontrollera datum, backe och klubb. */
+function details(a: CompetitionDetails): CompetitionDetails {
+  const out: CompetitionDetails = {};
+  if (a.date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(a.date) || Number.isNaN(Date.parse(a.date))) throw new Error('Datumet ska skrivas ÅÅÅÅ-MM-DD');
+    out.date = a.date;
+  }
+  if (a.venue?.trim()) out.venue = a.venue.trim().slice(0, 80);
+  if (a.club?.trim()) out.club = a.club.trim().slice(0, 80);
+  return out;
+}
 
 const BACKUPS = 20;
 
@@ -86,7 +106,7 @@ export class Library {
         if (!name) throw new Error('Ge tävlingen ett namn');
         const id = `${new Date().toISOString().slice(0, 10)}-${randomBytes(3).toString('hex')}`;
         const now = Date.now();
-        const info: CompetitionInfo = { id, name, createdAt: now, updatedAt: now, status: 'aktiv', file: join('tavlingar', `${id}.db`) };
+        const info: CompetitionInfo = { id, name, createdAt: now, updatedAt: now, status: 'aktiv', ...details(a), file: join('tavlingar', `${id}.db`) };
         this.index.list.push(info);
         this.load(info);
         break;
@@ -111,6 +131,15 @@ export class Library {
         const info = this.current();
         info.status = 'aktiv'; info.updatedAt = Date.now();
         this.app.setReadonly(false);
+        break;
+      }
+      case 'details': {
+        const info = this.find(a.id);
+        if (!info) throw new Error('Tävlingen finns inte');
+        const d = details(a);
+        delete info.date; delete info.venue; delete info.club;
+        Object.assign(info, d);
+        info.updatedAt = Date.now();
         break;
       }
       case 'rename': {

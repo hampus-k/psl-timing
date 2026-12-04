@@ -3,11 +3,31 @@
   import type { Checkpoint } from '@psl/server';
   import { racerName, resultText } from '../lib/format';
   import { bracketOf, multiClass } from '../lib/classes';
+  import { longDate } from '../lib/meta';
 
   let { conn }: { conn: Connection } = $props();
   const lib = $derived(conn.library);
   const open = $derived(lib?.list.find(c => c.id === lib.open) ?? null);
   let newName = $state('');
+  const today = () => new Date().toLocaleDateString('sv-SE');
+  const latest = $derived([...(lib?.list ?? [])].sort((a, b) => b.createdAt - a.createdAt)[0]);
+  let newDate = $state(today());
+  let newVenue = $state<string | null>(null);
+  let newClub = $state<string | null>(null);
+  const venueValue = $derived(newVenue ?? latest?.venue ?? 'Södra Berget');
+  const clubValue = $derived(newClub ?? latest?.club ?? 'Sundsvalls Slalomklubb');
+  let editing = $state(false);
+  let eDate = $state(''), eVenue = $state(''), eClub = $state('');
+  function startEdit() {
+    if (!open) return;
+    eDate = open.date ?? ''; eVenue = open.venue ?? ''; eClub = open.club ?? ''; editing = true;
+  }
+  async function saveDetails(e: Event) {
+    e.preventDefault();
+    if (!open) return;
+    await act({ op: 'details', id: open.id, date: eDate, venue: eVenue, club: eClub });
+    if (!conn.error) editing = false;
+  }
   let busy = $state(false);
   let ask = $state<'finish' | null>(null);
 
@@ -43,8 +63,8 @@
 
   async function create(e: Event) {
     e.preventDefault();
-    await act({ op: 'create', name: newName });
-    if (!conn.error) { newName = ''; location.hash = '#/start'; }
+    await act({ op: 'create', name: newName, date: newDate, venue: venueValue, club: clubValue });
+    if (!conn.error) { newName = ''; newDate = today(); newVenue = newClub = null; location.hash = '#/start'; }
   }
 </script>
 
@@ -58,6 +78,17 @@
       {#if open}
         <p class="big"><strong>{open.name}</strong>
           {#if open.status === 'avslutad'}<span class="tag done">Avslutad</span>{:else}<span class="tag">Pågår</span>{/if}</p>
+        <p class="meta">{[open.date ? longDate(open.date) : 'Inget datum', open.venue || 'Ingen backe angiven', open.club || 'Ingen klubb angiven'].join(' · ')}
+          {#if !editing}<button class="btn small" disabled={busy} onclick={startEdit}>Ändra uppgifter</button>{/if}</p>
+        {#if editing}
+          <form class="row" onsubmit={saveDetails}>
+            <label class="field">Datum<input type="date" bind:value={eDate} /></label>
+            <label class="grow">Backe<input bind:value={eVenue} maxlength="80" /></label>
+            <label class="grow">Klubb<input bind:value={eClub} maxlength="80" /></label>
+            <button class="btn primary" type="submit" disabled={busy}>Spara</button>
+            <button class="btn" type="button" onclick={() => (editing = false)}>Avbryt</button>
+          </form>
+        {/if}
         <p class="muted">{open.racers ?? 0} åkare · {open.heatsDone ?? 0} av {open.heatsTotal ?? 0} heat körda · skapad {date(open.createdAt)}</p>
         <div class="row">
           {#if open.status === 'aktiv'}
@@ -126,6 +157,9 @@
       <h2>Ny tävling</h2>
       <form class="row" onsubmit={create}>
         <label class="grow">Namn<input bind:value={newName} placeholder="t.ex. MSR PSL Sundsvall 2027" /></label>
+        <label class="field">Datum<input type="date" bind:value={newDate} /></label>
+        <label class="grow">Backe<input value={venueValue} oninput={e => (newVenue = e.currentTarget.value)} maxlength="80" /></label>
+        <label class="grow">Klubb<input value={clubValue} oninput={e => (newClub = e.currentTarget.value)} maxlength="80" /></label>
         <button class="btn go" type="submit" disabled={busy || !newName.trim()}>Skapa och öppna</button>
       </form>
       {#if open}<p class="muted small">{open.name} stängs och sparas när den nya öppnas.</p>{/if}
@@ -135,11 +169,13 @@
       <h2>Alla tävlingar</h2>
       {#if lib.list.length}
         <table>
-          <thead><tr><th>Namn</th><th>Status</th><th>Åkare</th><th>Heat</th><th>Skapad</th><th>Senast ändrad</th><th></th></tr></thead>
+          <thead><tr><th>Namn</th><th>Datum</th><th>Backe</th><th>Status</th><th>Åkare</th><th>Heat</th><th>Skapad</th><th>Senast ändrad</th><th></th></tr></thead>
           <tbody>
             {#each lib.list as c (c.id)}
               <tr class:current={c.id === lib.open}>
                 <td><strong>{c.name}</strong></td>
+                <td class="tabular">{c.date ?? '–'}</td>
+                <td>{c.venue || '–'}</td>
                 <td>{c.id === lib.open ? 'Öppen · ' : ''}{c.status === 'avslutad' ? 'Avslutad' : 'Pågår'}</td>
                 <td class="tabular">{c.racers ?? '–'}</td>
                 <td class="tabular">{c.heatsTotal ? `${c.heatsDone} av ${c.heatsTotal}` : '–'}</td>
@@ -164,6 +200,8 @@
   .big { font-size: 20px; margin: 0 0 4px; display: flex; gap: 12px; align-items: center; }
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; margin-top: 10px; }
   .row a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+  .field { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+  .meta { margin: 0 0 6px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-weight: 600; }
   .grow { flex: 1; display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
   .tag { font-size: 13px; padding: 2px 10px; border-radius: 999px; background: #e8f8ee; color: var(--green); font-weight: 700; }
   .tag.done { background: var(--line-2); color: var(--ink-2); }

@@ -5,6 +5,7 @@
   import { racerName, secSv } from '../lib/format';
   import { slotLabel, racerById, progress } from '../lib/classes';
   import PrintLogo from '../components/PrintLogo.svelte';
+  import { metaLine, openInfo } from '../lib/meta';
 
   let { conn }: { conn: Connection } = $props();
   const s = $derived(conn.state);
@@ -71,6 +72,7 @@
   <PrintLogo />
   <div class="head">
     <h1>{s?.name}{#if (s?.classes.length ?? 0) > 1 && tab !== 'schema'} · {cls?.name}{/if}</h1>
+    {#if metaLine(openInfo(conn.library))}<p class="compmeta">{metaLine(openInfo(conn.library))}</p>{/if}
     <div class="tabs no-print">
       {#if (s?.classes.length ?? 0) > 1}
         <select bind:value={classId} aria-label="Klass">
@@ -147,6 +149,7 @@
 {/if}
 
 <style>
+  .compmeta { margin: 0; flex-basis: 100%; order: 1; color: var(--ink-2); font-weight: 600; }
   .pad { padding: 24px; }
   main { padding: 24px; max-width: 1600px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
   .head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; align-items: center; }

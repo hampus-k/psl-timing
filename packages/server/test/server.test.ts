@@ -258,6 +258,21 @@ describe('Händelselogg', () => {
 });
 
 describe('Tävlingslista', () => {
+  it('sparar datum, backe och klubb', () => {
+    dir = mkdtempSync(join(tmpdir(), 'psl-'));
+    const app = new App(null);
+    const lib = new Library(dir, app);
+    lib.apply({ op: 'create', name: 'KM', date: '2027-01-16', venue: 'Södra Berget', club: 'Sundsvalls Slalomklubb' });
+    const id = lib.view().open!;
+    expect(lib.view().list[0]).toMatchObject({ date: '2027-01-16', venue: 'Södra Berget', club: 'Sundsvalls Slalomklubb' });
+    lib.apply({ op: 'details', id, date: '2027-01-17', venue: 'Södra Berget', club: '' });
+    expect(lib.view().list[0]).toMatchObject({ date: '2027-01-17' });
+    expect(lib.view().list[0]!.club).toBeUndefined();
+    expect(() => lib.apply({ op: 'details', id, date: '17/1' })).toThrow(/ÅÅÅÅ-MM-DD/);
+    expect(new Library(dir, new App(null)).view().list[0]).toMatchObject({ date: '2027-01-17', venue: 'Södra Berget' });
+    lib.closeAll();
+  });
+
   it('skapar, stänger, öppnar igen och fortsätter; avslutad går bara att läsa', () => {
     dir = mkdtempSync(join(tmpdir(), 'psl-'));
     const app = new App(null);

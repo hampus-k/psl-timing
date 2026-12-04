@@ -9,7 +9,9 @@
     return () => document.body.classList.remove('ranking-print');
   });
 
-  let { mode, title, rule, rankings, prequalText }: {
+  let { mode, title, meta = '', rule, rankings, prequalText }: {
+    /** Datum, backe och klubb. */
+    meta?: string;
     mode: 'list' | 'report';
     title: string;
     rule: RankRule;
@@ -32,6 +34,7 @@
   <PrintLogo />
   <div class="phead">
     <h1>{title || 'Parallellslalom'}</h1>
+    {#if meta}<div class="meta">{meta}</div>{/if}
     <div>{mode === 'list' ? 'Rankinglista för nummerlappar' : 'Rankingrapport'} · {rule === 'msr' ? 'MSR PSL' : 'Standard (efter startnummer)'} · utskriven {printed}</div>
   </div>
 
@@ -109,6 +112,7 @@
     :global(body.ranking-print main) { padding: 0 !important; max-width: none !important; }
     .print-area { display: block; font-size: 11pt; color: #000; }
   }
+  .phead .meta { font-weight: 700; }
   .phead { border-bottom: 2px solid #000; margin-bottom: 10px; padding-bottom: 6px; }
   h1 { font-size: 18pt; }
   h2 { font-size: 14pt; margin: 0; display: inline; }

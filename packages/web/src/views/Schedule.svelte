@@ -1,6 +1,7 @@
 <script lang="ts">
   import { DEFAULT_PLAN, formatClock, formatInterval, getHeat, parseClock, parseInterval, planRows, planStatus, roundCount, type PlanConfig, type ScheduledRun } from '@psl/core';
   import PrintLogo from '../components/PrintLogo.svelte';
+  import { metaLine, openInfo } from '../lib/meta';
   import { bracketOf, multiClass, slotLabel } from '../lib/classes';
   import type { Connection } from '../lib/conn.svelte';
 
@@ -117,6 +118,7 @@
   <PrintLogo />
   <div class="head">
     <h1>Tidsschema{#if s?.name}&nbsp;· {s.name}{/if}</h1>
+    {#if metaLine(openInfo(conn.library))}<p class="compmeta">{metaLine(openInfo(conn.library))}</p>{/if}
     {#if rows.length}<button class="btn small no-print" onclick={() => window.print()}>Skriv ut</button>{/if}
   </div>
 
@@ -219,8 +221,9 @@
 </main>
 
 <style>
+  .compmeta { margin: 0; flex-basis: 100%; order: 1; color: var(--ink-2); font-weight: 600; }
   main { max-width: 1100px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 20px; }
-  .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
   h1 { font-size: 28px; } h2 { font-size: 20px; margin-bottom: 6px; }
   .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 8px 0; }
   .small { font-size: 13px; }

@@ -9,6 +9,7 @@
   import ClassOrder from '../components/ClassOrder.svelte';
   import AddRacer from '../components/AddRacer.svelte';
   import RankingPrint from '../components/RankingPrint.svelte';
+  import { metaLine, openInfo } from '../lib/meta';
   import { tick } from 'svelte';
 
   let { conn }: { conn: Connection } = $props();
@@ -451,8 +452,8 @@
       {:else if conn.state?.classes.length}<span class="muted">Den befintliga tävlingen ersätts.</span>{/if}
     </section>
   {/if}
-  {#if printMode && printFrom === 'server' && serverPrint}<RankingPrint mode={printMode} title={conn.state?.name ?? name} rule={serverPrint.rule} rankings={serverPrint.rankings} prequalText={serverPrint.prequalText} />
-  {:else if printMode}<RankingPrint mode={printMode} title={name} {rule} rankings={rankingsInOrder} {prequalText} />{/if}
+  {#if printMode && printFrom === 'server' && serverPrint}<RankingPrint mode={printMode} meta={metaLine(openInfo(conn.library))} title={conn.state?.name ?? name} rule={serverPrint.rule} rankings={serverPrint.rankings} prequalText={serverPrint.prequalText} />
+  {:else if printMode}<RankingPrint mode={printMode} meta={metaLine(openInfo(conn.library))} title={name} {rule} rankings={rankingsInOrder} {prequalText} />{/if}
   {#if done}<p class="ok" role="status">{done} <a href="#/">Till tidtagningen</a></p>{/if}
   {#if conn.error}<p class="note" role="alert">{conn.error}</p>{/if}
 </main>
