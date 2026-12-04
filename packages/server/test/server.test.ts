@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import type { Racer } from '@psl/core';
-import { App, Competition, EventStore, Library, OffsetEstimator, displayLines, displayRows, startServer, type ClockTime, type CompetitionEvent, type ServerMessage, type Snapshot } from '../src/index.js';
+import { App, Competition, EventStore, Library, OffsetEstimator, displayLines, displayRows, displayBytes, clockText, DEFAULT_DISPLAY, startServer, type ClockTime, type CompetitionEvent, type ServerMessage, type Snapshot } from '../src/index.js';
 
 const racers = (n: number): Racer[] =>
   Array.from({ length: n }, (_, i) => ({ id: `r${i + 1}`, bib: i + 1, firstName: `F${i + 1}`, lastName: `E${i + 1}`, club: 'SK' }));
@@ -373,6 +373,24 @@ describe("Skylt", () => {
     expect(displayRows(c.snapshot())[1].right).toBe('+0,148');
     c.apply({ t: 'arm' });
     expect(displayRows(c.snapshot())[0].right).toBe('RÖD');
+  });
+});
+
+describe('Skyltens lägen', () => {
+  it('heatnummer före start', () => {
+    const c = new Competition();
+    c.apply(setup);
+    const r = displayRows(c.snapshot(), { preStart: 'heat' });
+    expect(r[0]).toEqual({ left: 'HEAT 1', right: 'ÅK 1' });
+    expect(r[1].left).toMatch(/^RÖD \d+  BLÅ \d+$/);
+  });
+  it('klockan byte för byte som SSF Timing', () => {
+    const b = displayBytes({ ...DEFAULT_DISPLAY, emitAddresses: '06,07' }, { kind: 'clock', text: clockText('22:06:16') });
+    const hex = b.map(x => x.toString(16).toUpperCase().padStart(2, '0')).join(' ');
+    expect(hex).toBe('FF 06 A2 D2 00 D3 00 D4 6B 20 20 20 32 32 3A 30 36 3A 31 36 91 FF FF 07 A2 D2 00 D3 00 D4 6B 20 20 20 32 32 3A 30 36 3A 31 36 92 FF');
+  });
+  it('släckt skylt är samma ram som Display På', () => {
+    expect(displayBytes(DEFAULT_DISPLAY, { kind: 'blank' }).slice(-3)).toEqual([0x20, 0xcc, 0xff]);
   });
 });
 

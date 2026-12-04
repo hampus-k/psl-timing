@@ -28,6 +28,20 @@ function racerName(b: Bracket, id: string | null | undefined): string {
 const row = (mark: string, name: string, right: string): DisplayRow => ({ left: `${mark.trim() ? `${mark} ` : ' '}${name}`, right: right.slice(0, EMIT_RIGHT_WIDTH) });
 const text = (left: string, right = ''): DisplayRow => ({ left: left.slice(0, DISPLAY_WIDTH - (right ? EMIT_RIGHT_WIDTH + 1 : 0)), right });
 
+export interface DisplayRowsOptions {
+  /** Före start: namn och bana (standard) eller heatnummer och startnummer. */
+  preStart?: 'banor' | 'heat';
+}
+
+function bibOf(b: Bracket, id: string): string {
+  return id && b.racers[id] ? String(b.racers[id]!.bib) : '';
+}
+
+function heatRows(b: Bracket, slot: { heatNo: number; runIndex: number }, lanes: Record<Lane, string>): DisplayRows {
+  const second = lanes.red && lanes.blue ? `RÖD ${bibOf(b, lanes.red)}  BLÅ ${bibOf(b, lanes.blue)}` : `ENSAMÅK ${bibOf(b, lanes.red || lanes.blue)}`;
+  return [{ left: `HEAT ${slot.heatNo}`, right: `ÅK ${slot.runIndex + 1}` }, text(second)];
+}
+
 function lanesRows(b: Bracket, lanes: Record<Lane, string>): DisplayRows {
   return [
     lanes.red ? row(' ', racerName(b, lanes.red), 'RÖD') : text(''),
@@ -66,7 +80,9 @@ function resultRows(b: Bracket, h: Heat, runIndex: 0 | 1, run: RunRecord): Displ
   return [one('red'), one('blue')];
 }
 
-export function displayRows(s: Snapshot): DisplayRows {
+export function displayRows(s: Snapshot, opt: DisplayRowsOptions = {}): DisplayRows {
+  const before = (b: Bracket, slot: { heatNo: number; runIndex: number }, lanes: Record<Lane, string>) =>
+    opt.preStart === 'heat' ? heatRows(b, slot, lanes) : lanesRows(b, lanes);
   const cur = s.current;
   const bracketOf = (classId: string) => s.classes.find(c => c.id === classId)?.bracket ?? null;
   if (!s.classes.length) return [text(s.name.toUpperCase()), text('')];
@@ -78,7 +94,7 @@ export function displayRows(s: Snapshot): DisplayRows {
       const run: RunRecord = { red: cur.lanes.red, blue: cur.lanes.blue, redResult: v.red, blueResult: v.blue };
       try { return resultRows(b, h, cur.slot.runIndex, run); } catch { /* visa heatet */ }
     }
-    return lanesRows(b, cur.lanes);
+    return before(b, cur.slot, cur.lanes);
   }
   const last = s.recent.find(r => !r.voided);
   if (last) {
@@ -89,7 +105,7 @@ export function displayRows(s: Snapshot): DisplayRows {
       if (run) { try { return resultRows(b, h, last.runIndex, run); } catch { /* nästa heat */ } }
     }
   }
-  if (cur) return lanesRows(bracketOf(cur.slot.classId)!, cur.lanes);
+  if (cur) return before(bracketOf(cur.slot.classId)!, cur.slot, cur.lanes);
   return [text(s.name.toUpperCase()), text('TÄVLINGEN ÄR KLAR')];
 }
 

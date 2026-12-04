@@ -13,7 +13,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import type { App } from './app.js';
 import type { BridgeManager } from './bridge-manager.js';
 import type { Library } from './library.js';
-import { DEFAULT_DISPLAY, displayBytes, type DisplayManager } from './display-manager.js';
+import { DEFAULT_DISPLAY, DEFAULT_MODE, clockText, contentRows, displayBytes, type DisplayContent, type DisplayManager, type DisplayMode } from './display-manager.js';
 import { displayRows, rowsToLines, DISPLAY_WIDTH, type DisplayRows } from './display.js';
 import type { BridgeStatus, ClientMessage, Role, ServerMessage } from './protocol.js';
 
@@ -79,14 +79,38 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
   // Skylten: rader från läget, eller en testtext en stund.
   let test: { lines: [string, string]; until: number; pattern?: 'alla' } | null = null;
   let lastDisplay = '';
+  let memMode: DisplayMode = { ...DEFAULT_MODE };
+  const displayMode = (): DisplayMode => opt.displayManager?.mode ?? memMode;
+  /**
+   * Klockan på skylten: datorns tid, eller tidtagarklockans (samma tid som
+   * tiderna, tid på dygnet i µs) om den valts och är ansluten.
+   */
+  const clockHms = (): string => {
+    const off = displayMode().clock === 'tidtagarklocka' ? app.comp.snapshot().clockOffsetUs : null;
+    let us: number;
+    if (off !== null && off !== undefined) us = Date.now() * 1000 + off;
+    else { const d = new Date(); us = ((d.getHours() * 60 + d.getMinutes()) * 60 + d.getSeconds()) * 1e6; }
+    const s = Math.floor((((us % 86_400e6) + 86_400e6) % 86_400e6) / 1e6);
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`;
+  };
   const displayMsg = (): ServerMessage => {
     const cfg = opt.displayManager?.config ?? DEFAULT_DISPLAY;
-    const make = (rows: DisplayRows, isTest: boolean, pattern?: 'alla'): ServerMessage => ({
-      type: 'display', rows, lines: rowsToLines(rows), bytes: displayBytes(cfg, rows, pattern), protocol: cfg.protocol, test: isTest, ...(pattern ? { pattern } : {}),
-    });
-    if (test && Date.now() < test.until) return make([{ left: test.lines[0], right: '' }, { left: test.lines[1], right: '' }], true, test.pattern);
+    const make = (content: DisplayContent, isTest: boolean): ServerMessage => {
+      const rows = contentRows(content);
+      return { type: 'display', rows, lines: rowsToLines(rows), bytes: displayBytes(cfg, content), protocol: cfg.protocol, test: isTest, ...(content.kind === 'all' ? { pattern: 'alla' as const } : {}) };
+    };
+    if (test && Date.now() < test.until) {
+      return make(test.pattern === 'alla' ? { kind: 'all' } : { kind: 'rows', rows: [{ left: test.lines[0], right: '' }, { left: test.lines[1], right: '' }] }, true);
+    }
     test = null;
-    return make(displayRows(app.comp.snapshot()), false);
+    const mode = displayMode();
+    switch (mode.mode) {
+      case 'klocka': return make({ kind: 'clock', text: clockText(clockHms()) }, false);
+      case 'text': return make({ kind: 'rows', rows: [{ left: mode.text[0], right: '' }, { left: mode.text[1], right: '' }] }, false);
+      case 'slackt': return make({ kind: 'blank' }, false);
+      default: return make({ kind: 'rows', rows: displayRows(app.comp.snapshot(), { preStart: mode.preStart }) }, false);
+    }
   };
   const pushDisplay = () => {
     const m = displayMsg();
@@ -96,7 +120,8 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
     broadcast(m);
   };
   app.onChange(pushDisplay);
-  const displayTimer = setInterval(() => { if (test && Date.now() >= test.until) pushDisplay(); }, 1000);
+  // Klockan och testtextens slut behöver en uppdatering varje sekund.
+  const displayTimer = setInterval(() => { if ((test && Date.now() >= test.until) || displayMode().mode === 'klocka') pushDisplay(); }, 250);
 
   wss.on('connection', (ws, req) => {
     const url = new URL(req.url ?? '/', 'http://x');
@@ -110,6 +135,7 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
     send(c, { type: 'library', view: opt.library?.view() ?? null });
     send(c, displayMsg());
     send(c, { type: 'display-config', config: opt.displayManager?.config ?? null });
+    send(c, { type: 'display-mode', mode: displayMode() });
 
     ws.on('message', raw => {
       let m: ClientMessage;
@@ -158,6 +184,16 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
             () => { send(c, { type: 'ack', id: m.id, ok: true }); broadcast({ type: 'display-config', config: dm.config }); lastDisplay = ''; pushDisplay(); },
             err => send(c, { type: 'ack', id: m.id, ok: false, error: (err as Error).message }),
           );
+          break;
+        }
+        case 'display-mode': {
+          if (c.role !== 'operator') { send(c, { type: 'ack', id: m.id, ok: false, error: 'Endast operatören kan ändra' }); break; }
+          if (opt.displayManager) opt.displayManager.setMode(m.mode);
+          else memMode = { ...DEFAULT_MODE, ...m.mode };
+          test = null;
+          broadcast({ type: 'display-mode', mode: displayMode() });
+          pushDisplay();
+          send(c, { type: 'ack', id: m.id, ok: true });
           break;
         }
         case 'display-test': {

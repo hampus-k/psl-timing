@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { DisplayConfig, PortInfo } from '@psl/server';
   import type { Connection } from '../lib/conn.svelte';
-  import DisplayPreview from './DisplayPreview.svelte';
+  import DisplayControl from './DisplayControl.svelte';
 
   let { conn }: { conn: Connection } = $props();
 
@@ -51,7 +51,7 @@
     <p class="muted">Servern styr inte skylten.</p>
   {:else}
     <p class="muted">Skylten visar heat och banor före start, och vinnaren med marginalen när åket är klart (i åk 2 sammanlagt med påslaget). Ansluts via en USB–RS485/422-adapter.</p>
-    <DisplayPreview {conn} />
+    <DisplayControl {conn} />
     <div class="row">
       <label class="check"><input type="checkbox" bind:checked={enabled} /> Skicka till skylten</label>
       {#if enabled}

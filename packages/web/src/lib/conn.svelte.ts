@@ -6,7 +6,7 @@
  * - Tidssynk mot servern (NTP-liknande ping) så att den rullande tiden blir
  *   rätt även på en mobil eller surfplatta vars klocka går fel.
  */
-import type { CompetitionEvent, ServerMessage, Snapshot, BridgeStatus, ClockConfig, PortInfo, LibraryAction, LibraryView, DisplayConfig } from '@psl/server';
+import type { CompetitionEvent, ServerMessage, Snapshot, BridgeStatus, ClockConfig, PortInfo, LibraryAction, LibraryView, DisplayConfig, DisplayMode } from '@psl/server';
 
 type Cmd = Exclude<CompetitionEvent, { t: 'impulse' }>;
 
@@ -20,6 +20,7 @@ class Connection {
   /** Skyltens två rader just nu, och om det är en testtext. */
   display = $state<{ lines: [string, string]; bytes: number[]; protocol: 'emit' | 'mall'; test: boolean } | null>(null);
   displayConfig = $state<DisplayConfig | null>(null);
+  displayMode = $state<DisplayMode | null>(null);
   private portWaiters = new Map<number, (r: { ports: PortInfo[]; error?: string }) => void>();
   online = $state(false);
   error = $state<string | null>(null);
@@ -67,6 +68,7 @@ class Connection {
       case 'library': this.library = m.view; break;
       case 'display': this.display = { lines: m.lines, bytes: m.bytes ?? [], protocol: m.protocol ?? 'mall', test: m.test }; break;
       case 'display-config': this.displayConfig = m.config; break;
+      case 'display-mode': this.displayMode = m.mode; break;
       case 'ports': {
         const w = this.portWaiters.get(m.id);
         this.portWaiters.delete(m.id);
@@ -109,6 +111,9 @@ class Connection {
     return this.request(id => ({ type: 'display-config', id, config }));
   }
 
+  setDisplayMode(mode: DisplayMode): Promise<void> {
+    return this.request(id => ({ type: 'display-mode', id, mode }));
+  }
   displayTest(lines: [string, string] | null, pattern?: 'alla'): Promise<void> {
     return this.request(id => ({ type: 'display-test', id, lines, ...(pattern ? { pattern } : {}) }));
   }

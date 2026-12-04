@@ -22,7 +22,7 @@ import type { ClockTime, CompetitionEvent } from './events.js';
 import type { Snapshot } from './competition.js';
 import type { ClockConfig, PortInfo } from './bridge-manager.js';
 import type { LibraryAction, LibraryView } from './library.js';
-import type { DisplayConfig } from './display-manager.js';
+import type { DisplayConfig, DisplayMode } from './display-manager.js';
 import type { DisplayRows } from './display.js';
 
 export type Role = 'operator' | 'viewer' | 'bridge';
@@ -49,7 +49,9 @@ export type ClientMessage =
   | { type: 'library'; id: number; action: LibraryAction }
   | { type: 'display-config'; id: number; config: DisplayConfig }
   /** Visa en testtext på skylten i 15 s (tom = sluta). */
-  | { type: 'display-test'; id: number; lines: [string, string] | null; pattern?: 'alla' };
+  | { type: 'display-test'; id: number; lines: [string, string] | null; pattern?: 'alla' }
+  /** Tidtagarens val: tävling, klocka, egen text eller släckt. */
+  | { type: 'display-mode'; id: number; mode: DisplayMode };
 
 export type ServerMessage =
   | { type: 'state'; state: Snapshot }
@@ -61,4 +63,5 @@ export type ServerMessage =
   | { type: 'library'; view: LibraryView | null }
   /** Skyltens två rader, skickas vid varje ändring. */
   | { type: 'display'; lines: [string, string]; rows: DisplayRows; bytes: number[]; protocol: 'emit' | 'mall'; test: boolean; pattern?: 'alla' }
-  | { type: 'display-config'; config: DisplayConfig | null };
+  | { type: 'display-config'; config: DisplayConfig | null }
+  | { type: 'display-mode'; mode: DisplayMode };
