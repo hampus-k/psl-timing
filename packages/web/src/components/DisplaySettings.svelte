@@ -46,11 +46,11 @@
 </script>
 
 <section class="card">
-  <h2>Skylt (t.ex. EMIT 2 × 24 tecken)</h2>
+  <h2>Skylt (EMIT)</h2>
   {#if conn.displayConfig === null}
     <p class="muted">Servern styr inte skylten.</p>
   {:else}
-    <p class="muted">Skylten visar heat och banor före start, och vinnaren med marginalen när åket är klart (i åk 2 sammanlagt med påslaget). Ansluts via en USB–RS485/422-adapter.</p>
+    <p class="muted">Skylten visar namn och bana (eller heatnummer) före start, och vinnaren med marginalen när åket är klart (i åk 2 sammanlagt med påslaget). Under Tidtagning väljer tidtagaren klocka, egen text eller släckt. Ansluts via en USB–RS485/422-adapter.</p>
     <DisplayControl {conn} />
     <div class="row">
       <label class="check"><input type="checkbox" bind:checked={enabled} /> Skicka till skylten</label>

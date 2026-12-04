@@ -6,11 +6,13 @@
   import Speaker from './views/Speaker.svelte';
   import Live from './views/Live.svelte';
   import Competitions from './views/Competitions.svelte';
+  import Equipment from './views/Equipment.svelte';
 
   const routes = {
     tavlingar: { title: 'Tävlingar', view: Competitions, operator: true },
     '': { title: 'Tidtagning', view: Timing, operator: true },
     start: { title: 'Startlista', view: Setup, operator: true },
+    utrustning: { title: 'Klocka och skylt', view: Equipment, operator: true },
     speaker: { title: 'Speaker', view: Speaker, operator: false },
     live: { title: 'Resultat', view: Live, operator: false },
   } as const;
@@ -48,7 +50,7 @@
   </div>
 </header>
 
-{#if conn.library && !conn.library.open && route !== 'tavlingar'}
+{#if conn.library && !conn.library.open && route !== 'tavlingar' && route !== 'utrustning'}
   <div class="banner">Ingen tävling är öppen. <a href="#/tavlingar">Skapa eller öppna en tävling</a>.</div>
 {:else if conn.state?.readonly}
   <div class="banner">Avslutad tävling: den kan visas och skrivas ut men inte ändras. <a href="#/tavlingar">Öppna för ändring under Tävlingar</a>.</div>

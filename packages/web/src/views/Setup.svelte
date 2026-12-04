@@ -6,8 +6,6 @@
   import { importFile, parseRunTime } from '../lib/import';
   import { classesInSeveralFiles, manualEntry, sharedNumbers, startlistToEntries, type ManualInput } from '../lib/roster';
   import { heatName } from '../lib/classes';
-  import ClockSettings from '../components/ClockSettings.svelte';
-  import DisplaySettings from '../components/DisplaySettings.svelte';
   import ClassOrder from '../components/ClassOrder.svelte';
   import AddRacer from '../components/AddRacer.svelte';
   import RankingPrint from '../components/RankingPrint.svelte';
@@ -248,7 +246,7 @@
 </script>
 
 <main>
-  <h1>Startlista och inställningar</h1>
+  <h1>Startlista</h1>
 
   {#if serverPrint && !(hasList && rosterDone)}
     <section class="card">
@@ -458,11 +456,9 @@
       <label>Mål blå bana<input bind:value={chBlue} inputmode="numeric" size="3" /></label>
       {#if conn.state?.classes.length}<button class="btn" onclick={saveChannels}>Spara kanaler</button>{/if}
     </div>
-    <p class="muted">Kanalnumren är de som klockan skickar. Startkanalen behövs bara för rullande åktid. Lämna den tom om start inte är kopplad.</p>
+    <p class="muted">Klockans anslutning och skylten ställs in under <a href="#/utrustning">Klocka och skylt</a>. Kanalnumren är de som klockan skickar. Startkanalen behövs bara för rullande åktid. Lämna den tom om start inte är kopplad.</p>
   </section>
 
-  <ClockSettings {conn} />
-  <DisplaySettings {conn} />
 
   {#if hasList && rosterDone}
     <section class="actions">

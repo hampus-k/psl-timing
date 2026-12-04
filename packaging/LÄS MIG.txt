@@ -15,7 +15,7 @@ Kom igång
 ---------
 1. Gå till Startlista.
 2. Läs in startlistan (CSV eller Excel). Prova gärna exempel\demotävling.csv.
-3. Under Klocka: välj anslutning och port (eller "Simulerad klocka" för att öva).
+3. Under Klocka och skylt: välj anslutning och port (eller "Simulerad klocka" för att öva).
 4. Tryck "Skapa stegen" och gå till Tidtagning.
 
 Andra datorer och mobiler

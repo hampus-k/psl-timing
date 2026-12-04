@@ -67,7 +67,7 @@ export class BridgeManager {
   start(): void {
     this.stopping = false;
     const args = BridgeManager.args(this.config, this.serverUrl);
-    if (!args) { this.log('Ingen klocka vald. Välj anslutning under Startlista → Klocka.'); return; }
+    if (!args) { this.log('Ingen klocka vald. Välj anslutning under Klocka och skylt.'); return; }
     const child = spawn(process.execPath, ['--no-warnings', this.script, ...args], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     this.child = child;
     const pipe = (d: Buffer) => { for (const l of String(d).split(/\r?\n/)) if (l) this.log(`[brygga] ${l}`); };

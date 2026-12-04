@@ -22,7 +22,7 @@ npm run package:win
 Ger `release/PSL-tid-<version>-win-x64.zip` med Node.js inbakat. Packa upp
 var som helst (även på ett USB-minne) och dubbelklicka på `Starta PSL-tid.cmd`.
 Ingen installation, inga administratörsrättigheter. Klocka och port väljs i
-webbläsaren under Startlista → Klocka. En tagg `v*` som pushas till GitHub
+webbläsaren under Klocka och skylt. En tagg `v*` som pushas till GitHub
 bygger zip-filen och lägger den under Releases.
 
 ## Kom igång (utveckling)
@@ -41,7 +41,7 @@ Starta servern (den startar bryggan själv):
 npm run server            # http://localhost:8080
 ```
 
-Välj "Simulerad klocka" under Startlista → Klocka för att prova utan TBox.
+Välj "Simulerad klocka" under Klocka och skylt för att prova utan TBox.
 
 Öppna http://localhost:8080/#/start och läs in `exempel/demotävling.csv` (16 åkare),
 eller välj "Använd exempellista" (8 åkare). Tryck sedan "Skapa stegen".
