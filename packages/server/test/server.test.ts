@@ -452,6 +452,5 @@ describe('BridgeManager', () => {
     expect(BridgeManager.args({ protocol: 'fds-binary' }, url)).toBeNull(); // port saknas
     expect(BridgeManager.args({ protocol: 'fds-binary', port: 'COM3' }, url)).toEqual(['--server', url, '--protocol', 'fds-binary', '--port', 'COM3']);
     expect(BridgeManager.args({ protocol: 'fds-timer', port: 'COM4', baud: 19200 }, url)).toContain('19200');
-    expect(BridgeManager.args({ protocol: 'ble', bleName: 'TBox-1' }, url)).toEqual(['--server', url, '--protocol', 'ble', '--name', 'TBox-1']);
   });
 });

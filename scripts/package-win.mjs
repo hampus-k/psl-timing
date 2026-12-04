@@ -34,15 +34,14 @@ step('Paketerar server och brygga');
 const banner = { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" };
 const common = { bundle: true, platform: 'node', format: 'esm', target: 'node22', banner, logLevel: 'warning', external: ['bufferutil', 'utf-8-validate'] };
 await build({ ...common, entryPoints: [join(root, 'packages/server/dist/cli.js')], outfile: join(out, 'app/server.mjs') });
-await build({ ...common, entryPoints: [join(root, 'packages/bridge/dist/cli.js')], outfile: join(out, 'app/bridge.mjs'), external: [...common.external, 'serialport', '@stoprocent/noble'] });
+await build({ ...common, entryPoints: [join(root, 'packages/bridge/dist/cli.js')], outfile: join(out, 'app/bridge.mjs'), external: [...common.external, 'serialport'] });
 
-step('Installerar drivrutinsmoduler för Windows (serialport, BLE)');
+step('Installerar drivrutinsmoduler för Windows (serialport)');
 const bridgePkg = JSON.parse(readFileSync(join(root, 'packages/bridge/package.json'), 'utf8'));
 writeFileSync(join(out, 'app/package.json'), JSON.stringify({
   name: 'psl-tid-app', private: true, type: 'module',
-  dependencies: { serialport: bridgePkg.dependencies.serialport, '@stoprocent/noble': bridgePkg.optionalDependencies['@stoprocent/noble'] },
+  dependencies: { serialport: bridgePkg.dependencies.serialport },
 }, null, 2));
-// --omit=optional: Linux-delarna av BLE (bluetooth-hci-socket, usb) behövs inte på Windows.
 execSync('npm install --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund --os=win32 --cpu=x64', { cwd: join(out, 'app'), stdio: 'inherit' });
 rmSync(join(out, 'app/package-lock.json'), { force: true });
 // Behåll bara förbyggda binärer för win32-x64.
@@ -56,8 +55,8 @@ const prune = dir => {
 };
 prune(join(out, 'app/node_modules'));
 
-// Behåll bara paket som behövs när programmet körs. patch-package (ett
-// installationsverktyg som noble listar) drar in ett 40-tal paket i onödan.
+// Behåll bara paket som behövs när programmet körs. patch-package är ett
+// installationsverktyg och behövs inte.
 // Färre filer gör zip-filen mindre och uppackningen i Utforskaren säkrare.
 const SKIP = new Set(['patch-package']);
 const appDir = join(out, 'app');
@@ -80,7 +79,7 @@ const visit = dir => {
     if (p) visit(p);
   }
 };
-for (const dep of ['serialport', '@stoprocent/noble']) visit(resolvePkg(dep, appDir));
+for (const dep of ['serialport']) visit(resolvePkg(dep, appDir));
 const sweep = nm => {
   if (!existsSync(nm)) return;
   for (const e of readdirSync(nm)) {

@@ -29,7 +29,7 @@ export type Role = 'operator' | 'viewer' | 'bridge';
 
 export interface BridgeStatus {
   connected: boolean;
-  /** T.ex. "FDS-Binary via COM3" eller "BLE TBox-1234". */
+  /** T.ex. "FDS-Binary via COM3" eller "FDS-Timer via COM5". */
   description: string;
   /** Senaste fel eller varning. */
   message?: string;

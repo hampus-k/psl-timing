@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { encodeFrame, Msg, FrameDecoder, withChecksum, BleMsg } from '@psl/fds';
-import { Bridge, FdsBinaryProtocol, FdsBleProtocol, FdsTimerProtocol, SeqTracker, type ClockTime, type Transport } from '../src/index.js';
+import { encodeFrame, Msg, FrameDecoder, withChecksum } from '@psl/fds';
+import { Bridge, FdsBinaryProtocol, FdsTimerProtocol, SeqTracker, type ClockTime, type Transport } from '../src/index.js';
 
 class FakeTransport implements Transport {
   description = 'fake';
@@ -82,19 +82,6 @@ describe('FDS-Timer', () => {
     t.feed(line.slice(0, 10)); t.feed(line.slice(10));
     expect(out).toHaveLength(1);
     expect(out[0]).toMatchObject({ seq: 42, channel: 3, manual: false });
-  });
-});
-
-describe('FDS BLE', () => {
-  it('loggar in och kvitterar varje tid', async () => {
-    const t = new FakeTransport(); const out: Omit<ClockTime, 'source'>[] = [];
-    const p = new FdsBleProtocol();
-    await p.attach(t, x => out.push(x), () => {});
-    expect(t.written[0]![0]).toBe(BleMsg.LOGIN);
-    const f = new Uint8Array(20); f[0] = 32; f[1] = 5; f[13] = 2; f[14] = 9;
-    t.feed(f);
-    expect(out[0]).toMatchObject({ seq: 9, channel: 2 });
-    expect([...t.written[1]!]).toEqual([1, 5, 0, 0]);
   });
 });
 

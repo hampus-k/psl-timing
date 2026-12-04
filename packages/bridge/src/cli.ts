@@ -5,16 +5,14 @@
  *   psl-bridge --list
  *   psl-bridge --protocol fds-binary --port COM3
  *   psl-bridge --protocol fds-timer --port COM4 --baud 9600
- *   psl-bridge --protocol ble [--name TBox-1234]
  *   psl-bridge --protocol sim [--period 10000]     simulerad klocka för test
  *   psl-bridge --sniff --port COM9 --baud 4800 [--out avlyssning.txt]   avlyssna en port
  *   psl-bridge --display --port COM5 --baud 4800 [--repeat 2000]   skylt (bytes från servern)
  */
 import { parseArgs } from 'node:util';
-import { BleTransport } from './ble.js';
 import { Bridge } from './bridge.js';
 import { ServerLink } from './link.js';
-import { FdsBinaryProtocol, FdsBleProtocol, FdsTimerProtocol } from './protocols.js';
+import { FdsBinaryProtocol, FdsTimerProtocol } from './protocols.js';
 import { SerialTransport } from './serial.js';
 import { SimTransport } from './sim.js';
 import { runDisplay } from './display.js';
@@ -28,7 +26,6 @@ const { values } = parseArgs({
     protocol: { type: 'string', default: 'fds-binary' },
     port: { type: 'string' },
     baud: { type: 'string', default: '9600' },
-    name: { type: 'string', default: '' },
     server: { type: 'string', default: 'ws://127.0.0.1:8080/ws' },
     clock: { type: 'string', default: 'tbox' },
     period: { type: 'string', default: '10000' },
@@ -67,16 +64,12 @@ switch (values.protocol) {
     protocol = values.protocol === 'fds-binary' ? new FdsBinaryProtocol() : new FdsTimerProtocol();
     make = () => new SerialTransport(values.port!, Number(values.baud));
     break;
-  case 'ble':
-    protocol = new FdsBleProtocol();
-    make = () => new BleTransport(values.name!);
-    break;
   case 'sim':
     protocol = new FdsBinaryProtocol();
     make = () => new SimTransport(Number(values.period));
     break;
   default:
-    console.error(`Okänt protokoll ${values.protocol}. Välj fds-binary, fds-timer, ble eller sim.`);
+    console.error(`Okänt protokoll ${values.protocol}. Välj fds-binary, fds-timer eller sim.`);
     process.exit(2);
 }
 

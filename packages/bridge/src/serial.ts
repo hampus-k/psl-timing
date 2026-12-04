@@ -5,7 +5,7 @@
 import type { SerialPort as SerialPortType } from 'serialport';
 import type { Transport } from './types.js';
 
-/** Laddas först när en serieport används, så att sim och BLE fungerar utan serialport. */
+/** Laddas först när en serieport används, så att sim fungerar utan serialport. */
 async function serialport(): Promise<typeof import('serialport')> {
   return import('serialport');
 }

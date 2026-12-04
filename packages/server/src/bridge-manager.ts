@@ -1,22 +1,20 @@
 /**
  * Servern startar och övervakar bryggan som en egen process.
  *
- * Bryggan är fortfarande en separat process (krasch i en USB- eller
- * BLE-drivrutin river inte servern), men operatören behöver aldrig starta den
+ * Bryggan är fortfarande en separat process (krasch i en
+ * USB-drivrutin river inte servern), men operatören behöver aldrig starta den
  * själv: klockans anslutning väljs i webbläsaren och sparas i en inställningsfil.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
-export type ClockProtocol = 'none' | 'fds-binary' | 'fds-timer' | 'ble' | 'sim';
+export type ClockProtocol = 'none' | 'fds-binary' | 'fds-timer' | 'sim';
 
 export interface ClockConfig {
   protocol: ClockProtocol;
   /** Serieport, t.ex. COM3. */
   port?: string;
   baud?: number;
-  /** Del av TBoxens BLE-namn. */
-  bleName?: string;
 }
 
 export interface PortInfo { path: string; label: string }
@@ -41,7 +39,11 @@ export class BridgeManager {
 
   private load(): ClockConfig {
     try {
-      if (existsSync(this.settingsPath)) return { ...DEFAULT, ...(JSON.parse(readFileSync(this.settingsPath, 'utf8')) as { clock?: ClockConfig }).clock };
+      if (existsSync(this.settingsPath)) {
+        const c = { ...DEFAULT, ...(JSON.parse(readFileSync(this.settingsPath, 'utf8')) as { clock?: ClockConfig }).clock };
+        // Bluetooth stöds inte längre (0.8.2); en sparad BLE-inställning blir "ingen klocka".
+        return (['none', 'fds-binary', 'fds-timer', 'sim'] as string[]).includes(c.protocol) ? c : { ...DEFAULT };
+      }
     } catch (err) { this.log(`Kunde inte läsa ${this.settingsPath}: ${(err as Error).message}`); }
     return { ...DEFAULT };
   }
@@ -55,7 +57,6 @@ export class BridgeManager {
     switch (c.protocol) {
       case 'none': return null;
       case 'sim': return [...base, '--protocol', 'sim'];
-      case 'ble': return [...base, '--protocol', 'ble', ...(c.bleName ? ['--name', c.bleName] : [])];
       case 'fds-binary':
       case 'fds-timer':
         if (!c.port) return null;

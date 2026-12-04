@@ -1,13 +1,13 @@
 /**
  * Bryggan: klocka (transport + protokoll) → luckkontroll → server.
- * Återansluter till klockan själv om USB-sladden dras ur eller BLE tappar.
+ * Återansluter till klockan själv om USB-sladden dras ur.
  */
 import { SeqTracker } from './gaps.js';
 import type { ServerLink } from './link.js';
 import type { ClockTime, Protocol, Transport } from './types.js';
 
 export interface BridgeOptions {
-  /** Klockans identitet; samma klocka via USB och BLE ska ha samma id. */
+  /** Klockans identitet; samma klocka ska alltid ha samma id. */
   clockId: string;
   /** Hur länge en lucka får finnas innan nedladdning begärs. */
   graceMs?: number;
@@ -32,7 +32,7 @@ export class Bridge {
     private link: Pick<ServerLink, 'sendTime' | 'setStatus'>,
     private opt: BridgeOptions,
   ) {
-    // FDS-Timer räknar 0–9999, Binary och BLE 16 bitar.
+    // FDS-Timer räknar 0–9999, Binary 16 bitar.
     this.seq = new SeqTracker(protocol.name.startsWith('FDS-Timer') ? 10_000 : 65_536);
     this.log = opt.log ?? console.log;
   }

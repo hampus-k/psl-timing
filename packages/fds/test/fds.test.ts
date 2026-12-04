@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   lrc, encodeFrame, FrameDecoder, parseTimeEvent, Msg, Commands, type BinaryFrame,
   parseTimerLine, withChecksum, cs16, LineSplitter,
-  parseBleTime, BleCommands, US_PER_DAY,
+  US_PER_DAY,
 } from '../src/index.js';
 
 const hex = (s: string) => Uint8Array.from(s.trim().split(/\s+/).map(x => parseInt(x, 16)));
@@ -135,20 +135,3 @@ describe('FDS-Timer (Tag Heuer-läge)', () => {
   });
 });
 
-describe('BLE', () => {
-  it('tolkar meddelande 032 och kvitterar med samma seq', () => {
-    const f = new Uint8Array(20); const dv = new DataView(f.buffer);
-    f[0] = 32; f[1] = 9; f[2] = 0; f[3] = 0;
-    dv.setUint32(4, 45_296, true); dv.setUint16(8, 9466, true);
-    dv.setUint16(10, 250 | (1 << 12), true); f[12] = 4; // 260 µs
-    f[13] = 3; dv.setUint16(14, 100, true); dv.setUint16(16, 7, true); f[18] = 0x20; f[19] = 2;
-    const ev = parseBleTime(f)!;
-    expect(ev.stampUs).toBe(9466 * US_PER_DAY + 45_296_250_260);
-    expect(ev).toMatchObject({ frameSeq: 9, channel: 3, seq: 100, bib: 7, radioRx: 2, input: 2 });
-    expect([...BleCommands.ack(ev.frameSeq)]).toEqual([1, 9, 0, 0]);
-  });
-
-  it('inloggning utan lösenord', () => {
-    expect([...BleCommands.login(1, 0xbeef)]).toEqual([2, 1, 6, 0, 0xef, 0xbe]);
-  });
-});

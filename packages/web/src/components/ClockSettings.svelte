@@ -7,7 +7,6 @@
   let protocol = $state<ClockProtocol>('none');
   let port = $state('');
   let baud = $state('9600');
-  let bleName = $state('');
   let ports = $state<PortInfo[]>([]);
   let portError = $state('');
   let saved = $state('');
@@ -18,7 +17,7 @@
     const c = conn.clock;
     if (!c || filled) return;
     filled = true;
-    protocol = c.protocol; port = c.port ?? ''; baud = String(c.baud ?? 9600); bleName = c.bleName ?? '';
+    protocol = c.protocol; port = c.port ?? ''; baud = String(c.baud ?? 9600);
   });
 
   const serial = $derived(protocol === 'fds-binary' || protocol === 'fds-timer');
@@ -32,7 +31,7 @@
 
   async function save() {
     busy = true; saved = '';
-    const cfg: ClockConfig = { protocol, ...(serial && port ? { port } : {}), ...(protocol === 'fds-timer' ? { baud: Number(baud) } : {}), ...(protocol === 'ble' && bleName ? { bleName } : {}) };
+    const cfg: ClockConfig = { protocol, ...(serial && port ? { port } : {}), ...(protocol === 'fds-timer' ? { baud: Number(baud) } : {}) };
     try { await conn.setClock(cfg); saved = protocol === 'none' ? 'Klockan är bortkopplad.' : 'Sparat. Bryggan startas om med de nya inställningarna.'; }
     catch { /* conn.error */ } finally { busy = false; }
   }
@@ -49,7 +48,6 @@
           <option value="none">Ingen klocka</option>
           <option value="fds-binary">FDS-Binary via USB eller serieport (rekommenderas)</option>
           <option value="fds-timer">Tag Heuer-läge (FDS-Timer) via USB eller serieport</option>
-          <option value="ble">FDS via Bluetooth</option>
           <option value="sim">Simulerad klocka (för test och utbildning)</option>
         </select>
       </label>
@@ -65,15 +63,11 @@
       {#if protocol === 'fds-timer'}
         <label>Baudrate<select bind:value={baud}>{#each ['4800', '9600', '19200', '38400', '57600'] as b}<option>{b}</option>{/each}</select></label>
       {/if}
-      {#if protocol === 'ble'}
-        <label>TBoxens namn (valfritt)<input bind:value={bleName} placeholder="t.ex. TBox-1234" /></label>
-      {/if}
     </div>
     {#if serial && portError}<p class="note">{portError}</p>{/if}
     <p class="muted">
       {#if protocol === 'fds-binary'}Ställ TBoxens USB-port på protokollet FDS-Binary. Baudrate spelar ingen roll för USB.
       {:else if protocol === 'fds-timer'}Ställ TBoxens port på FDS-Timer. Över RS232 måste baudraten vara samma som i TBoxen.
-      {:else if protocol === 'ble'}Stäng av BLE-lösenordet i TBoxen. Datorn behöver Bluetooth 4.0 eller senare.
       {:else if protocol === 'sim'}En låtsasklocka i bryggan skickar en startimpuls och två målgångar ungefär var 10:e sekund.{/if}
     </p>
     <div class="row">

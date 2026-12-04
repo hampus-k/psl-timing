@@ -9,7 +9,7 @@ export interface ClockTime {
   source: string;
 }
 
-/** En byte-ström till klockan: USB/serieport eller BLE. */
+/** En byte-ström till klockan: USB eller serieport. */
 export interface Transport {
   readonly description: string;
   open(): Promise<void>;

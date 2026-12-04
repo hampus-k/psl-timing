@@ -8,9 +8,9 @@ Webbapp på lokalt nätverk där tidtagardatorn är server, med en brygga mot FD
 | Paket | Innehåll |
 |---|---|
 | `packages/core` | Stege, körordning, regler (§ 618), tidtagning av åk och ranking. Alla tider i µs. Inga beroenden. |
-| `packages/fds` | Protokoll för FDS TBox: FDS-Binary (USB/serie), FDS-Timer (Tag Heuer-kompatibelt) och BLE. |
+| `packages/fds` | Protokoll för FDS TBox: FDS-Binary (USB/serie) och FDS-Timer (Tag Heuer-kompatibelt). |
 | `packages/server` | Händelselogg i SQLite (`node:sqlite`), tävlingsläge, HTTP och WebSocket. |
-| `packages/bridge` | Brygga klocka → server: serieport/USB (DTR sätts), BLE, luckdetektering med nedladdning, simulerad klocka. |
+| `packages/bridge` | Brygga klocka → server: serieport/USB (DTR sätts), luckdetektering med nedladdning, simulerad klocka. |
 | `packages/web` | Svelte-klient: tidtagning, startlista, speaker, stege och resultatlista. |
 
 ## Färdigt paket för Windows
@@ -55,7 +55,6 @@ Normalt startar servern bryggan. Den kan också köras fristående (då med `--n
 npm run bridge -- --list                                # visa serieportar
 npm run bridge -- --protocol fds-binary --port COM3     # FDS-Binary via USB (rekommenderas)
 npm run bridge -- --protocol fds-timer --port COM3      # Tag Heuer-läget
-npm run bridge -- --protocol ble --name TBox            # Bluetooth, kräver @stoprocent/noble
 ```
 
 Klockan måste stå i samma protokoll som bryggan. Kanaler för start och mål

@@ -3,7 +3,7 @@
  *
  * Grundregel: ordningen bestäms ALLTID av tidsstämpeln från klockan, aldrig
  * av i vilken ordning paketen kommer fram. Två nästan samtidiga målgångar kan
- * komma fram i omvänd ordning (radio, USB-buffring, BLE) och det ska inte
+ * komma fram i omvänd ordning (radio, USB-buffring) och det ska inte
  * påverka resultatet.
  *
  * Skriven utan beroenden och med enkel tillståndsmodell så att den kan portas
