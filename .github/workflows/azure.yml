@@ -1,0 +1,27 @@
+name: Publicera i Azure
+
+# Körs för hand: Actions → "Publicera i Azure" → Run workflow.
+# Kräver (se docs/azure.md):
+#   variabel  AZURE_WEBAPP_NAME              t.ex. sslk-psl
+#   hemlighet AZURE_WEBAPP_PUBLISH_PROFILE   publiceringsprofilen från Azure-portalen
+on:
+  workflow_dispatch:
+
+jobs:
+  publicera:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: node scripts/package-azure.mjs --no-build
+      - name: Packa upp för publicering
+        run: mkdir publicera && cd publicera && unzip -q ../release/PSL-tid-*-azure.zip
+      - uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: publicera

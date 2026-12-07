@@ -32,7 +32,7 @@ mkdirSync(join(out, 'app'), { recursive: true });
 step('Paketerar server och brygga');
 // ws m.fl. använder require(); ge ESM-paketet en riktig require.
 const banner = { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" };
-const common = { bundle: true, platform: 'node', format: 'esm', target: 'node22', banner, logLevel: 'warning', external: ['bufferutil', 'utf-8-validate'] };
+const common = { bundle: true, platform: 'node', format: 'esm', target: 'node22', banner, logLevel: 'warning', external: ['bufferutil', 'utf-8-validate'], define: { 'process.env.PSL_VERSION': JSON.stringify(pkg.version) } };
 await build({ ...common, entryPoints: [join(root, 'packages/server/dist/cli.js')], outfile: join(out, 'app/server.mjs') });
 await build({ ...common, entryPoints: [join(root, 'packages/bridge/dist/cli.js')], outfile: join(out, 'app/bridge.mjs'), external: [...common.external, 'serialport'] });
 

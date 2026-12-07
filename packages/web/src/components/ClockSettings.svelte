@@ -40,7 +40,9 @@
 <section class="card">
   <h2>Klocka</h2>
   {#if conn.clock === null}
-    <p class="muted">Servern startar inte bryggan själv. Starta den med <code>npm run bridge</code>.</p>
+    {#if conn.cloud}<p class="muted">Tidtagarstationen är inte ansluten. Starta den på tidtagardatorn (se ovan).</p>{:else}
+      <p class="muted">Servern startar inte bryggan själv. Starta den med <code>npm run bridge</code>.</p>
+    {/if}
   {:else}
     <div class="row">
       <label>Anslutning

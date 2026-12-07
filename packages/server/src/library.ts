@@ -14,6 +14,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import type { App } from './app.js';
+import { newStationKey } from './auth.js';
 import { EventStore } from './store.js';
 
 export type CompetitionStatus = 'aktiv' | 'avslutad';
@@ -35,6 +36,8 @@ export interface CompetitionInfo {
   racers?: number;
   heatsDone?: number;
   heatsTotal?: number;
+  /** Molnläge: nyckeln som tidtagarstationen ansluter med. Visas bara för inloggade. */
+  stationKey?: string;
 }
 
 export interface LibraryView {
@@ -75,6 +78,8 @@ export class Library {
   private readonly indexPath: string;
   private store: EventStore | null = null;
   private listeners = new Set<() => void>();
+  /** Anropas med kopian efter varje säkerhetskopia (t.ex. uppladdning till Azure Blob). */
+  onBackup: ((info: CompetitionInfo, file: string) => void) | null = null;
 
   constructor(private readonly dataDir: string, private readonly app: App, legacyFile?: string) {
     mkdirSync(join(dataDir, 'tavlingar'), { recursive: true });
@@ -91,7 +96,38 @@ export class Library {
   }
 
   view(): LibraryView {
-    return { open: this.index.open, list: [...this.index.list].sort((a, b) => b.updatedAt - a.updatedAt) };
+    return {
+      open: this.index.open,
+      list: [...this.index.list].sort((a, b) => b.updatedAt - a.updatedAt).map(({ stationKey: _, ...c }) => c),
+    };
+  }
+
+  /** Den öppna tävlingens nyckel för tidtagarstationen (skapas vid behov). */
+  stationKey(): string | null {
+    const info = this.index.open ? this.find(this.index.open) : undefined;
+    if (!info) return null;
+    if (!info.stationKey) { info.stationKey = newStationKey(); this.save(); }
+    return info.stationKey;
+  }
+
+  /** Ny nyckel för den öppna tävlingen (den gamla slutar gälla). */
+  newStationKey(): string {
+    const info = this.current();
+    info.stationKey = newStationKey();
+    this.save();
+    this.emit();
+    return info.stationKey;
+  }
+
+  /** Den öppna tävlingen, för säkerhetskopior. */
+  openInfo(): CompetitionInfo | null {
+    return (this.index.open && this.find(this.index.open)) || null;
+  }
+
+  /** Ta en säkerhetskopia nu (t.ex. när tävlingen avslutas). */
+  backupNow(): void {
+    const info = this.openInfo();
+    if (info) this.backup(info);
   }
 
   onChange(fn: () => void): () => void {
@@ -125,6 +161,7 @@ export class Library {
         const info = this.current();
         info.status = 'avslutad'; info.updatedAt = Date.now();
         this.app.setReadonly(true);
+        this.backup(info);
         break;
       }
       case 'reopen': {
@@ -218,7 +255,9 @@ export class Library {
       const dir = join(this.dataDir, 'tavlingar', 'sakerhetskopior', info.id);
       mkdirSync(dir, { recursive: true });
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-      this.store.backup(join(dir, `${stamp}.db`));
+      const file = join(dir, `${stamp}.db`);
+      this.store.backup(file);
+      this.onBackup?.(info, file);
       const files = readdirSync(dir).filter(f => f.endsWith('.db')).sort();
       for (const f of files.slice(0, Math.max(0, files.length - BACKUPS))) rmSync(join(dir, f), { force: true });
     } catch (err) {
@@ -239,6 +278,9 @@ export class Library {
     });
     this.index.open = this.index.list[0]!.id;
   }
+
+  /** Listfilen tavlingar.json (följer med i säkerhetskopian i molnet). */
+  get indexFile(): string { return this.indexPath; }
 
   private save(): void {
     const tmp = `${this.indexPath}.tmp`;

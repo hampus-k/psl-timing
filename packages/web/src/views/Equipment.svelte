@@ -2,6 +2,7 @@
   import ChannelSettings from '../components/ChannelSettings.svelte';
   import ClockSettings from '../components/ClockSettings.svelte';
   import DisplaySettings from '../components/DisplaySettings.svelte';
+  import StationSettings from '../components/StationSettings.svelte';
   import type { Connection } from '../lib/conn.svelte';
 
   /* Klocka och skylt: datorns utrustning, gäller alla tävlingar. */
@@ -10,7 +11,12 @@
 
 <main>
   <h1>Klocka och skylt</h1>
-  <p class="muted">Inställningarna hör till den här datorn och gäller alla tävlingar.</p>
+  {#if conn.cloud}
+    <p class="muted">Klocka och skylt sitter på tidtagardatorn. Inställningarna sparas där och gäller alla tävlingar.</p>
+    <StationSettings {conn} />
+  {:else}
+    <p class="muted">Inställningarna hör till den här datorn och gäller alla tävlingar.</p>
+  {/if}
   <ClockSettings {conn} />
   <ChannelSettings {conn} />
   <DisplaySettings {conn} />

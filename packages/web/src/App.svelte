@@ -8,6 +8,7 @@
   import Competitions from './views/Competitions.svelte';
   import Equipment from './views/Equipment.svelte';
   import Schedule from './views/Schedule.svelte';
+  import Login from './views/Login.svelte';
 
   const routes = {
     tavlingar: { title: 'Tävlingar', view: Competitions, operator: true },
@@ -17,10 +18,11 @@
     schema: { title: 'Tidsschema', view: Schedule, operator: false },
     speaker: { title: 'Speaker', view: Speaker, operator: false },
     live: { title: 'Resultat', view: Live, operator: false },
+    'logga-in': { title: 'Logga in', view: Login, operator: false },
   } as const;
   type Route = keyof typeof routes;
   /** Andra datorer än servern kan bara läsa: speaker, resultat och tidsschema. */
-  const PUBLIC: readonly Route[] = ['speaker', 'live', 'schema'];
+  const PUBLIC: readonly Route[] = ['speaker', 'live', 'schema', 'logga-in'];
 
   const read = (): Route => {
     const h = location.hash.replace(/^#\/?/, '') as Route;
@@ -29,10 +31,13 @@
   let route = $state<Route>(read());
   addEventListener('hashchange', () => (route = read()));
 
-  // Alla ber om att få vara operatör; servern ger det bara till den egna datorn.
+  // Alla ber om att få vara operatör; servern ger det bara till den egna datorn
+  // (lokalt läge) eller till inloggade tidtagare (molnläge).
   const conn = connection('operator');
-  const external = $derived(conn.local === false);
-  const visible = $derived(Object.entries(routes).filter(([k]) => !external || PUBLIC.includes(k as Route)));
+  const external = $derived(conn.cloud ? conn.role !== 'operator' : conn.local === false);
+  // Inloggningen syns i menyn bara i molnläge, och bara för den som inte är inloggad.
+  const visible = $derived(Object.entries(routes).filter(([k]) =>
+    k === 'logga-in' ? conn.cloud === true && !conn.user : !external || PUBLIC.includes(k as Route)));
   $effect(() => { if (external && !PUBLIC.includes(route)) location.hash = '#/speaker'; });
   const r = $derived(routes[route]);
   const bridgeOk = $derived(conn.bridge?.connected ?? false);
@@ -54,6 +59,10 @@
       <span class="dot" class:ok={bridgeOk} class:warn={!!conn.bridge?.missing?.length}></span>
       <span title={conn.bridge?.message ?? ''}>{conn.bridge ? conn.bridge.description : 'Ingen klocka'}</span>
     {/if}
+    {#if conn.cloud && conn.user}
+      <a class="user" href="#/logga-in" title="Konto">{conn.user.name}</a>
+      <button class="logout" onclick={() => conn.logout()}>Logga ut</button>
+    {/if}
   </div>
 </header>
 
@@ -67,7 +76,8 @@
 
 <svelte:head><title>{r.title} · PSL Sundsvalls Slalomklubb</title></svelte:head>
 
-{#if !external || PUBLIC.includes(route)}<r.view {conn} />{/if}
+<!-- Vyer som ändrar visas först när servern sagt vem man är. -->
+{#if PUBLIC.includes(route) || (conn.cloud !== null && !external)}<r.view {conn} />{/if}
 
 <style>
   header { background: var(--ink); color: #fff; padding: 10px 24px; display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: center; justify-content: space-between; }
@@ -81,6 +91,9 @@
   .dot { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; display: inline-block; }
   .dot.ok { background: #34d399; }
   .dot.warn { background: var(--warn); }
+  .user { color: #fff; font-weight: 600; margin-left: 8px; }
+  .logout { background: none; border: 1px solid #5b6577; color: #d5dbe5; border-radius: 6px; padding: 4px 10px; font-size: 13px; }
+  @media print { .logout, .user { display: none; } }
   .banner { background: #fff4d6; border-bottom: 1px solid #f0c75e; color: #5c3d00; padding: 10px 24px; font-weight: 600; }
   @media print { .banner { display: none; } }
 </style>

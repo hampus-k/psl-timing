@@ -66,6 +66,25 @@ Servern skriver ut sina adresser när den startar. Bara datorn som kör servern 
 operatör. Andra datorer ser bara Speaker, Resultat och Tidsschema (utan
 planeringen), och servern nekar alla kommandon som ändrar något från dem.
 
+## Molnläge (Azure) och tidtagarstation
+
+Samma kodbas kan också köras som webbplats, t.ex. i Azure App Service, medan
+tidtagardatorn bara kör klocka och skylt. Det lokala läget ovan är oförändrat.
+
+```
+npm run cloud      # servern i molnläge (PSL_ADMIN_PASSWORD, PSL_DATA, PSL_BACKUP_URL)
+npm run station -- --url http://localhost:8080 --key ABCD-EFGH-JKLM-NPQR
+npm run package:azure   # release/PSL-tid-<version>-azure.zip
+```
+
+- Publik läsning (speaker, resultat, tidsschema) utan inloggning; allt som
+  ändrar kräver ett konto. Admin skapas från `PSL_ADMIN_PASSWORD`.
+- Tidtagarstationen ansluter utgående med tävlingens stationsnyckel,
+  buffrar klocktider på disk och skickar dem när förbindelsen finns.
+- Kopior av händelseloggen till Azure Blob efter varje heat (`PSL_BACKUP_URL`).
+
+Steg för steg: [docs/azure.md](docs/azure.md).
+
 ## Utveckling av webbklienten
 
 ```

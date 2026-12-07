@@ -1,7 +1,7 @@
 {
   "name": "psl-timing",
   "private": true,
-  "version": "0.9.4",
+  "version": "0.10.0",
   "description": "Tidtagning för parallellslalom (PSL) enligt SSF:s alpina tävlingsregler § 618",
   "workspaces": [
     "packages/*"
@@ -14,7 +14,10 @@
     "bridge": "node packages/bridge/dist/cli.js",
     "demo": "node packages/bridge/dist/cli.js --protocol sim",
     "dev:web": "npm run dev -w @psl/web",
-    "package:win": "node scripts/package-win.mjs"
+    "package:win": "node scripts/package-win.mjs",
+    "package:azure": "node scripts/package-azure.mjs",
+    "station": "node packages/server/dist/cli.js --station --bridge packages/bridge/dist/cli.js",
+    "cloud": "node packages/server/dist/cli.js --cloud --web packages/web/dist"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

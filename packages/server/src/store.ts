@@ -8,11 +8,18 @@ import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import type { CompetitionEvent, StoredEvent } from './events.js';
 
 export class EventStore {
+  /**
+   * Molnläge: filen ligger på en nätverksdisk (Azure App Service /home är
+   * SMB/CIFS). Med locking_mode=EXCLUSIVE före WAL använder SQLite inget delat
+   * minne och låser filen en gång; bara den här processen skriver ändå.
+   */
+  static exclusive = false;
   private db: DatabaseSync;
   private insert: StatementSync;
 
   constructor(path: string) {
     this.db = new DatabaseSync(path);
+    if (EventStore.exclusive) this.db.exec('PRAGMA locking_mode = EXCLUSIVE;');
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = FULL;
