@@ -6,7 +6,7 @@
  * - Tidssynk mot servern (NTP-liknande ping) så att den rullande tiden blir
  *   rätt även på en mobil eller surfplatta vars klocka går fel.
  */
-import type { CompetitionEvent, ServerMessage, Snapshot, BridgeStatus, ClockConfig, PortInfo, LibraryAction, LibraryView, DisplayConfig, DisplayMode } from '@psl/server';
+import type { CompetitionEvent, ServerMessage, Snapshot, BridgeStatus, ClockConfig, PortInfo, LibraryAction, LibraryView, DisplayConfig, DisplayMode, Session, StationStatus } from '@psl/server';
 
 type Cmd = Exclude<CompetitionEvent, { t: 'impulse' }>;
 
@@ -32,6 +32,12 @@ class Connection {
   role = $state<'operator' | 'viewer'>('viewer');
   /** Samma dator som servern? null tills servern svarat. */
   local = $state<boolean | null>(null);
+  /** Molnläge (inloggning krävs för att ändra)? null tills servern svarat. */
+  cloud = $state<boolean | null>(null);
+  /** Inloggad tidtagare i molnläge. */
+  user = $state<Session | null>(null);
+  /** Molnläge: tidtagarstationen (klocka och skylt på tidtagardatorn). */
+  station = $state<StationStatus | null>(null);
 
   private ws: WebSocket | null = null;
   private nextId = 1;
@@ -73,7 +79,12 @@ class Connection {
       case 'display': this.display = { lines: m.lines, bytes: m.bytes ?? [], protocol: m.protocol ?? 'mall', test: m.test }; break;
       case 'display-config': this.displayConfig = m.config; break;
       case 'display-mode': this.displayMode = m.mode; break;
-      case 'access': this.role = m.role === 'operator' ? 'operator' : 'viewer'; this.local = m.local; break;
+      case 'access':
+        this.role = m.role === 'operator' ? 'operator' : 'viewer'; this.local = m.local;
+        this.cloud = m.cloud ?? false; this.user = m.user ?? null;
+        for (const w of this.accessWaiters.splice(0)) w();
+        break;
+      case 'station': this.station = m.status; break;
       case 'ports': {
         const w = this.portWaiters.get(m.id);
         this.portWaiters.delete(m.id);
@@ -153,6 +164,37 @@ class Connection {
       this.error = (e as Error).message;
       throw e;
     }
+  }
+
+  /** Ny förbindelse, t.ex. efter inloggning (kakan följer med). */
+  private accessWaiters: (() => void)[] = [];
+  /** Ny förbindelse; löses när servern sagt vilken roll klienten fått (högst 5 s). */
+  reconnect(): Promise<void> {
+    const done = new Promise<void>(r => { this.accessWaiters.push(r); setTimeout(r, 5000); });
+    this.retry = 50; this.ws?.close();
+    return done;
+  }
+
+  /** Molnläge: logga in. Kastar med serverns felmeddelande. */
+  async login(name: string, password: string): Promise<void> {
+    const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, password }) });
+    const b = await r.json().catch(() => ({})) as { error?: string };
+    if (!r.ok) throw new Error(b.error ?? `Fel ${r.status}`);
+    await this.reconnect();
+  }
+
+  async logout(): Promise<void> {
+    await fetch('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    this.user = null; this.role = 'viewer';
+    await this.reconnect();
+  }
+
+  /** Molnläge: anrop till servern med inloggningen. */
+  async api<T>(path: string, body?: unknown): Promise<T> {
+    const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const b = await r.json().catch(() => ({})) as T & { error?: string };
+    if (!r.ok) throw new Error(b.error ?? `Fel ${r.status}`);
+    return b;
   }
 
   /** Klockans aktuella tid i µs, uppskattad lokalt (för rullande tid). */

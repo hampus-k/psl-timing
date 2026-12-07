@@ -17,6 +17,14 @@
  *   { type: 'pong', t0, serverMs }       tidssynk
  *   { type: 'bridge', status }
  *   { type: 'library', view }            tävlingslistan och vilken som är öppen
+ *
+ * Molnläge, tidtagarstationen (se station-hub.ts och station.ts)
+ *   → { type: 'hello', role: 'station', key }    nyckeln för den öppna tävlingen
+ *   → { type: 'time' | 'bridge-status' }         som bryggan
+ *   → { type: 'station-config', clock, display } utrustningens inställningar
+ *   ← { type: 'station-rpc', id, op, config? }   ändra inställning eller lista portar
+ *   → { type: 'station-reply', id, ok, ports? }
+ *   ← { type: 'display', bytes }                 skyltens bytes
  */
 import type { ClockTime, CompetitionEvent } from './events.js';
 import type { Snapshot } from './competition.js';
@@ -24,8 +32,10 @@ import type { ClockConfig, PortInfo } from './bridge-manager.js';
 import type { LibraryAction, LibraryView } from './library.js';
 import type { DisplayConfig, DisplayMode } from './display-manager.js';
 import type { DisplayRows } from './display.js';
+import type { Session } from './auth.js';
+import type { StationMessage, StationRequest, StationStatus } from './station-hub.js';
 
-export type Role = 'operator' | 'viewer' | 'bridge';
+export type Role = 'operator' | 'viewer' | 'bridge' | 'station';
 
 export interface BridgeStatus {
   connected: boolean;
@@ -39,7 +49,10 @@ export interface BridgeStatus {
 }
 
 export type ClientMessage =
-  | { type: 'hello'; role: Role }
+  | { type: 'hello'; role: Exclude<Role, 'station'> }
+  /** Molnläge: tidtagarstationen ansluter med den öppna tävlingens nyckel. */
+  | { type: 'hello'; role: 'station'; key: string; version?: string }
+  | StationMessage
   | { type: 'cmd'; id: number; event: Exclude<CompetitionEvent, { t: 'impulse' }> }
   | { type: 'time'; id: number; time: ClockTime }
   | { type: 'bridge-status'; status: BridgeStatus }
@@ -65,5 +78,11 @@ export type ServerMessage =
   | { type: 'display'; lines: [string, string]; rows: DisplayRows; bytes: number[]; protocol: 'emit' | 'mall'; test: boolean; pattern?: 'alla' }
   | { type: 'display-config'; config: DisplayConfig | null }
   | { type: 'display-mode'; mode: DisplayMode }
-  /** Svar på hello: vilken roll servern gav, och om klienten är på samma dator som servern. */
-  | { type: 'access'; role: Role; local: boolean };
+  /**
+   * Svar på hello: vilken roll servern gav, om klienten är på samma dator som
+   * servern, om servern kör i molnläge och vem som är inloggad.
+   */
+  | { type: 'access'; role: Role; local: boolean; cloud?: boolean; user?: Session | null; error?: string }
+  /** Molnläge, till inloggade: tidtagarstationens läge (null = servern har ingen station). */
+  | { type: 'station'; status: StationStatus | null }
+  | StationRequest;

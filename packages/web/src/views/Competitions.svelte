@@ -4,6 +4,7 @@
   import { racerName, resultText } from '../lib/format';
   import { bracketOf, multiClass } from '../lib/classes';
   import { longDate } from '../lib/meta';
+  import Accounts from '../components/Accounts.svelte';
 
   let { conn }: { conn: Connection } = $props();
   const lib = $derived(conn.library);
@@ -192,6 +193,7 @@
     </section>
   {/if}
   {#if conn.error}<p class="note" role="alert">{conn.error}</p>{/if}
+  {#if conn.cloud && conn.user?.role === 'admin'}<Accounts {conn} />{/if}
 </main>
 
 <style>

@@ -9,3 +9,6 @@ export * from './display-manager.js';
 export * from './app.js';
 export * from './server.js';
 export * from './bridge-manager.js';
+export * from './auth.js';
+export * from './station-hub.js';
+export * from './blob.js';

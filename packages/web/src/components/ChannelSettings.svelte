@@ -39,7 +39,9 @@
 <section class="card">
   <h2>Kanaler</h2>
   {#if conn.clock === null}
-    <p class="muted">Servern styr inte bryggan; kanalerna ställs in i tävlingen.</p>
+    {#if conn.cloud}<p class="muted">Tidtagarstationen är inte ansluten. Starta den på tidtagardatorn (se ovan).</p>{:else}
+      <p class="muted">Servern styr inte bryggan; kanalerna ställs in i tävlingen.</p>
+    {/if}
   {:else}
     <div class="row">
       <label>Startkanal<input bind:value={chStart} inputmode="numeric" size="3" /></label>
