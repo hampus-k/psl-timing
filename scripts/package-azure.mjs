@@ -50,23 +50,26 @@ process.env.PSL_MODE = 'cloud';
 import('./server.mjs');
 `);
 writeFileSync(join(out, 'web.config'), `<?xml version="1.0" encoding="utf-8"?>
-<!-- Bara för App Service på Windows. På Linux används inte filen. -->
+<!-- App Service på Windows: IIS skickar allt till Node via iisnode. På Linux används inte filen. -->
 <configuration>
   <system.webServer>
+    <!-- Node sköter WebSocket själv; IIS:s egen WebSocket-modul måste vara av. -->
     <webSocket enabled="false" />
     <handlers>
       <add name="iisnode" path="iisnode.cjs" verb="*" modules="iisnode" />
     </handlers>
     <rewrite>
       <rules>
-        <rule name="psl">
+        <rule name="psl" stopProcessing="true">
           <match url=".*" />
           <action type="Rewrite" url="iisnode.cjs" />
         </rule>
       </rules>
     </rewrite>
-    <iisnode nodeProcessCountPerApplication="1" loggingEnabled="true" nodeProcessCommandLine="node.exe --no-warnings" />
-    <security><requestFiltering><hiddenSegments><add segment="data" /></hiddenSegments></requestFiltering></security>
+    <!-- Låt serverns egna svar (t.ex. 401 vid fel lösenord) gå igenom oförändrade. -->
+    <httpErrors existingResponse="PassThrough" />
+    <!-- En process: tävlingens läge finns i minnet. Starta inte om när datafiler ändras. -->
+    <iisnode nodeProcessCountPerApplication="1" loggingEnabled="true" watchedFiles="web.config;iisnode.cjs;server.mjs" />
   </system.webServer>
 </configuration>
 `);

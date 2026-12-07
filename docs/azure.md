@@ -34,10 +34,11 @@ datorkraft, och PSL-tid använder mycket lite).
 
 Öppna ASP-Bytesmarknad i portalen och titta på **Översikt**:
 
-- **Operativsystem**: Linux rekommenderas. Windows fungerar också (paketet har
-  `web.config` för iisnode) men är inte provat. En plan kan bara ha appar
-  med samma operativsystem.
-- **Prisnivå**: minst **Basic (B1)**. Free och Shared saknar hanterat
+- **Operativsystem**: ASP-Bytesmarknad är **Windows** (kontrollerat
+  2026-12-07). PSL-tid körs där via IIS och iisnode (`web.config` och
+  `iisnode.cjs` följer med i paketet). En plan kan bara ha appar med samma
+  operativsystem, så välj Windows när appen skapas.
+- **Prisnivå**: minst **Basic (B1)** (ASP-Bytesmarknad är B1). Free och Shared saknar hanterat
   certifikat för egen domän och Always On, och Free tillåter bara ett fåtal
   WebSocket-anslutningar samtidigt.
 
@@ -51,7 +52,7 @@ Portalen → **Skapa en resurs** → **Webbapp**:
 | Namn | `sslk-psl` (blir sslk-psl.azurewebsites.net) |
 | Publicera | Kod |
 | Körningsstack | Node 22 LTS (eller Node 24 LTS) |
-| Operativsystem | Samma som planen |
+| Operativsystem | Windows (samma som planen) |
 | Region | Samma som planen |
 | App Service-plan | ASP-Bytesmarknad |
 
@@ -62,7 +63,9 @@ Skapa. Öppna sedan appen och gör inställningarna nedan.
 - **Web sockets**: På
 - **Always on**: På (annars somnar appen och stationen tappar förbindelsen)
 - **ARR-tillhörighet**: Av spelar ingen roll; kör **en** instans (skala inte ut)
-- **Startkommando** (Linux): `node --no-warnings server.mjs --cloud`
+- **Startkommando**: lämna tomt på Windows (`web.config` startar servern).
+  Bara på Linux: `node --no-warnings server.mjs --cloud`
+- **Plattform**: 64 bitar
 - **SCM Basic Auth Publishing Credentials**: På (behövs för GitHub Actions nedan)
 
 ### Inställningar → Miljövariabler (appinställningar)
@@ -71,12 +74,12 @@ Skapa. Öppna sedan appen och gör inställningarna nedan.
 |---|---|
 | `PSL_MODE` | `cloud` |
 | `PSL_ADMIN_PASSWORD` | ett långt lösenord för kontot **admin** |
-| `PSL_DATA` | `/home/data` (Linux) eller `D:\home\data` (Windows) |
+| `PSL_DATA` | `D:\home\data` (Windows) eller `/home/data` (Linux) |
 | `PSL_BACKUP_URL` | SAS-adressen från steg 3 (valfri men rekommenderas) |
 | `SCM_DO_BUILD_DURING_DEPLOYMENT` | `false` (paketet är färdigbyggt) |
-| `WEBSITE_NODE_DEFAULT_VERSION` | `~22` (bara Windows) |
+| `WEBSITE_NODE_DEFAULT_VERSION` | `~22` (Windows; sätts oftast av portalen) |
 
-Datamappen under `/home` ligger kvar vid omstart och ny version. Lösenordet i
+Datamappen under `D:\home` (Linux: `/home`) ligger kvar vid omstart och ny version. Lösenordet i
 `PSL_ADMIN_PASSWORD` gäller alltid för admin, så ett glömt lösenord återställs
 genom att ändra inställningen och starta om appen.
 
@@ -175,7 +178,14 @@ Bra att veta:
 
 ## Felsökning
 
-- **Loggar**: appen → Övervakning → Loggström.
+- **Loggar**: appen → Övervakning → Loggström. På Windows skriver iisnode
+  också till `D:\home\site\wwwroot\iisnode\` (Avancerade verktyg/Kudu).
+- **Sidan svarar inte efter publicering (Windows)**: kontrollera i Kudu
+  (Avancerade verktyg → Debug console) att `node -v` är 22.13 eller senare;
+  `node:sqlite` finns inte i äldre versioner.
+- **Plan B**: fungerar det inte i Windows-planen kan appen läggas i en egen
+  Linux-plan (B1, egen månadskostnad). Paketet och inställningarna är desamma,
+  plus startkommandot ovan.
 - **Stationen säger "Fel stationsnyckel"**: kontrollera att rätt tävling är
   öppen på webbplatsen och kopiera nyckeln igen.
 - **"Ingen tävling är öppen på servern"**: öppna tävlingen under Tävlingar.

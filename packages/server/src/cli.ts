@@ -40,7 +40,9 @@ import { EventStore } from './store.js';
 
 const VERSION = process.env.PSL_VERSION ?? 'dev';
 
+// allowPositionals: iisnode (App Service på Windows) startar med skriptets sökväg som argument.
 const { values } = parseArgs({
+  allowPositionals: true,
   options: {
     data: { type: 'string' },
     port: { type: 'string' },
