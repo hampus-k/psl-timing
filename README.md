@@ -27,7 +27,7 @@ bygger zip-filen och lägger den under Releases.
 
 ## Kom igång (utveckling)
 
-Kräver Node.js 22.13 eller senare (för `node:sqlite`).
+Kräver Node.js 24 (fungerar från 22.13, som har `node:sqlite`). Paketen byggs med Node 24.
 
 ```
 npm install

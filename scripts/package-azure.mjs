@@ -1,5 +1,5 @@
 /**
- * Bygger paketet för molnet (Azure App Service, Node 22 eller 24):
+ * Bygger paketet för molnet (Azure App Service, Node 24):
  *
  *   npm run package:azure
  *
@@ -31,7 +31,7 @@ mkdirSync(out, { recursive: true });
 
 const banner = { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" };
 await build({
-  bundle: true, platform: 'node', format: 'esm', target: 'node22', banner, logLevel: 'warning',
+  bundle: true, platform: 'node', format: 'esm', target: 'node24', banner, logLevel: 'warning',
   external: ['bufferutil', 'utf-8-validate'],
   define: { 'process.env.PSL_VERSION': JSON.stringify(pkg.version) },
   entryPoints: [join(root, 'packages/server/dist/cli.js')], outfile: join(out, 'server.mjs'),
@@ -41,7 +41,7 @@ cpSync(join(root, 'packages/web/dist'), join(out, 'web'), { recursive: true });
 writeFileSync(join(out, 'package.json'), JSON.stringify({
   name: 'psl-tid-moln', version: pkg.version, private: true, type: 'module',
   scripts: { start: 'node --no-warnings server.mjs --cloud' },
-  engines: { node: '>=22.13' },
+  engines: { node: '>=24' },
 }, null, 2));
 
 // Windows App Service: iisnode kan inte starta en ES-modul direkt.

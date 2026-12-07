@@ -16,7 +16,7 @@ import { unzipSync, zipSync } from 'fflate';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const NODE_VERSION = process.env.PSL_NODE_VERSION ?? '22.23.5';
+const NODE_VERSION = process.env.PSL_NODE_VERSION ?? '24.23.0';
 const name = `PSL-tid-${pkg.version}-win-x64`;
 const out = join(root, 'release', name);
 const cache = join(root, '.cache');
@@ -32,7 +32,7 @@ mkdirSync(join(out, 'app'), { recursive: true });
 step('Paketerar server och brygga');
 // ws m.fl. använder require(); ge ESM-paketet en riktig require.
 const banner = { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" };
-const common = { bundle: true, platform: 'node', format: 'esm', target: 'node22', banner, logLevel: 'warning', external: ['bufferutil', 'utf-8-validate'], define: { 'process.env.PSL_VERSION': JSON.stringify(pkg.version) } };
+const common = { bundle: true, platform: 'node', format: 'esm', target: 'node24', banner, logLevel: 'warning', external: ['bufferutil', 'utf-8-validate'], define: { 'process.env.PSL_VERSION': JSON.stringify(pkg.version) } };
 await build({ ...common, entryPoints: [join(root, 'packages/server/dist/cli.js')], outfile: join(out, 'app/server.mjs') });
 await build({ ...common, entryPoints: [join(root, 'packages/bridge/dist/cli.js')], outfile: join(out, 'app/bridge.mjs'), external: [...common.external, 'serialport'] });
 

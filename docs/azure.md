@@ -51,7 +51,7 @@ Portalen → **Skapa en resurs** → **Webbapp**:
 | Resursgrupp | Bytesmarknad |
 | Namn | `sslk-psl` (blir sslk-psl.azurewebsites.net) |
 | Publicera | Kod |
-| Körningsstack | Node 22 LTS (eller Node 24 LTS) |
+| Körningsstack | Node 24 LTS |
 | Operativsystem | Windows (samma som planen) |
 | Region | Samma som planen |
 | App Service-plan | ASP-Bytesmarknad |
@@ -77,7 +77,7 @@ Skapa. Öppna sedan appen och gör inställningarna nedan.
 | `PSL_DATA` | `D:\home\data` (Windows) eller `/home/data` (Linux) |
 | `PSL_BACKUP_URL` | SAS-adressen från steg 3 (valfri men rekommenderas) |
 | `SCM_DO_BUILD_DURING_DEPLOYMENT` | `false` (paketet är färdigbyggt) |
-| `WEBSITE_NODE_DEFAULT_VERSION` | `~22` (Windows; sätts oftast av portalen) |
+| `WEBSITE_NODE_DEFAULT_VERSION` | `~24` (Windows; sätts oftast av portalen) |
 
 Datamappen under `D:\home` (Linux: `/home`) ligger kvar vid omstart och ny version. Lösenordet i
 `PSL_ADMIN_PASSWORD` gäller alltid för admin, så ett glömt lösenord återställs
@@ -181,8 +181,7 @@ Bra att veta:
 - **Loggar**: appen → Övervakning → Loggström. På Windows skriver iisnode
   också till `D:\home\site\wwwroot\iisnode\` (Avancerade verktyg/Kudu).
 - **Sidan svarar inte efter publicering (Windows)**: kontrollera i Kudu
-  (Avancerade verktyg → Debug console) att `node -v` är 22.13 eller senare;
-  `node:sqlite` finns inte i äldre versioner.
+  (Avancerade verktyg → Debug console) att `node -v` visar v24.
 - **Plan B**: fungerar det inte i Windows-planen kan appen läggas i en egen
   Linux-plan (B1, egen månadskostnad). Paketet och inställningarna är desamma,
   plus startkommandot ovan.
