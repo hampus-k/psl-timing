@@ -85,7 +85,7 @@
             {/each}
           </tbody>
         {:else}
-          <thead><tr><th>Plac</th><th>Startnr</th><th>Namn</th><th>Klubb</th>{#if showRuns}<th class="r">Åk 1</th><th class="r">Åk 2</th>{/if}<th class="r">{showRuns ? 'Totalt' : 'Tid'}</th><th class="r">Efter</th></tr></thead>
+          <thead><tr><th>Plac</th><th>Startnr</th><th>Namn</th><th>Klubb</th>{#if showRuns}<th class="r">Åk 1</th><th class="r">Åk 2</th>{/if}<th class="r">{showRuns ? 'Totalt' : 'Tid'}</th><th class="r">Diff</th></tr></thead>
           <tbody>
             {#each c.rows as r (r.racer.id)}
               <tr class:out={r.status !== null && r.status !== 'OK'}>
