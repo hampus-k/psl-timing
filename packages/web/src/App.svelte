@@ -39,6 +39,14 @@
   const visible = $derived(Object.entries(routes).filter(([k]) =>
     k === 'logga-in' ? conn.cloud === true && !conn.user : !external || PUBLIC.includes(k as Route)));
   $effect(() => { if (external && !PUBLIC.includes(route)) location.hash = '#/speaker'; });
+  // Första gången appen öppnas (eller efter inloggning) utan öppen tävling:
+  // gå direkt till Tävlingar i stället för en tom tidtagningsvy.
+  let landed = false;
+  $effect(() => {
+    if (landed || external || conn.cloud === null || !conn.library) return;
+    landed = true;
+    if (!conn.library.open && route === '') location.hash = '#/tavlingar';
+  });
   const r = $derived(routes[route]);
   const bridgeOk = $derived(conn.bridge?.connected ?? false);
 </script>

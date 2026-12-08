@@ -58,8 +58,7 @@ export function readout(s: Snapshot | null, clockNowUs: number | null, penaltyUs
   const heat = runNo === 2 && o.heatWinner ? ` ${laneSv(o.heatWinner)} bana vinner matchen (${o.heatReason.replace(/ \(618[^)]*\)/, '').toLowerCase()}).${tot}` : '';
   if (v.diffUs !== null) {
     const capped = runNo === 1 && v.diffUs > penaltyUs ? ` Begränsas till tidspåslaget ${formatSeconds(penaltyUs, 2).replace('.', ',')} s i åk 1.` : '';
-    const reord = v.reordered ? ' Målgångarna kom i omvänd ordning från klockan; ordningen följer stämplarna.' : '';
-    return { label: 'Differens från klockan', big: `+${formatSeconds(v.diffUs, 3)}`, sub: `${v.first === 'red' ? 'Röd' : 'Blå'} bana vann åket.${heat}${capped}${reord} Kontrollera och bekräfta.`, rolling: false };
+    return { label: 'Differens från klockan', big: `+${formatSeconds(v.diffUs, 3)}`, sub: `${v.first === 'red' ? 'Röd' : 'Blå'} bana vann åket.${heat}${capped} Kontrollera och bekräfta.`, rolling: false };
   }
   const big = !rOk && !bOk ? 'Båda' : !rOk ? `Röd ${v.red.status}` : `Blå ${v.blue.status}`;
   const sub = runNo === 1 ? `I åk 1 ger fel eller fall tidspåslaget ${formatSeconds(penaltyUs, 2).replace('.', ',')} s (618.24, 618.28).` : 'I åk 2 förlorar den som gör fel matchen (618.24).';
