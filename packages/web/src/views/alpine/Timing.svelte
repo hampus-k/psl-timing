@@ -30,7 +30,7 @@
     for (const c of classResults(a.setup, a.rides, run)) for (const r of c.rows) if (r.rank) m.set(r.racer.id, r.rank);
     return m;
   });
-  const doneList = $derived([...(a?.done ?? [])].reverse().slice(0, 30));
+  const doneList = $derived([...(a?.done ?? [])].reverse().filter(d => d.run === run).slice(0, 30));
   const total = $derived(a ? a.rides.filter(r => r.run === run && !isForerunner(r.racerId)).length : 0);
   const finished = $derived(a ? a.done.filter(d => d.run === run && !isForerunner(d.racerId)).length : 0);
   const canRun2 = $derived(!!a && a.setup.runs === 2 && run === 1 && !a.queue.length && !a.course.length);
