@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SlEntry } from '@psl/core';
 import { parseCsv } from '../src/lib/import.js';
 import { readFileSync } from 'node:fs';
-import { applyEntryFile, classFor, importEntryFile, matchEntries, rowsToTaEntries, xmlToRows } from '../src/lib/entryfile.js';
+import { applyEntryFile, classFor, importEntryFile, matchEntries, rowsToTaEntries } from '../src/lib/entryfile.js';
 import { readXls } from '../src/lib/xls.js';
 
 const ok = { status: 'OK' as const, timeUs: 40e6 };
@@ -10,12 +10,12 @@ const sl = (id: string, firstName: string, lastName: string, club: string, class
   ({ id, bib: Number(id.replace(/\D/g, '')), slBib: 1, firstName, lastName, club, className, run1: ok, run2: ok, psl: true, ...extra });
 
 describe('Anmälningsfil från SSF TA', () => {
-  it('läser kolumnerna från SSF Timing-manualen, även med titelrad överst', () => {
-    const csv = 'Anmälningar PSL 2027\n\nFiscode;Efternamn;Förnamn;Klubbnamn;Klass;Clubid;Land;Kön;Född\n'
+  it('läser kolumnerna även med titelrad överst', () => {
+    const csv = 'Anmälningar PSL 2027\n\nPersonID;Efternamn;Förnamn;Klubbnamn;Klass;Clubid;Land;Kön;Född\n'
       + '3505098;Pettersson;Lovisa;IFK Sala;D 13-14;28385;SWE;K;2013-07-23\n;Ek;Anna;Mora SK;D 13-14;1;SWE;K;2013\n';
     const r = rowsToTaEntries(parseCsv(csv));
     expect(r.entries).toMatchObject([
-      { firstName: 'Lovisa', lastName: 'Pettersson', club: 'IFK Sala', className: 'D 13-14', ids: ['3505098'], born: '2013-07-23' },
+      { firstName: 'Lovisa', lastName: 'Pettersson', club: 'IFK Sala', className: 'D 13-14', personId: '3505098', born: '2013-07-23' },
       { firstName: 'Anna', lastName: 'Ek', club: 'Mora SK', className: 'D 13-14', born: '2013' },
     ]);
   });
@@ -29,19 +29,6 @@ describe('Anmälningsfil från SSF TA', () => {
   it('säger till när filen inte ser ut som en anmälningsfil', () => {
     expect(() => rowsToTaEntries([['x', 'y'], ['1', '2']])).toThrow(/namn/);
   });
-
-  it('läser XML med underelement och attribut', () => {
-    const xml = `<?xml version="1.0" encoding="utf-8"?>
-      <Entries><Competition name="PSL"/>
-        <Entry><Person id="3505098"><Name><Given>Lovisa</Given><Family>Pettersson</Family></Name></Person>
-          <Club><Name>IFK Sala</Name></Club><Class><Name>D 13-14</Name></Class></Entry>
-        <Competitor FirstName="Anna" LastName="Ek" Club="Mora SK &amp; co" Class="D 13-14"/>
-      </Entries>`;
-    const r = rowsToTaEntries(xmlToRows(xml));
-    expect(r.entries.map(e => [e.firstName, e.lastName, e.club, e.className, e.ids?.[0]])).toEqual([
-      ['Lovisa', 'Pettersson', 'IFK Sala', 'D 13-14', '3505098'], ['Anna', 'Ek', 'Mora SK & co', 'D 13-14', undefined],
-    ]);
-  });
 });
 
 describe('Matchning mot resultatlistan', () => {
@@ -50,15 +37,15 @@ describe('Matchning mot resultatlistan', () => {
     sl('f1-2', 'Elsa', 'Berg', 'Östersunds SLK', 'D 13-14'),
     sl('f1-3', 'Erik', 'Lund', 'Mora SK', 'H 13-14'),
     sl('f1-4', 'Erik', 'Lund', 'Mora SK', 'H 15-16'),
-    sl('f1-5', 'Per', 'Wik', 'Falu SLK', 'H 15-16', { personId: '777' }),
+    sl('f1-5', 'Per', 'Wik', 'Falu SLK', 'H 15-16', { personId: 'IID777' }),
     sl('f1-6', 'Anna-Karin', 'Holm', 'IFK Mora', 'D 15-16'),
     sl('f1-7', 'Sara', 'Lind', 'Hammarby', 'D 15-16'),
   ];
   const ta = rowsToTaEntries([
-    ['Förnamn', 'Efternamn', 'Klubb', 'Klass', 'FIS-kod'],
+    ['Förnamn', 'Efternamn', 'Klubb', 'Klass', 'PersonID'],
     ['wilma', 'BJORK', 'Are SLK', 'D13-14', ''], // skiftläge och accenter
     ['Erik', 'Lund', 'Mora SK', 'H15-16', ''], // klassen skiljer två med samma namn
-    ['P', 'W', 'X', 'H 15-16', '777'], // ID
+    ['P', 'W', 'X', 'H 15-16', 'IID777'], // IdrottsID
     ['Elsa', 'Berg', 'Sundsvalls SLK', 'D 13-14', ''], // annan klubb → osäker
     ['Anna', 'Holm', 'IFK Mora', 'D 15-16', ''], // förnamn börjar likadant → osäker
     ['Nils', 'Ny', 'Sundsvalls SLK', 'H 13-14', ''], // saknas
@@ -99,7 +86,7 @@ describe('Zip från SSF TA (SSFEntry)', () => {
   it('packar upp och läser filen i zippen', async () => {
     const { zipSync, strToU8 } = await import('fflate');
     const { importEntryFile } = await import('../src/lib/entryfile.js');
-    const zip = zipSync({ 'SSFEntry/anmalningar.xml': strToU8('<?xml version="1.0"?><E><P FirstName="Åsa" LastName="Öberg" Club="Åre SLK" Class="D 15-16"/></E>') });
+    const zip = zipSync({ 'SSFEntry/anmalningar.csv': strToU8('Förnamn;Efternamn;Klubb;Klass\nÅsa;Öberg;Åre SLK;D 15-16\n') });
     const r = await importEntryFile(new File([zip], 'SSFEntry.zip'));
     expect(r.entries).toMatchObject([{ firstName: 'Åsa', lastName: 'Öberg', club: 'Åre SLK', className: 'D 15-16' }]);
   });
@@ -116,21 +103,21 @@ describe('Riktiga formatet från SSF TA (.xls i zip)', () => {
     expect(sheets[0]!.data[5]![11]).toBe(12.5);
   });
 
-  it('tar bara parallellslalom, med IdrottsID och FIS-kod', async () => {
+  it('tar bara parallellslalom, med IdrottsID', async () => {
     const { zipSync } = await import('fflate');
     const zip = zipSync({ 'SSFEntry_1_20261208.xls': new Uint8Array(xls()) });
     const r = await importEntryFile(new File([zip], 'SSFEntry_1_20261208.zip'));
-    expect(r.entries.map(e => [e.firstName, e.lastName, e.club, e.className, e.ids])).toEqual([
-      ['Wilma', 'Björk', 'Åre SLK', 'D 13-14', ['IID1000001']],
-      ['Elsa', 'Berg', 'Östersunds SLK', 'D 13-14', ['IID-30']],
-      ['Elias', 'Ås', 'Östersunds SLK', 'H 13-14', ['IID1000003', '507641']],
+    expect(r.entries.map(e => [e.firstName, e.lastName, e.club, e.className, e.personId])).toEqual([
+      ['Wilma', 'Björk', 'Åre SLK', 'D 13-14', 'IID1000001'],
+      ['Elsa', 'Berg', 'Östersunds SLK', 'D 13-14', 'IID-30'],
+      ['Elias', 'Ås', 'Östersunds SLK', 'H 13-14', 'IID1000003'],
     ]);
     expect(r.warnings).toEqual(['1 anmälningar gäller andra discipliner än parallellslalom och räknas inte.']);
   });
 
-  it('matchar på FIS-kod mot resultatlistan', () => {
-    const t = rowsToTaEntries([['PersonID', 'FIS-kod', 'Förnamn', 'Efternamn', 'Klubb'], ['IID1', '507641', 'X', 'Y', 'Z']]).entries;
-    const r = matchEntries([sl('f1-9', 'Elias', 'Ås', 'Östersunds SLK', 'H 13-14', { personId: '507641' })], t);
+  it('matchar på IdrottsID när resultatlistan har det', () => {
+    const t = rowsToTaEntries([['PersonID', 'Förnamn', 'Efternamn', 'Klubb'], ['IID1000003', 'X', 'Y', 'Z']]).entries;
+    const r = matchEntries([sl('f1-9', 'Elias', 'Ås', 'Östersunds SLK', 'H 13-14', { personId: 'IID1000003' })], t);
     expect(r.matched).toMatchObject([{ entryId: 'f1-9', sure: true }]);
   });
 });

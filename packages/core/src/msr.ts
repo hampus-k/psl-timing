@@ -40,7 +40,7 @@ export interface SlEntry {
   lastName: string;
   club: string;
   className: string;
-  /** FIS-kod eller IdrottsID om resultatlistan har det. Används för att matcha mot anmälningsfilen från SSF TA. */
+  /** IdrottsID om resultatlistan har det. Används för att matcha mot anmälningsfilen från SSF TA. */
   personId?: string;
   run1: SlRun;
   run2: SlRun;
