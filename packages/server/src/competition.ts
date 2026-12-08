@@ -10,7 +10,8 @@
  * inte är tillåten just nu. Servern skriver bara händelser som gått igenom
  * `apply` till loggen.
  */
-import { type RacerId } from '@psl/core';
+import { type RacerId, type CompetitionForm } from '@psl/core';
+import { AlpineRace, drawBibs, hideUnrankedTimes, DEFAULT_ALPINE_CHANNELS, type AlpineChannels, type AlpineSetup, type AlpineView } from '@psl/alpine';
 import { type Bracket, type Heat, type Lane, type LaneResult, type RankingRow, type RunRecord, type RunView, type Impulse, type ScheduledRun, type ClassLadder, buildSchedule, createBracket, confirmRun, defaultClassOrder, getHeat, lanesFor, ranking, roundName, swapLanes, undoRun, rerunRun, JuryRequiredError, RunTimer, NO_RACER, DEFAULT_PLAN, formatClock, parseClock, type PlanConfig } from '@psl/psl';
 import type { ChannelMap, ClassSetup, ClockTime, CompetitionEvent, RankingPrintData } from './events.js';
 import { OffsetEstimator } from './offset.js';
@@ -134,6 +135,33 @@ export interface Snapshot {
   clockOffsetUs: number | null;
   /** Antal händelser i loggen; klienterna kan se om de missat något. */
   version: number;
+  /** Tävlingsform: styr vyerna i webben. */
+  form: CompetitionForm;
+  /** Läget för en alpin tävling; null för PSL. */
+  alpine: AlpineView | null;
+}
+
+/** Tom alpin tävling innan anmälningarna lästs in. */
+export function emptyAlpineSetup(name = ''): AlpineSetup {
+  return { name, discipline: 'SL', runs: 2, run2: 'reverse', dnfRun2: true, classes: [], racers: [], firstBib: 1, gap: 0 };
+}
+
+function checkAlpineChannels(ch: AlpineChannels): AlpineChannels {
+  const ok = (n: number) => Number.isInteger(n) && n >= 0 && n <= 99;
+  if (!ok(ch.start) || !ok(ch.finish) || ch.start === 0 || ch.finish === 0) throw new Error('Start och mål måste ha en kanal');
+  if (ch.inter.length !== 2 || !ch.inter.every(ok)) throw new Error('Två mellantidskanaler (0 = används inte)');
+  const used = [ch.start, ch.finish, ...ch.inter.filter(n => n > 0)];
+  if (new Set(used).size !== used.length) throw new Error('Två mätpunkter kan inte ha samma kanal');
+  return { start: ch.start, inter: [...ch.inter], finish: ch.finish };
+}
+
+/**
+ * Läget som visas utåt (läsare utan inloggning): tiderna för klasser utan
+ * placering (U8) tas bort. Operatörerna får hela läget.
+ */
+export function publicSnapshot(s: Snapshot): Snapshot {
+  if (!s.alpine) return s;
+  return { ...s, alpine: { ...s.alpine, rides: hideUnrankedTimes(s.alpine.setup, s.alpine.rides), unpaired: [] } };
 }
 
 /** Identitet för en impuls: unik per klocka och löpnummer. */
@@ -170,9 +198,47 @@ export class Competition {
   /** Sätts av senaste impulsen: true om den redan var känd. */
   lastImpulseDuplicate = false;
   version = 0;
+  form: CompetitionForm = 'psl';
+  /** Alpin tävling; null för PSL. */
+  alpine: AlpineRace | null = null;
+
+  /** Gör tävlingen alpin. Anropas av App innan loggen spelas upp. */
+  setForm(form: CompetitionForm): void {
+    this.form = form;
+    this.alpine = form === 'alpine' ? new AlpineRace(emptyAlpineSetup(), { ...DEFAULT_ALPINE_CHANNELS, inter: [...DEFAULT_ALPINE_CHANNELS.inter] }) : null;
+  }
+
+  private race(): AlpineRace {
+    if (!this.alpine) throw new Error('Tävlingen är inte alpin');
+    return this.alpine;
+  }
 
   apply(e: CompetitionEvent): void {
+    if (this.alpine && !e.t.startsWith('alpine') && e.t !== 'impulse' && e.t !== 'plan') throw new Error('Händelsen gäller inte alpina tävlingar');
     switch (e.t) {
+      case 'alpineSetup': {
+        const err = this.race().configure(checkAlpineSetup(e.setup));
+        if (err) throw new Error(err);
+        this.name = e.setup.name;
+        break;
+      }
+      case 'alpineDraw': {
+        const r = this.race();
+        if (!Number.isInteger(e.seed)) throw new Error('Ogiltigt frö');
+        if (!r.setup.racers.length) throw new Error('Inga åkare att lotta');
+        const err = r.setDrawn({ ...r.setup, racers: drawBibs(r.setup, e.seed) }, e.seed);
+        if (err) throw new Error(err);
+        break;
+      }
+      case 'alpineChannels': this.race().channels = checkAlpineChannels(e.channels); break;
+      case 'alpineRun': { const err = this.race().startRun(e.run); if (err) throw new Error(err); break; }
+      case 'alpineAct': { const err = this.race().act(e.act); if (err) throw new Error(err); break; }
+      case 'alpinePublish': {
+        const r = this.race();
+        if (e.list !== 'total' && e.list > r.run) throw new Error('Åket har inte startat');
+        r.publish({ list: e.list, kind: e.kind, at: this.eventAt });
+        break;
+      }
       case 'setup': this.setup(e); break;
       case 'plan': this.plan = checkPlan(e.plan); break;
       case 'channels':
@@ -346,6 +412,7 @@ export class Competition {
     if (this.lastImpulseDuplicate) return; // dubblett (omsändning eller nedladdning)
     this.seen.add(key);
     this.offset.add(t.stampUs, t.receivedAtMs * 1000);
+    if (this.alpine) { this.alpine.impulse({ id: key, channel: t.channel, stampUs: t.stampUs, manual: t.manual }); return; }
     if (t.channel === this.channels.start) {
       if (this.timerSlot && this.timer.view().phase === 'armed') this.startUs = t.stampUs;
       return;
@@ -436,10 +503,36 @@ export class Competition {
       recent: this.recentList,
       clockOffsetUs: this.offset.offsetUs,
       version: this.version,
+      form: this.form,
+      alpine: this.alpine?.view() ?? null,
     };
   }
 }
 
 function idleView(): RunView {
   return { phase: 'idle', red: { status: 'OK' }, blue: { status: 'OK' }, first: null, diffUs: null, referenceUs: null, reordered: false };
+}
+
+/** Kontrollera anmälningarna innan de tas in i tävlingen. */
+function checkAlpineSetup(s: AlpineSetup): AlpineSetup {
+  if (!['SL', 'GS', 'SG', 'DH'].includes(s.discipline)) throw new Error('Okänd disciplin');
+  if (s.runs !== 1 && s.runs !== 2) throw new Error('Ett eller två åk');
+  const classIds = new Set<string>();
+  for (const c of s.classes) {
+    if (classIds.has(c.id)) throw new Error(`Klassen ${c.name} finns två gånger`);
+    classIds.add(c.id);
+  }
+  const ids = new Set<string>(), bibs = new Set<number>();
+  for (const r of s.racers) {
+    if (ids.has(r.id)) throw new Error(`${r.firstName} ${r.lastName} finns två gånger`);
+    ids.add(r.id);
+    if (!classIds.has(r.classId)) throw new Error(`${r.firstName} ${r.lastName}: okänd klass`);
+    if (r.bib) {
+      if (bibs.has(r.bib)) throw new Error(`Startnummer ${r.bib} finns två gånger`);
+      bibs.add(r.bib);
+    }
+  }
+  if (!Number.isInteger(s.firstBib) || s.firstBib < 1) throw new Error('Första startnummer måste vara 1 eller mer');
+  if (!Number.isInteger(s.gap) || s.gap < 0) throw new Error('Luckan mellan klasserna kan inte vara negativ');
+  return s;
 }

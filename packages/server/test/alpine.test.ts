@@ -1,0 +1,105 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { AlpineSetup } from '@psl/alpine';
+import { App, Library, publicSnapshot, type ClockTime, type CompetitionEvent } from '../src/index.js';
+
+let dir = '';
+afterEach(() => { if (dir) rmSync(dir, { recursive: true, force: true }); dir = ''; });
+
+const S = 1_000_000;
+const T0 = 9_000 * 86_400_000_000;
+let seq = 0;
+const time = (channel: number, sec: number, extra: Partial<ClockTime> = {}): CompetitionEvent =>
+  ({ t: 'impulse', time: { stampUs: T0 + Math.round(sec * S), channel, seq: ++seq, manual: false, recalled: false, receivedAtMs: Date.now(), source: 'test', ...extra } });
+
+const setup: AlpineSetup = {
+  name: 'Klubbslalom', discipline: 'SL', runs: 2, run2: 'reverse', dnfRun2: true, firstBib: 1, gap: 0,
+  classes: [
+    { id: 'u8', name: 'U8 Mix', resultMode: 'unranked', unrankedSort: 'bib' },
+    { id: 'd10', name: 'D 9-10', resultMode: 'ranked', unrankedSort: 'bib' },
+  ],
+  racers: [
+    { id: 'a', bib: 0, firstName: 'Ada', lastName: 'Ek', club: 'SSLK', classId: 'u8' },
+    { id: 'b', bib: 0, firstName: 'Bo', lastName: 'Al', club: 'SSLK', classId: 'd10' },
+    { id: 'c', bib: 0, firstName: 'Cia', lastName: 'Ax', club: 'SSLK', classId: 'd10' },
+  ],
+};
+
+function open() {
+  dir = mkdtempSync(join(tmpdir(), 'alp-'));
+  const app = new App(null);
+  const lib = new Library(dir, app);
+  lib.apply({ op: 'create', name: 'Klubbslalom', form: 'alpine' });
+  return { app, lib };
+}
+
+describe('Alpin tävling på servern', () => {
+  it('lottar, kör åk 1 med start, mellantid och mål, och överlever omstart', () => {
+    const { app, lib } = open();
+    expect(app.comp.snapshot().form).toBe('alpine');
+    expect(() => app.dispatch({ t: 'arm' })).toThrow(/alpina/);
+    app.dispatch({ t: 'alpineSetup', setup });
+    app.dispatch({ t: 'alpineDraw', seed: 1234 });
+    const drawn = app.comp.snapshot().alpine!.setup.racers;
+    expect(drawn.map(r => r.bib).sort()).toEqual([1, 2, 3]);
+    expect(drawn.find(r => r.id === 'a')!.bib).toBe(1);
+    app.dispatch({ t: 'alpineRun', run: 1 });
+    const q = app.comp.snapshot().alpine!.queue;
+    app.dispatch(time(1, 100));
+    app.dispatch(time(2, 110));
+    app.dispatch(time(4, 130.129));
+    const s = app.comp.snapshot().alpine!;
+    const r = s.rides.find(x => x.racerId === q[0] && x.run === 1)!;
+    expect(r.status).toBe('OK');
+    expect(r.finishUs! - r.startUs!).toBe(30_129_000);
+    expect(lib.view().list[0]).toMatchObject({ racers: 3, heatsDone: 1, heatsTotal: 6 });
+    const before = app.comp.snapshot();
+    lib.closeAll();
+
+    const app2 = new App(null);
+    const lib2 = new Library(dir, app2);
+    const after = app2.comp.snapshot();
+    expect({ ...after.alpine, }).toEqual({ ...before.alpine });
+    lib2.closeAll();
+  });
+
+  it('kastar vid otillåtna handgrepp och skriver inget', () => {
+    const { app, lib } = open();
+    app.dispatch({ t: 'alpineSetup', setup });
+    expect(() => app.dispatch({ t: 'alpineRun', run: 1 })).toThrow(/startnummer/);
+    app.dispatch({ t: 'alpineDraw', seed: 1 });
+    app.dispatch({ t: 'alpineRun', run: 1 });
+    const n = app.store!.count();
+    expect(() => app.dispatch({ t: 'alpineAct', act: { a: 'dnf', racerId: 'a' } })).toThrow(/banan/);
+    expect(() => app.dispatch({ t: 'alpineSetup', setup })).toThrow(/startat/);
+    expect(() => app.dispatch({ t: 'rollback', toEventId: 1 })).toThrow(/Återgång/);
+    expect(app.store!.count()).toBe(n);
+    lib.closeAll();
+  });
+
+  it('kanaler kontrolleras', () => {
+    const { app, lib } = open();
+    expect(() => app.dispatch({ t: 'alpineChannels', channels: { start: 1, inter: [1, 0], finish: 4 } })).toThrow(/samma kanal/);
+    app.dispatch({ t: 'alpineChannels', channels: { start: 1, inter: [0, 0], finish: 2 } });
+    expect(app.comp.snapshot().alpine!.channels).toEqual({ start: 1, inter: [0, 0], finish: 2 });
+    lib.closeAll();
+  });
+
+  it('publika läget döljer tiderna i klasser utan placering', () => {
+    const { app, lib } = open();
+    app.dispatch({ t: 'alpineSetup', setup });
+    app.dispatch({ t: 'alpineDraw', seed: 1 });
+    app.dispatch({ t: 'alpineRun', run: 1 });
+    app.dispatch(time(1, 100)); app.dispatch(time(4, 130)); // U8 (startnummer 1)
+    app.dispatch(time(9, 140)); // okänd kanal → oparad
+    const pub = publicSnapshot(app.comp.snapshot()).alpine!;
+    const a = pub.rides.find(r => r.racerId === 'a')!;
+    expect(a.finishUs).toBeUndefined();
+    expect(a.hidden).toBe(true);
+    expect(pub.unpaired).toEqual([]);
+    expect(app.comp.snapshot().alpine!.rides.find(r => r.racerId === 'a')!.finishUs).toBeDefined();
+    lib.closeAll();
+  });
+});

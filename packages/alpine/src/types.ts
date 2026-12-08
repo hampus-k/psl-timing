@@ -1,0 +1,137 @@
+/**
+ * Typer för alpina tävlingar (SL, GS, SG, DH) enligt SSF:s alpina
+ * tävlingsregler, avgränsat till ungdomstävlingar.
+ *
+ * Alla tider är heltal i µs, som i resten av AlpinTiming.
+ */
+import type { Racer, RacerId } from '@psl/core';
+
+export type Discipline = 'SL' | 'GS' | 'SG' | 'DH';
+
+export const DISCIPLINE_NAME: Readonly<Record<Discipline, string>> = { SL: 'Slalom', GS: 'Storslalom', SG: 'Super-G', DH: 'Störtlopp' };
+
+export type RunNo = 1 | 2;
+
+/**
+ * Resultatläge per klass. "unranked" används för U8 (ofta mix): tiderna
+ * registreras men visas inte utåt, och listan sorteras på startordning eller
+ * namn utan placering.
+ */
+export type ResultMode = 'ranked' | 'unranked';
+
+export interface AlpineClass {
+  id: string;
+  name: string;
+  resultMode: ResultMode;
+  /** Sortering när klassen är utan placering. */
+  unrankedSort: 'bib' | 'name';
+}
+
+export interface AlpineRacer extends Racer {
+  classId: string;
+  /** IdrottsID från SSF TA. */
+  personId?: string;
+  /** Födelsedatum eller -år, som i anmälningsfilen. */
+  born?: string;
+}
+
+/** Startordning i åk 2 (§ 621.4). */
+export type Run2Order = 'reverse' | 'same';
+
+export interface AlpineSetup {
+  name: string;
+  discipline: Discipline;
+  runs: 1 | 2;
+  run2: Run2Order;
+  /** DNF och DSQ i åk 1 får starta åk 2 (rekommendation för ungdom). */
+  dnfRun2: boolean;
+  /** Klasserna i startordning. */
+  classes: AlpineClass[];
+  racers: AlpineRacer[];
+  /** Första startnummer och antal vakanta nummer mellan klasserna. */
+  firstBib: number;
+  gap: number;
+}
+
+/** Klockans kanaler. Mellantid 0 = används inte. */
+export interface AlpineChannels {
+  start: number;
+  inter: number[];
+  finish: number;
+}
+
+/** Standard för Sundsvalls SLK (Hampus 2026-12-08): start 1, mellantider 2 och 3, mål 4. */
+export const DEFAULT_ALPINE_CHANNELS: AlpineChannels = { start: 1, inter: [2, 3], finish: 4 };
+
+export type RideStatus = 'OK' | 'DNS' | 'DNF' | 'DSQ';
+
+/** Var åkaren befinner sig i ett åk. */
+export type RidePlace = 'start' | 'course' | 'done';
+
+/** En åkares åk. */
+export interface Ride {
+  racerId: RacerId;
+  run: RunNo;
+  place: RidePlace;
+  /** Satt när åket är klart (place = 'done'). */
+  status: RideStatus | null;
+  startUs?: number;
+  finishUs?: number;
+  /** Mellantider (klocktid) per mellantidskanal, null = inte passerad. */
+  splits: (number | null)[];
+  /** Impulserna som gav tiderna, så att de kan flyttas tillbaka till oparade. */
+  startId?: string;
+  finishId?: string;
+  splitIds: (string | null)[];
+  /** Handinskriven åktid (µs). Gäller före klocktiderna. */
+  manualUs?: number;
+  /** Diskvalificering: port eller orsak, från juryn. */
+  dsqReason?: string;
+  /** Tiderna är dolda för publiken (klass utan placering). */
+  hidden?: boolean;
+}
+
+/** En klocktid som ingen åkare har fått. */
+export interface Unpaired {
+  id: string;
+  channel: number;
+  stampUs: number;
+  manual: boolean;
+}
+
+export type Position = 'start' | 'finish' | number;
+
+/** Tidtagarens handgrepp. */
+export type AlpineAction =
+  /** Ej start: från startkön till mål med DNS. */
+  | { a: 'dns'; racerId: RacerId }
+  /** Brutit: från banan till mål med DNF. */
+  | { a: 'dnf'; racerId: RacerId }
+  /** Diskvalificerad efter juryns beslut. Gäller angivet åk, annars aktuellt. */
+  | { a: 'dsq'; racerId: RacerId; run?: RunNo; reason: string }
+  /** Ångra DNS, DNF eller DSQ. */
+  | { a: 'clear'; racerId: RacerId; run?: RunNo }
+  /** Fel åkare iväg eller grinden öppnad av misstag: tillbaka överst i startkön. */
+  | { a: 'back'; racerId: RacerId }
+  /** Koppla en oparad tid till en åkare. */
+  | { a: 'assign'; impulseId: string; racerId: RacerId; pos: Position }
+  /** Släng en oparad tid (t.ex. funktionär över mållinjen). */
+  | { a: 'discard'; impulseId: string }
+  /** Handinskriven åktid. */
+  | { a: 'manual'; racerId: RacerId; runUs: number }
+  /** Omåk: tiderna stryks och åkaren läggs sist i startkön. */
+  | { a: 'rerun'; racerId: RacerId }
+  /** Flytta en åkare i startkön (0 = överst). */
+  | { a: 'move'; racerId: RacerId; to: number }
+  /** Byt måltider mellan två åkare (omkörning i banan). */
+  | { a: 'swap'; racerA: RacerId; racerB: RacerId };
+
+export type ListKind = 'prelim' | 'official';
+
+export interface Publication {
+  /** Vilken lista: åk 1, åk 2 eller totalt. */
+  list: RunNo | 'total';
+  kind: ListKind;
+  /** Serverns väggklocka (ms) när listan anslogs. */
+  at: number;
+}

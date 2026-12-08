@@ -1,0 +1,10 @@
+{
+  "name": "@psl/alpine",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Regler för alpina tävlingar (SL, GS, SG, DH) för ungdom: lottning, startordning, köer på start, i banan och i mål, resultat",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "dependencies": { "@psl/core": "0.1.0" }
+}

@@ -8,6 +8,7 @@
  * Misslyckas steg 2 är minnet före disken; processen avslutas då och
  * startas om från loggen (se cli.ts).
  */
+import type { CompetitionForm } from '@psl/core';
 import { Competition } from './competition.js';
 import type { CompetitionEvent, StoredEvent } from './events.js';
 import type { RollbackView } from './competition.js';
@@ -24,7 +25,7 @@ export class App {
   /** Loggen för den öppna tävlingen; null när ingen tävling är öppen. */
   store: EventStore | null;
   private entries: Entry[] = [];
-  private info = { id: '', readonly: false };
+  private info: { id: string; readonly: boolean; form: CompetitionForm } = { id: '', readonly: false, form: 'psl' };
   private listeners = new Set<() => void>();
 
   constructor(store: EventStore | null) {
@@ -33,9 +34,9 @@ export class App {
   }
 
   /** Byt till en annan tävlings logg (eller ingen). Den gamla loggen stängs inte här. */
-  load(store: EventStore | null, info: { id: string; readonly: boolean } = { id: '', readonly: false }): void {
+  load(store: EventStore | null, info: { id: string; readonly: boolean; form?: CompetitionForm } = { id: '', readonly: false }): void {
     this.store = store;
-    this.info = { ...info };
+    this.info = { id: info.id, readonly: info.readonly, form: info.form ?? 'psl' };
     this.replay();
     this.changed();
   }
@@ -74,6 +75,7 @@ export class App {
   /** Bygg läget från de händelser som gäller. */
   private rebuild(): void {
     const comp = new Competition();
+    comp.setForm(this.info.form);
     for (const x of this.entries) {
       if (x.revokedBy !== null || meta(x.event)) continue;
       comp.eventId = x.id; comp.eventAt = x.at;
@@ -107,7 +109,10 @@ export class App {
   dispatch(event: CompetitionEvent): boolean {
     if (!this.store) throw new Error('Ingen tävling är öppen. Skapa eller öppna en under Tävlingar.');
     if (this.comp.readonly) throw new Error('Tävlingen är avslutad. Öppna den för ändring under Tävlingar.');
-    if (meta(event)) return this.dispatchMeta(event);
+    if (meta(event)) {
+      if (this.comp.alpine) throw new Error('Återgång finns inte för alpina tävlingar. Rätta med handgreppen i tidtagningen.');
+      return this.dispatchMeta(event);
+    }
     const before = this.comp.version;
     const at = Date.now();
     this.comp.eventId = (this.entries.at(-1)?.id ?? 0) + 1; this.comp.eventAt = at;

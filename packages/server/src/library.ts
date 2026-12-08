@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { basename, isAbsolute, join, relative } from 'node:path';
 import type { App } from './app.js';
 import { newStationKey } from './auth.js';
-import { COMPETITION_FORMS, type CompetitionForm } from '@psl/core';
+import { COMPETITION_FORMS, formOf, type CompetitionForm } from '@psl/core';
 import { EventStore } from './store.js';
 
 export type CompetitionStatus = 'aktiv' | 'avslutad';
@@ -220,7 +220,7 @@ export class Library {
     this.unload();
     this.store = new EventStore(this.path(info));
     this.index.open = info.id;
-    this.app.load(this.store, { id: info.id, readonly: info.status === 'avslutad' });
+    this.app.load(this.store, { id: info.id, readonly: info.status === 'avslutad', form: formOf(info) });
     this.track();
   }
 
@@ -235,9 +235,16 @@ export class Library {
     const info = this.index.open ? this.find(this.index.open) : undefined;
     if (!info) return;
     const s = this.app.comp.snapshot();
-    const racers = s.classes.reduce((n, c) => n + Object.keys(c.bracket.racers).length, 0);
+    const a = s.alpine;
+    let racers = s.classes.reduce((n, c) => n + Object.keys(c.bracket.racers).length, 0);
     let done = 0, total = 0;
-    for (const r of s.schedule) {
+    if (a) {
+      // Alpint: "heat" i listan = åk (en åkare, ett åk).
+      racers = a.setup.racers.length;
+      done = a.done.length;
+      total = a.rides.length + (a.run < a.setup.runs ? (a.run === 0 ? a.setup.runs : 1) * racers : 0);
+    }
+    for (const r of a ? [] : s.schedule) {
       const h = s.classes.find(c => c.id === r.classId)?.bracket.heats.find(x => x.id === r.heatId);
       if (!h || h.walkover || (h.solo && r.runIndex === 1)) continue;
       total++;
@@ -245,7 +252,8 @@ export class Library {
     }
     const changed = (s.name && s.name !== info.name) || info.racers !== racers || info.heatsDone !== done || info.heatsTotal !== total;
     if (!changed) return;
-    if (info.heatsDone !== undefined && info.heatsDone !== done) this.backup(info);
+    // Alpint: säkerhetskopia var tionde åk i stället för efter varje.
+    if (info.heatsDone !== undefined && info.heatsDone !== done && (!a || done % 10 === 0)) this.backup(info);
     if (s.name) info.name = s.name;
     info.racers = racers; info.heatsDone = done; info.heatsTotal = total;
     info.updatedAt = Date.now();

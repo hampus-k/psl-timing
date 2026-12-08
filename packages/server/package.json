@@ -9,6 +9,7 @@
   "dependencies": {
     "@psl/core": "0.1.0",
     "@psl/psl": "0.1.0",
+    "@psl/alpine": "0.1.0",
     "ws": "^8.18.3"
   },
   "devDependencies": {

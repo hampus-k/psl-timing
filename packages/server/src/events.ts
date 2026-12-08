@@ -6,6 +6,7 @@
  * Det gör att en omstart av servern återskapar exakt samma läge, även mitt i ett åk.
  */
 import type { Racer, Status } from '@psl/core';
+import type { AlpineAction, AlpineChannels, AlpineSetup, ListKind, RunNo } from '@psl/alpine';
 import type { ClassRanking, Lane, PlanConfig, RankRule } from '@psl/psl';
 
 /** Rankingen som stegarna byggdes på, så att rankinglistan och rapporten alltid kan skrivas ut. */
@@ -86,7 +87,20 @@ export type CompetitionEvent =
   | { t: 'discard'; unpairedId?: string }
   | { t: 'status'; lane: Lane; status: Status }
   | { t: 'confirm'; juryWinner?: Lane }
-  | { t: 'undo'; classId?: string; heatId: string };
+  | { t: 'undo'; classId?: string; heatId: string }
+  // ── Alpint (tävlingsform 'alpine') ──
+  /** Anmälningar, klasser och inställningar. Bara före åk 1. */
+  | { t: 'alpineSetup'; setup: AlpineSetup }
+  /** Lotta startnummer med givet frö (deterministiskt vid uppspelning). */
+  | { t: 'alpineDraw'; seed: number }
+  | { t: 'alpineChannels'; channels: AlpineChannels }
+  /** Starta åk 1 eller åk 2. */
+  | { t: 'alpineRun'; run: RunNo }
+  /** Tidtagarens handgrepp: DNS, DNF, DSQ, koppla tid, omåk m.m. */
+  | { t: 'alpineAct'; act: AlpineAction }
+  /** Anslå en lista (preliminär eller officiell). */
+  | { t: 'alpinePublish'; list: RunNo | 'total'; kind: ListKind };
+
 
 export type EventType = CompetitionEvent['t'];
 
