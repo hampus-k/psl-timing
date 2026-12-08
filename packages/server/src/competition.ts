@@ -236,6 +236,7 @@ export class Competition {
       case 'alpinePublish': {
         const r = this.race();
         if (e.list !== 'total' && e.list > r.run) throw new Error('Åket har inte startat');
+        if (e.kind === 'official' && !r.finished()) throw new Error('Tävlingen är inte klar. Alla åkare måste ha gått i mål eller fått status.');
         r.publish({ list: e.list, kind: e.kind, at: this.eventAt });
         break;
       }

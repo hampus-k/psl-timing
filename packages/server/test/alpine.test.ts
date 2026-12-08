@@ -83,6 +83,21 @@ describe('Alpin tävling på servern', () => {
     lib.closeAll();
   });
 
+  it('resultaten görs officiella när tävlingen är klar och blir inofficiella vid ändring', () => {
+    const { app, lib } = open();
+    app.dispatch({ t: 'alpineSetup', setup: { ...setup, runs: 1 } });
+    app.dispatch({ t: 'alpineDraw', seed: 1 });
+    app.dispatch({ t: 'alpineRun', run: 1 });
+    const off = { t: 'alpinePublish', list: 'total', kind: 'official' } as const;
+    expect(() => app.dispatch(off)).toThrow(/inte klar/);
+    for (let i = 0; i < 3; i++) { app.dispatch(time(1, 100 + i * 40)); app.dispatch(time(4, 130 + i * 40)); }
+    app.dispatch(off);
+    expect(app.comp.snapshot().alpine!.publications).toMatchObject([{ list: 'total', kind: 'official' }]);
+    app.dispatch({ t: 'alpineAct', act: { a: 'dsq', racerId: 'b', reason: 'Port 3' } });
+    expect(app.comp.snapshot().alpine!.publications).toEqual([]);
+    lib.closeAll();
+  });
+
   it('kanaler kontrolleras', () => {
     const { app, lib } = open();
     expect(() => app.dispatch({ t: 'alpineChannels', channels: { start: 1, inter: [1, 0], finish: 4 } })).toThrow(/samma kanal/);

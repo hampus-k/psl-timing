@@ -57,6 +57,9 @@ export const isForerunner = (id: RacerId) => id.startsWith(FORERUNNER_PREFIX);
 export const forerunnerName = (id: RacerId) => `Föråkare ${id.slice(FORERUNNER_PREFIX.length)}`;
 const letter = (n: number) => (n < 26 ? String.fromCharCode(65 + n) : `${String.fromCharCode(65 + (n % 26))}${Math.floor(n / 26) + 1}`);
 
+/** Åtgärder som inte ändrar resultatet. */
+const NO_RESULT_CHANGE = new Set<AlpineAction['a']>(['lock', 'forerunnerMode', 'forerunner', 'discard', 'discardAll', 'move']);
+
 export class AlpineRace {
   setup: AlpineSetup;
   channels: AlpineChannels;
@@ -243,7 +246,19 @@ export class AlpineRace {
   }
 
   /** Utför ett handgrepp. Returnerar felmeddelande eller null. */
+  /** Är tävlingen klar: sista åket startat och ingen tävlande kvar i startkö eller bana. */
+  finished(): boolean {
+    return this.run === this.setup.runs && !this.queue.some(id => !isForerunner(id)) && !this.course.some(id => !isForerunner(id));
+  }
+
   act(x: AlpineAction): string | null {
+    const err = this.doAct(x);
+    // En ändring som kan påverka resultatet gör en officiell lista inofficiell igen.
+    if (!err && !NO_RESULT_CHANGE.has(x.a)) this.publications = [];
+    return err;
+  }
+
+  private doAct(x: AlpineAction): string | null {
     const run = this.run;
     if (x.a === 'lock') { this.locked = { ...this.locked, [x.gate]: x.on }; return null; }
     if (run === 0 && x.a !== 'discard' && x.a !== 'discardAll') return 'Åk 1 har inte startat.';

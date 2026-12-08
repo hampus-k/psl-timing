@@ -35,6 +35,15 @@
   const listName = $derived(a?.setup.runs === 1 ? 'Resultatlista' : list === 'total' ? 'Resultatlista totalt' : `Resultatlista åk ${list}`);
   const showRuns = $derived(list === 'total' && a?.setup.runs === 2);
 
+  /** Officiell när tidtagaren gjort resultatet officiellt efter sista åket. */
+  const official = $derived(a?.publications.find(p => p.list === 'total' && p.kind === 'official') ?? null);
+  const finished = $derived(!!a && a.run === a.setup.runs && !a.queue.some(id => !isForerunner(id)) && !a.course.some(id => !isForerunner(id)));
+  const clock = (ms: number) => new Date(ms).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
+  async function makeOfficial() {
+    if (!confirm('Göra resultaten officiella? Gör det när juryn är klar. Ändras något efteråt blir resultaten inofficiella igen.')) return;
+    try { await conn.send({ t: 'alpinePublish', list: 'total', kind: 'official' }); } catch { /* conn.error */ }
+  }
+
   const t = (us: number | null) => (us === null ? '' : timeSv(us));
   function statusCell(r: ResultRow): string {
     if (r.status === null) return '';
@@ -99,7 +108,10 @@
     </tbody>
   </table>
   {:else}
-  <h2 class="listname">{listName}{a.run === 0 ? '' : ' · inofficiell'}</h2>
+  <h2 class="listname">{listName}{official ? ` · officiell ${clock(official.at)}` : a.run === 0 ? '' : ' · inofficiell'}</h2>
+  {#if conn.role === 'operator' && finished && !official}
+    <p class="no-print"><button class="btn" onclick={makeOfficial}>Gör resultaten officiella</button> <span class="muted small">när juryn är klar</span></p>
+  {/if}
 
   {#if a.run === 0}
     <p class="muted">Tävlingen har inte startat.</p>
