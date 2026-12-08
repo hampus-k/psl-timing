@@ -12,6 +12,7 @@
   "dependencies": {
     "@fontsource/barlow": "^5.2.8",
     "@fontsource/barlow-semi-condensed": "^5.2.7",
+    "fflate": "^0.8.4",
     "read-excel-file": "^9.3.20"
   },
   "devDependencies": {

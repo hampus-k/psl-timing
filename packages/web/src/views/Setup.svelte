@@ -4,6 +4,7 @@
   import type { ClassSetup } from '@psl/server';
   import type { Connection } from '../lib/conn.svelte';
   import { importFile, parseRunTime } from '../lib/import';
+  import { applyEntryFile, classFor, importEntryFile, matchEntries, type TaEntry } from '../lib/entryfile';
   import { classesInSeveralFiles, manualEntry, sharedNumbers, startlistToEntries, type ManualInput } from '../lib/roster';
   import { heatName } from '../lib/classes';
   import ClassOrder from '../components/ClassOrder.svelte';
@@ -21,6 +22,11 @@
   /** Inlästa filer. Åkarnas id börjar med filens prefix, t.ex. "f2-". */
   let files = $state<{ prefix: string; name: string; kind: 'sl' | 'startlist'; count: number }[]>([]);
   let entries = $state<SlEntry[]>([]);
+  /** Anmälningsfilen från SSF TA. Bara de som står i den får köra parallellen. */
+  let taFile = $state<{ name: string; entries: TaEntry[] } | null>(null);
+  /** Adminens egna val i matchningen: anmälans nyckel → åkarens id, null = finns inte i resultatlistan. */
+  let taChoices = $state<Record<string, string | null>>({});
+  const taResult = $derived(taFile ? matchEntries(entries, taFile.entries, taChoices) : null);
   let rule = $state<RankRule>('msr');
   let prequalText = $state<Record<string, string>>({});
   let warnings = $state<string[]>([]);
@@ -78,12 +84,47 @@
         if (r.kind === 'sl' && r.title && !name) name = r.title.replace(/\bSL\b/, 'PSL');
       } catch (err) { msgs.push(`${f.name}: ${(err as Error).message}`); }
     }
+    if (taFile) all = applyEntryFile(all, matchEntries(all, taFile.entries, taChoices));
     entries = all;
     rule = files.some(f => f.kind === 'sl') ? 'msr' : 'standard';
     for (const c of classesInSeveralFiles(entries)) msgs.push(`Klassen ${c} finns i flera filer. Tiderna från olika tävlingar rankas då mot varandra.`);
     warnings = msgs;
     rosterDone = false; rosterMsg = '';
   }
+
+  async function onTaFile(e: Event) {
+    const input = e.target as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = '';
+    if (!f) return;
+    done = '';
+    try {
+      const r = await importEntryFile(f);
+      taFile = { name: f.name, entries: r.entries };
+      taChoices = {};
+      entries = applyEntryFile(entries, matchEntries(entries, r.entries));
+      warnings = r.warnings.map(w => `${f.name}: ${w}`);
+      rosterDone = false; rosterMsg = '';
+    } catch (err) { warnings = [`${f.name}: ${(err as Error).message}`]; }
+  }
+
+  function removeTa() {
+    taFile = null; taChoices = {};
+    entries = entries.map(e => (e.manual ? e : { ...e, psl: true }));
+    rosterDone = false;
+  }
+
+  /** Para ihop en anmäld med en viss åkare i resultatlistan. */
+  function chooseTa(key: string, id: string) { taChoices = { ...taChoices, [key]: id }; patch(id, e => ({ ...e, psl: true })); }
+  /** Den föreslagna åkaren är inte samma person. */
+  function notSameTa(key: string, id: string) { taChoices = { ...taChoices, [key]: null }; patch(id, e => ({ ...e, psl: false })); }
+  function addFromTa(t: TaEntry) {
+    const e = manualEntry(`m${++manSeq}-${Date.now().toString(36)}`, { firstName: t.firstName, lastName: t.lastName, club: t.club, className: classFor(t, entryClasses) });
+    entries = [...entries, e];
+    taChoices = { ...taChoices, [t.key]: e.id };
+  }
+  const entryById = $derived(new Map(entries.map(e => [e.id, e])));
+  const who = (id: string) => { const e = entryById.get(id); return e ? `${e.firstName} ${e.lastName}, ${e.club}, ${e.className}${e.manual ? '' : ` (startnr ${e.bib})`}` : id; };
 
   function removeFile(prefix: string) {
     entries = entries.filter(e => !e.id.startsWith(prefix));
@@ -93,7 +134,7 @@
   }
 
   function clearAll() {
-    entries = []; files = []; warnings = []; prequalText = {}; rosterDone = false; rosterMsg = ''; bibText = ''; done = '';
+    entries = []; files = []; warnings = []; taFile = null; taChoices = {}; prequalText = {}; rosterDone = false; rosterMsg = ''; bibText = ''; done = '';
   }
 
   function demo() {
@@ -254,6 +295,7 @@
     <p class="muted">
       <strong>Resultat från slalom (Excel)</strong> med kolumnerna Startnr, Förnamn, Efternamn, Klubb, Klass, Tid Åk 1, Status 1, Tid Åk 2 och Status 2.
       <strong>Eller en startlista</strong> (CSV eller Excel) med Startnr, Namn, Klubb och gärna Klass. Tävlar klasserna i olika tävlingar kan du läsa in en fil per tävling, en i taget eller flera på en gång.
+      <strong>Anmälningsfilen från SSF TA</strong> (zip, XML eller Excel) talar om vilka som är anmälda till parallellen. Bara de får köra, även om fler finns i resultatlistan.
     </p>
     <div class="row">
       <label>{files.length ? 'Lägg till fil' : 'Fil'}<input type="file" accept=".csv,.txt,.xlsx" multiple onchange={onFiles} /></label>
@@ -263,6 +305,7 @@
           <option value="last-first">Efternamn Förnamn</option>
         </select>
       </label>
+      <label>Anmälningsfil från SSF TA<input type="file" accept=".zip,.xml,.xlsx,.csv,.txt" onchange={onTaFile} /></label>
       {#if !files.length}<button class="btn" onclick={demo}>Använd exempellista</button>{/if}
     </div>
     {#if files.length}
@@ -272,8 +315,15 @@
             <button class="btn small" onclick={() => removeFile(f.prefix)}>Ta bort filen</button></li>
         {/each}
       </ul>
-      <button class="btn small" onclick={clearAll}>Börja om med tom lista</button>
     {/if}
+    {#if taFile}
+      <ul class="files">
+        <li><span>{taFile.name}</span><span class="muted">{taFile.entries.length} anmälda · anmälningsfil SSF TA</span>
+          <button class="btn small" onclick={removeTa}>Ta bort filen</button></li>
+      </ul>
+      {#if !files.some(f => f.kind === 'sl')}<p class="note">Rankingen görs från resultatlistan i slalom (tidkval finns inte än). Läs in resultatlistan också.</p>{/if}
+    {/if}
+    {#if files.length || taFile}<button class="btn small" onclick={clearAll}>Börja om med tom lista</button>{/if}
     {#each warnings as w}<p class="note">{w}</p>{/each}
   </section>
 
@@ -295,6 +345,34 @@
       <p><strong>{rosterCount} av {entries.length}</strong> åkare är med. Strukna och ej anmälda står sist i varje klass nedan.
         <button class="btn" onclick={() => (rosterDone = false)}>Ändra anmälningar</button></p>
     {:else}
+      {#if taResult && hasList}
+        {@const unsure = taResult.matched.filter(m => !m.sure)}
+        <div class="ta">
+          <p><strong>Anmälningsfilen:</strong> {taResult.matched.length} av {taFile?.entries.length} anmälda hittade i resultatlistan.
+            {taResult.notEntered.length} i resultatlistan är inte anmälda och har bockats ur.</p>
+          {#if unsure.length}
+            <p><strong>Kontrollera</strong> ({unsure.length}): samma namn men inte helt lika i övrigt. De räknas som anmälda.</p>
+            <ul>{#each unsure as m (m.ta.key)}
+              <li>{m.ta.firstName} {m.ta.lastName} ({m.ta.club}, {m.ta.className || 'ingen klass'}) → {who(m.entryId)}. <span class="muted">{m.note}</span>
+                <button class="btn small" onclick={() => notSameTa(m.ta.key, m.entryId)}>Inte samma åkare</button></li>
+            {/each}</ul>
+          {/if}
+          {#if taResult.ambiguous.length}
+            <p><strong>Välj åkare</strong> ({taResult.ambiguous.length}): flera i resultatlistan har samma namn.</p>
+            <ul>{#each taResult.ambiguous as a (a.ta.key)}
+              <li>{a.ta.firstName} {a.ta.lastName} ({a.ta.club}, {a.ta.className || 'ingen klass'}):
+                {#each a.candidates as id (id)}<button class="btn small" onclick={() => chooseTa(a.ta.key, id)}>{who(id)}</button> {/each}</li>
+            {/each}</ul>
+          {/if}
+          {#if taResult.missing.length}
+            <p><strong>Saknas i resultatlistan</strong> ({taResult.missing.length}): anmälda men inte hittade. Läggs de till för hand lottas de sist i klassen.</p>
+            <ul>{#each taResult.missing as t (t.key)}
+              <li>{t.firstName} {t.lastName} ({t.club}, {t.className || 'ingen klass'})
+                <button class="btn small" onclick={() => addFromTa(t)}>Lägg till för hand</button></li>
+            {/each}</ul>
+          {/if}
+        </div>
+      {/if}
       {#if hasList}
         <p class="muted">Bocka ur dem som inte är anmälda till parallellen, markera strukna och lägg till efteranmälda. Rankingen och stegarna görs först när du är klar här.</p>
         <div class="row">
@@ -473,6 +551,8 @@
   .tag { font-size: 12px; color: var(--muted); }
   .files { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
   .files li { display: flex; gap: 10px; align-items: center; }
+  .ta { border-left: 3px solid var(--blue); padding: 4px 12px; margin: 8px 0; }
+  .ta ul { margin: 4px 0 10px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
   h3 { font-size: 16px; margin-top: 12px; }
   .biborder { margin: 6px 0 8px 22px; display: flex; flex-direction: column; gap: 4px; max-width: 420px; }
   .biborder li { display: flex; gap: 8px; align-items: center; }
