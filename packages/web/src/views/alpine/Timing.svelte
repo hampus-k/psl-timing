@@ -3,6 +3,17 @@
   import type { Connection } from '../../lib/conn.svelte';
   import { timeOfDay } from '../../lib/format';
   import { fullName, parseRunTime, rideOf, statusText, timeSv } from '../../lib/alpine';
+  import { crossfade, fly } from 'svelte/transition';
+  import { flip } from 'svelte/animate';
+  import { cubicOut } from 'svelte/easing';
+  import logo from '../../assets/sslk-rund.png';
+
+  // Åkaren glider mellan kolumnerna (startkö → i banan → mål). Utan motpart tonar den in/ut.
+  const [slideOut, slideIn] = crossfade({
+    duration: d => Math.min(600, Math.sqrt(d * 300)),
+    easing: cubicOut,
+    fallback: (node) => fly(node, { y: -12, duration: 250 }),
+  });
 
   let { conn }: { conn: Connection } = $props();
   const a = $derived(conn.state?.alpine ?? null);
@@ -148,7 +159,7 @@
         {/if}
         <ol class="list">
           {#each list as u (u.id)}
-            <li>
+            <li in:fly={{ y: -12, duration: 250 }} out:fly={{ x: side === 'start' ? -24 : 24, duration: 200 }} animate:flip={{ duration: 250 }}>
               <div><span class="tag">{chName(u)}</span> <span class="tabular">{timeOfDay(u.stampUs, 2)}</span>{#if u.manual} <span class="muted small">manuell</span>{/if}</div>
               <div class="btns">
                 <button class="btn small" onclick={() => openPair(u)}>Koppla</button>
@@ -179,7 +190,7 @@
         <p class="muted small">Nästa startimpuls går till den översta.</p>
         <ol class="list">
           {#each showAll ? a.queue : a.queue.slice(0, 12) as id, i (id)}
-            <li class="q" class:first={i === 0} class:dragging={dragId === id} class:over={overIdx === i && dragId !== id}
+            <li class="q" class:first={i === 0} in:slideIn={{ key: id }} out:slideOut={{ key: id }} animate:flip={{ duration: 250 }} class:dragging={dragId === id} class:over={overIdx === i && dragId !== id}
               class:below={overIdx === i && dragFrom < i}
               draggable="true" title="Dra för att flytta i kön"
               ondragstart={e => { dragId = id; dragFrom = i; e.dataTransfer?.setData('text/plain', id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; }}
@@ -203,13 +214,13 @@
         </ol>
       </section>
 
-      <section class="col">
+      <section class="col course" style="--logo: url({logo})">
         <h2>I banan</h2>
         <p class="muted small">Nästa målimpuls går till den som varit längst i banan (överst).</p>
         <ol class="list">
           {#each a.course as id (id)}
             {@const r = rideOf(a, run, id)}
-            <li>
+            <li in:slideIn={{ key: id }} out:slideOut={{ key: id }} animate:flip={{ duration: 250 }}>
               <div class="who"><strong>{label(id)}</strong><span class="muted small">{className(id)}</span></div>
               <div class="big num">{rolling(r?.startUs)}</div>
               {#if inter.length}<div class="small tabular">{#each inter as x}<span class="split">M{x.k + 1} {splitUs(r, x.k) !== null ? timeSv(splitUs(r, x.k)!) : '—'}</span>{/each}</div>{/if}
@@ -230,10 +241,10 @@
         {#if a.locked.finish}<div class="lockednote">Målet är spärrat. Målimpulser blir oparade och ingen går i mål.</div>{/if}
         <p class="muted small">Senast klar överst.</p>
         <ol class="list">
-          {#each doneList as d (d.run + d.racerId)}
+          {#each doneList as d, i (d.run + d.racerId)}
             {@const r = rideOf(a, d.run, d.racerId)}
             {@const st = statusText(r)}
-            <li>
+            <li class:fresh={i === 0} in:slideIn={{ key: d.racerId }} out:slideOut={{ key: d.racerId }} animate:flip={{ duration: 250 }}>
               <button class="pick" onclick={() => (sel = { id: d.racerId, run: d.run })} aria-pressed={sel?.id === d.racerId && sel?.run === d.run}>
                 <span class="who"><strong>{label(d.racerId)}</strong><span class="muted small">{className(d.racerId)}{d.run !== run ? ` · åk ${d.run}` : ''}</span></span>
                 <span class="res">
@@ -310,6 +321,15 @@
   .askall { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-weight: 600; }
   @media (max-width: 1200px) { .cols { grid-template-columns: 1fr; } }
   .col { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  /* Banan: ljusgrå med klubbens logga svagt i bakgrunden. */
+  .col.course { background: #eceff3; position: relative; isolation: isolate; }
+  .col.course::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: var(--logo) no-repeat center 260px / min(75%, 240px); opacity: .13; filter: grayscale(1); }
+  .col.course .list > li { background: rgb(255 255 255 / .6); backdrop-filter: blur(1px); }
+  /* Senaste målgången blinkar till. */
+  .list > li.fresh { animation: arrive 1.6s ease-out; }
+  @keyframes arrive { 0% { background: #fde68a; box-shadow: 0 0 0 3px #fbbf24; } 100% { background: transparent; box-shadow: 0 0 0 0 transparent; } }
+  @media (prefers-reduced-motion: reduce) { .list > li.fresh { animation: none; } }
   .list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .list > li { border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
   .list > li.first { border: 2px solid var(--ink); }
