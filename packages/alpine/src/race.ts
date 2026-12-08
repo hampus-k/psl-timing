@@ -117,38 +117,51 @@ export class AlpineRace {
     return null;
   }
 
-  impulse(i: AlpineImpulse): void {
-    if (this.impulses.has(i.id)) return;
+  /**
+   * Ta emot en impuls. Returnerar false om den struntas i: en mellantid som
+   * inte passar någon i banan (Hampus 2026-12-08: okopplade mellantider
+   * behöver inte sparas). Den ska då inte heller skrivas till loggen.
+   */
+  impulse(i: AlpineImpulse): boolean {
+    if (this.impulses.has(i.id)) return true;
+    const k0 = i.channel > 0 ? this.channels.inter.indexOf(i.channel) : -1;
+    if (k0 >= 0 && i.channel !== this.channels.start && i.channel !== this.channels.finish && !this.splitTaker(i, k0)) return false;
     this.impulses.set(i.id, i);
     const u: Unpaired = { id: i.id, channel: i.channel, stampUs: i.stampUs, manual: i.manual };
-    if (this.run === 0) { this.unpaired.push(u); return; }
+    if (this.run === 0) { this.unpaired.push(u); return true; }
     const run = this.run;
     if (i.channel === this.channels.start) {
       const id = this.queue[0];
-      if (id === undefined) { this.unpaired.push(u); return; }
+      if (id === undefined) { this.unpaired.push(u); return true; }
       this.queue.shift();
       this.toCourse(this.ride(run, id)!, i);
-      return;
+      return true;
     }
     if (i.channel === this.channels.finish) {
       const id = this.course[0];
       const r = id === undefined ? undefined : this.ride(run, id)!;
-      if (!r || r.startUs === undefined || i.stampUs - r.startUs < this.minRunUs) { this.unpaired.push(u); return; }
+      if (!r || r.startUs === undefined || i.stampUs - r.startUs < this.minRunUs) { this.unpaired.push(u); return true; }
       this.finish(r, i);
-      return;
+      return true;
     }
-    const k = i.channel > 0 ? this.channels.inter.indexOf(i.channel) : -1;
-    if (k >= 0 && k < (this.ride(run, this.course[0] ?? '')?.splits.length ?? this.channels.inter.length)) {
-      for (const id of this.course) {
-        const r = this.ride(run, id)!;
-        if (r.splits[k] === null && r.startUs !== undefined && r.startUs < i.stampUs) {
-          r.splits[k] = i.stampUs;
-          r.splitIds[k] = i.id;
-          return;
-        }
-      }
+    if (k0 >= 0) {
+      const r = this.splitTaker(i, k0)!;
+      r.splits[k0] = i.stampUs;
+      r.splitIds[k0] = i.id;
+      return true;
     }
     this.unpaired.push(u);
+    return true;
+  }
+
+  /** Den som varit längst i banan och saknar mellantid k. */
+  private splitTaker(i: AlpineImpulse, k: number): Ride | null {
+    if (this.run === 0) return null;
+    for (const id of this.course) {
+      const r = this.ride(this.run, id)!;
+      if (k < r.splits.length && r.splits[k] === null && r.startUs !== undefined && r.startUs < i.stampUs) return r;
+    }
+    return null;
   }
 
   private toCourse(r: Ride, i: AlpineImpulse): void {

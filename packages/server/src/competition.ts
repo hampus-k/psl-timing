@@ -412,7 +412,11 @@ export class Competition {
     if (this.lastImpulseDuplicate) return; // dubblett (omsändning eller nedladdning)
     this.seen.add(key);
     this.offset.add(t.stampUs, t.receivedAtMs * 1000);
-    if (this.alpine) { this.alpine.impulse({ id: key, channel: t.channel, stampUs: t.stampUs, manual: t.manual }); return; }
+    if (this.alpine) {
+      // En mellantid som inte passar någon struntas i och loggas inte (som en dubblett).
+      if (!this.alpine.impulse({ id: key, channel: t.channel, stampUs: t.stampUs, manual: t.manual })) { this.seen.delete(key); this.lastImpulseDuplicate = true; }
+      return;
+    }
     if (t.channel === this.channels.start) {
       if (this.timerSlot && this.timer.view().phase === 'armed') this.startUs = t.stampUs;
       return;

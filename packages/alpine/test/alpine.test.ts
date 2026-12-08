@@ -81,6 +81,17 @@ describe('köer', () => {
     expect(race.course).toEqual(['a']);
   });
 
+  it('en mellantid som inte passar någon struntas i (inte oparad)', () => {
+    const race = new AlpineRace(setup());
+    race.startRun(1);
+    expect(race.impulse({ id: 's0', channel: 2, stampUs: 90 * S, manual: false })).toBe(false); // ingen i banan
+    imp(race, 1, 100);
+    imp(race, 2, 110);
+    expect(race.impulse({ id: 's1', channel: 2, stampUs: 111 * S, manual: false })).toBe(false); // redan passerad
+    expect(race.unpaired).toEqual([]);
+    expect(race.ride(1, 'a')!.splits[0]).toBe(110 * S);
+  });
+
   it('dubbletter av samma impuls ignoreras', () => {
     const race = new AlpineRace(setup());
     race.startRun(1);

@@ -76,6 +76,10 @@ describe('Alpin tävling på servern', () => {
     expect(() => app.dispatch({ t: 'alpineSetup', setup })).toThrow(/startat/);
     expect(() => app.dispatch({ t: 'rollback', toEventId: 1 })).toThrow(/Återgång/);
     expect(app.store!.count()).toBe(n);
+    // En mellantid utan någon i banan loggas inte och blir inte oparad.
+    expect(app.dispatch(time(2, 50))).toBe(false);
+    expect(app.store!.count()).toBe(n);
+    expect(app.comp.snapshot().alpine!.unpaired).toEqual([]);
     lib.closeAll();
   });
 
