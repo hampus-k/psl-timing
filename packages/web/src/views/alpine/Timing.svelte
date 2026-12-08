@@ -1,0 +1,265 @@
+<script lang="ts">
+  import { classResults, runTimeUs, splitUs, type AlpineAction, type Position, type RunNo, type Unpaired } from '@psl/alpine';
+  import type { Connection } from '../../lib/conn.svelte';
+  import { timeOfDay } from '../../lib/format';
+  import { fullName, parseRunTime, rideOf, statusText, timeSv } from '../../lib/alpine';
+
+  let { conn }: { conn: Connection } = $props();
+  const a = $derived(conn.state?.alpine ?? null);
+  const run = $derived((a?.run ?? 0) as 0 | RunNo);
+  const racers = $derived(new Map((a?.setup.racers ?? []).map(r => [r.id, r])));
+  const classes = $derived(new Map((a?.setup.classes ?? []).map(c => [c.id, c])));
+  const label = (id: string) => { const r = racers.get(id); return r ? `${r.bib} ${fullName(r)}` : id; };
+  const className = (id: string) => classes.get(racers.get(id)?.classId ?? '')?.name ?? '';
+  const inter = $derived((a?.channels.inter ?? []).map((c, k) => ({ c, k })).filter(x => x.c > 0));
+
+  // Rullande tid för de som är i banan (25 Hz räcker).
+  let now = $state<number | null>(null);
+  $effect(() => {
+    if (!a?.course.length) return;
+    let raf = 0, last = 0;
+    const loop = (t: number) => { if (t - last > 40) { now = conn.clockNowUs(); last = t; } raf = requestAnimationFrame(loop); };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  });
+
+  /** Placering i klassen i aktuellt åk, för målkön. */
+  const placeInRun = $derived.by(() => {
+    const m = new Map<string, number>();
+    if (!a || !run) return m;
+    for (const c of classResults(a.setup, a.rides, run)) for (const r of c.rows) if (r.rank) m.set(r.racer.id, r.rank);
+    return m;
+  });
+  const doneList = $derived([...(a?.done ?? [])].reverse().slice(0, 30));
+  const total = $derived(a ? a.rides.filter(r => r.run === run).length : 0);
+  const finished = $derived(a ? a.done.filter(d => d.run === run).length : 0);
+  const canRun2 = $derived(!!a && a.setup.runs === 2 && run === 1 && !a.queue.length && !a.course.length);
+
+  async function send(act: AlpineAction) { try { await conn.send({ t: 'alpineAct', act }); return true; } catch { return false; } }
+  const startRun2 = async () => { try { await conn.send({ t: 'alpineRun', run: 2 }); } catch { /* conn.error */ } };
+
+  // Markerad åkare för handgrepp (DSQ, handtid, omåk m.m.).
+  let sel = $state<{ id: string; run: RunNo } | null>(null);
+  let dsqText = $state('');
+  let manualText = $state('');
+  let swapWith = $state('');
+  $effect(() => { void sel; dsqText = ''; manualText = ''; swapWith = ''; });
+  const selRide = $derived(sel && a ? rideOf(a, sel.run, sel.id) : undefined);
+
+  async function dsq() { if (sel && await send({ a: 'dsq', racerId: sel.id, run: sel.run, reason: dsqText })) sel = null; }
+  async function manual() {
+    const us = parseRunTime(manualText);
+    if (us === null) { conn.error = 'Skriv åktiden som 45,12 eller 1.02,34'; return; }
+    if (sel && await send({ a: 'manual', racerId: sel.id, runUs: us })) sel = null;
+  }
+
+  // Oparade tider: välj åkare och position.
+  let pairFor = $state<string | null>(null);
+  let pairRacer = $state('');
+  let pairPos = $state<string>('finish');
+  const chName = (u: Unpaired) => {
+    if (!a) return `Kanal ${u.channel}`;
+    if (u.channel === a.channels.start) return 'Start';
+    if (u.channel === a.channels.finish) return 'Mål';
+    const k = a.channels.inter.indexOf(u.channel);
+    return k >= 0 ? `Mellantid ${k + 1}` : `Kanal ${u.channel}`;
+  };
+  const defaultPos = (u: Unpaired): string => {
+    if (!a) return 'finish';
+    if (u.channel === a.channels.start) return 'start';
+    const k = a.channels.inter.indexOf(u.channel);
+    return k >= 0 ? String(k) : 'finish';
+  };
+  /** Åkare som kan få tiden: i banan, överst i startkön och senast i mål. */
+  const candidates = $derived.by(() => {
+    if (!a || !run) return [];
+    const recent = [...a.done].reverse().filter(d => d.run === run).slice(0, 8).map(d => d.racerId);
+    return [...new Set([...a.course, ...a.queue.slice(0, 5), ...recent])];
+  });
+  function openPair(u: Unpaired) { pairFor = u.id; pairPos = defaultPos(u); pairRacer = a?.course[0] ?? a?.queue[0] ?? ''; }
+  async function assign() {
+    if (!pairFor || !pairRacer) return;
+    const pos: Position = pairPos === 'start' || pairPos === 'finish' ? pairPos : Number(pairPos);
+    if (await send({ a: 'assign', impulseId: pairFor, racerId: pairRacer, pos })) pairFor = null;
+  }
+
+  const rolling = (start: number | undefined) => (start !== undefined && now !== null ? timeSv(Math.max(0, now - start)) : '—');
+</script>
+
+<main>
+  {#if !a}
+    <p class="muted">Ansluter…</p>
+  {:else if run === 0}
+    <section class="card">
+      <h1>Tidtagning</h1>
+      <p>Åk 1 har inte startat. Läs in anmälningar, lotta och starta åk 1 under <a href="#/start">Förbered</a>.</p>
+      {#if a.unpaired.length}<p class="muted">{a.unpaired.length} klocktider har kommit in före start och ligger bland de oparade.</p>{/if}
+    </section>
+  {:else}
+    <div class="top">
+      <h1>Åk {run}</h1>
+      <span class="muted">{finished} av {total} klara · {a.queue.length} i startkön · {a.course.length} i banan</span>
+      {#if canRun2}<button class="btn go" onclick={startRun2}>Starta åk 2</button>{/if}
+      {#if a.setup.runs === 2 && run === 1 && !canRun2}<span class="muted small">Åk 2 kan startas när startkön och banan är tomma.</span>{/if}
+    </div>
+    {#if conn.error}<p class="note" role="alert">{conn.error}</p>{/if}
+
+    {#if a.unpaired.length}
+      <section class="card unpaired">
+        <h2>Oparade tider ({a.unpaired.length})</h2>
+        <p class="muted small">Tider som inte passade någon. Koppla till rätt åkare eller släng (t.ex. funktionär över mållinjen).</p>
+        {#each a.unpaired as u (u.id)}
+          <div class="urow">
+            <span class="tag">{chName(u)}</span><span class="tabular">{timeOfDay(u.stampUs, 2)}</span>{#if u.manual}<span class="muted small">manuell</span>{/if}
+            <button class="btn small" onclick={() => openPair(u)}>Koppla</button>
+            <button class="btn small" onclick={() => send({ a: 'discard', impulseId: u.id })}>Släng</button>
+          </div>
+          {#if pairFor === u.id}
+            <div class="pair">
+              <label>Åkare<select bind:value={pairRacer}>{#each candidates as id}<option value={id}>{label(id)}</option>{/each}</select></label>
+              <label>Som<select bind:value={pairPos}>
+                <option value="start">Start</option>
+                {#each inter as x}<option value={String(x.k)}>Mellantid {x.k + 1}</option>{/each}
+                <option value="finish">Mål</option></select></label>
+              <button class="btn small primary" onclick={assign}>Koppla</button>
+              <button class="btn small" onclick={() => (pairFor = null)}>Avbryt</button>
+            </div>
+          {/if}
+        {/each}
+      </section>
+    {/if}
+
+    <div class="cols">
+      <section class="col">
+        <h2>Startkö</h2>
+        <p class="muted small">Nästa startimpuls går till den översta.</p>
+        <ol class="list">
+          {#each a.queue.slice(0, 12) as id, i (id)}
+            <li class="q" class:first={i === 0}>
+              <div class="who"><strong>{label(id)}</strong><span class="muted small">{className(id)} · {racers.get(id)?.club}</span></div>
+              <div class="btns">
+                {#if i > 0}<button class="btn small" title="Flytta upp" onclick={() => send({ a: 'move', racerId: id, to: i - 1 })}>↑</button>{/if}
+                {#if i < a.queue.length - 1}<button class="btn small" title="Flytta ner" onclick={() => send({ a: 'move', racerId: id, to: i + 1 })}>↓</button>{/if}
+                <button class="btn small" onclick={() => send({ a: 'dns', racerId: id })}>DNS</button>
+                <button class="btn small" onclick={() => (sel = { id, run })}>Mer</button>
+              </div>
+            </li>
+          {:else}
+            <li class="muted">Startkön är tom.</li>
+          {/each}
+          {#if a.queue.length > 12}<li class="muted small">… och {a.queue.length - 12} till</li>{/if}
+        </ol>
+      </section>
+
+      <section class="col">
+        <h2>I banan</h2>
+        <p class="muted small">Nästa målimpuls går till den som varit längst i banan (överst).</p>
+        <ol class="list">
+          {#each a.course as id (id)}
+            {@const r = rideOf(a, run, id)}
+            <li>
+              <div class="who"><strong>{label(id)}</strong><span class="muted small">{className(id)}</span></div>
+              <div class="big num">{rolling(r?.startUs)}</div>
+              {#if inter.length}<div class="small tabular">{#each inter as x}<span class="split">M{x.k + 1} {splitUs(r, x.k) !== null ? timeSv(splitUs(r, x.k)!) : '—'}</span>{/each}</div>{/if}
+              <div class="btns">
+                <button class="btn small" onclick={() => send({ a: 'dnf', racerId: id })}>DNF</button>
+                <button class="btn small" onclick={() => send({ a: 'back', racerId: id })}>Tillbaka till start</button>
+                <button class="btn small" onclick={() => (sel = { id, run })}>Mer</button>
+              </div>
+            </li>
+          {:else}
+            <li class="muted">Ingen i banan.</li>
+          {/each}
+        </ol>
+      </section>
+
+      <section class="col">
+        <h2>Mål</h2>
+        <p class="muted small">Senast klar överst.</p>
+        <ol class="list">
+          {#each doneList as d (d.run + d.racerId)}
+            {@const r = rideOf(a, d.run, d.racerId)}
+            {@const st = statusText(r)}
+            <li>
+              <button class="pick" onclick={() => (sel = { id: d.racerId, run: d.run })} aria-pressed={sel?.id === d.racerId && sel?.run === d.run}>
+                <span class="who"><strong>{label(d.racerId)}</strong><span class="muted small">{className(d.racerId)}{d.run !== run ? ` · åk ${d.run}` : ''}</span></span>
+                <span class="res">
+                  {#if st}<strong class="st">{st}</strong>{:else if runTimeUs(r) !== null}<strong class="num">{timeSv(runTimeUs(r)!)}</strong>{#if d.run === run && placeInRun.get(d.racerId)}<span class="muted small"> ({placeInRun.get(d.racerId)})</span>{/if}{/if}
+                  {#if r?.manualUs !== undefined}<span class="muted small"> hand</span>{/if}
+                </span>
+              </button>
+            </li>
+          {:else}
+            <li class="muted">Ingen i mål ännu.</li>
+          {/each}
+        </ol>
+      </section>
+    </div>
+
+    {#if sel && selRide}
+      <section class="card sel" aria-label="Handgrepp">
+        <div class="row between"><h2>{label(sel.id)} · åk {sel.run}</h2><button class="btn small" onclick={() => (sel = null)}>Stäng</button></div>
+        <p class="muted small">{className(sel.id)} · {racers.get(sel.id)?.club} ·
+          {selRide.place === 'start' ? 'i startkön' : selRide.place === 'course' ? 'i banan' : statusText(selRide) || (runTimeUs(selRide) !== null ? `åktid ${timeSv(runTimeUs(selRide)!)}` : 'klar')}
+          {#if selRide.startUs !== undefined} · start {timeOfDay(selRide.startUs, 2)}{/if}{#if selRide.finishUs !== undefined} · mål {timeOfDay(selRide.finishUs, 2)}{/if}</p>
+        <div class="row">
+          {#if selRide.place !== 'start'}
+            <label>DSQ, port eller orsak<input bind:value={dsqText} placeholder="t.ex. Port 12" /></label>
+            <button class="btn small" disabled={!dsqText.trim()} onclick={dsq}>Sätt DSQ</button>
+          {/if}
+          {#if selRide.place === 'done' && (selRide.dsqReason !== undefined || selRide.status === 'DNF' || selRide.status === 'DNS')}
+            <button class="btn small" onclick={async () => { if (await send({ a: 'clear', racerId: sel!.id, run: sel!.run })) sel = null; }}>Ångra {selRide.dsqReason !== undefined ? 'DSQ' : selRide.status}</button>
+          {/if}
+        </div>
+        {#if sel.run === run}
+          <div class="row">
+            <label>Handtid (åktid)<input bind:value={manualText} placeholder="45,12" /></label>
+            <button class="btn small" disabled={!manualText.trim()} onclick={manual}>Spara handtid</button>
+            {#if selRide.place !== 'start'}
+              <button class="btn small" onclick={async () => { if (await send({ a: 'rerun', racerId: sel!.id })) sel = null; }}>Omåk (sist i startkön)</button>
+            {/if}
+          </div>
+          {#if selRide.place === 'done' && selRide.finishUs !== undefined}
+            <div class="row">
+              <label>Byt måltid med<select bind:value={swapWith}><option value="">Välj</option>
+                {#each [...a.done].reverse().filter(d => d.run === run && d.racerId !== sel!.id).slice(0, 10) as d}<option value={d.racerId}>{label(d.racerId)}</option>{/each}</select></label>
+              <button class="btn small" disabled={!swapWith} onclick={async () => { if (await send({ a: 'swap', racerA: sel!.id, racerB: swapWith })) sel = null; }}>Byt</button>
+            </div>
+          {/if}
+        {/if}
+        <p class="muted small">Appen sätter aldrig DNF själv. Omåk stryker tiderna och lägger åkaren sist i startkön.</p>
+      </section>
+    {/if}
+  {/if}
+</main>
+
+<style>
+  main { padding: 20px 24px; max-width: 1600px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  h1 { font-size: 26px; }
+  h2 { font-size: 18px; }
+  .top { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 1000px) { .cols { grid-template-columns: 1fr; } }
+  .col { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .list > li { border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+  .list > li.first { border: 2px solid var(--ink); }
+  .list > li.q { flex-direction: row; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; }
+  .list > li.q .btns { flex-wrap: nowrap; }
+  .who { display: flex; flex-direction: column; min-width: 0; }
+  .btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .big { font-size: 34px; line-height: 1.1; }
+  .split { margin-right: 12px; }
+  .pick { all: unset; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; align-items: center; width: 100%; }
+  .pick[aria-pressed='true'] { outline: 2px solid var(--blue); outline-offset: 6px; border-radius: 4px; }
+  .res { white-space: nowrap; }
+  .res .num { font-size: 20px; }
+  .st { color: var(--red-ink); }
+  .unpaired { border-color: var(--warn); background: var(--warn-bg); }
+  .urow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 4px 0; }
+  .tag { font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: #fff; border: 1px solid var(--line); }
+  .pair, .row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin: 6px 0; }
+  .row.between { justify-content: space-between; align-items: center; }
+  .sel { border: 2px solid var(--blue); position: sticky; bottom: 0; background: #fff; }
+  .small { font-size: 14px; }
+</style>

@@ -5,7 +5,7 @@
   import { bracketOf, multiClass } from '../lib/classes';
   import { longDate } from '../lib/meta';
   import Accounts from '../components/Accounts.svelte';
-  import { FORM_LABEL, formOf } from '@psl/core';
+  import { FORM_LABEL, formOf, type CompetitionForm } from '@psl/core';
 
   let { conn }: { conn: Connection } = $props();
   const lib = $derived(conn.library);
@@ -63,9 +63,11 @@
     try { await conn.send({ t: 'restore', rollbackEventId: id }); } catch { /* conn.error visas */ }
   }
 
+  let newForm = $state<CompetitionForm>('psl');
+
   async function create(e: Event) {
     e.preventDefault();
-    await act({ op: 'create', name: newName, form: 'psl', date: newDate, venue: venueValue, club: clubValue });
+    await act({ op: 'create', name: newName, form: newForm, date: newDate, venue: venueValue, club: clubValue });
     if (!conn.error) { newName = ''; newDate = today(); newVenue = newClub = null; location.hash = '#/start'; }
   }
 </script>
@@ -91,11 +93,11 @@
             <button class="btn" type="button" onclick={() => (editing = false)}>Avbryt</button>
           </form>
         {/if}
-        <p class="muted">{open.racers ?? 0} åkare · {open.heatsDone ?? 0} av {open.heatsTotal ?? 0} heat körda · skapad {date(open.createdAt)}</p>
+        <p class="muted">{open.racers ?? 0} åkare · {open.heatsDone ?? 0} av {open.heatsTotal ?? 0} {formOf(open) === 'alpine' ? 'åk' : 'heat'} körda · skapad {date(open.createdAt)}</p>
         <div class="row">
           {#if open.status === 'aktiv'}
             <a class="btn primary" href="#/">Till tidtagningen</a>
-            <a class="btn" href="#/start">Startlista</a>
+            <a class="btn" href="#/start">{formOf(open) === 'alpine' ? 'Förbered' : 'Startlista'}</a>
           {/if}
           <a class="btn" href="#/live">Resultat och utskrifter</a>
           <button class="btn" disabled={busy} onclick={() => act({ op: 'close' })}>Stäng tävlingen</button>
@@ -160,8 +162,8 @@
       <form class="row" onsubmit={create}>
         <fieldset class="forms">
           <legend>Tävlingsform</legend>
-          <label class="form-opt"><input type="radio" name="form" checked /> <span><strong>{FORM_LABEL.psl}</strong><br /><span class="muted small">Två banor, stegar och heat.</span></span></label>
-          <label class="form-opt off"><input type="radio" name="form" disabled /> <span><strong>{FORM_LABEL.alpine}</strong><br /><span class="muted small">SL, GS, SG och DH. Kommer i en senare version.</span></span></label>
+          <label class="form-opt"><input type="radio" name="form" value="psl" bind:group={newForm} /> <span><strong>{FORM_LABEL.psl}</strong><br /><span class="muted small">Två banor, stegar och heat.</span></span></label>
+          <label class="form-opt"><input type="radio" name="form" value="alpine" bind:group={newForm} /> <span><strong>{FORM_LABEL.alpine}</strong><br /><span class="muted small">SL och GS med ett eller två åk. Startkö, i banan, mål.</span></span></label>
         </fieldset>
         <label class="grow">Namn<input bind:value={newName} placeholder="t.ex. Klubbslalom 2027 eller MSR PSL" /></label>
         <label class="field">Datum<input type="date" bind:value={newDate} /></label>
@@ -227,6 +229,5 @@
   .form-opt { display: flex; flex-direction: row; gap: 8px; align-items: flex-start; border: 1px solid #b8c0cc; border-radius: 10px; padding: 10px 12px; min-width: 240px; font-weight: 400; }
   .form-opt input { min-height: 0; margin-top: 4px; }
   .form-opt:has(input:checked) { border: 2px solid var(--blue); }
-  .form-opt.off { opacity: .6; }
   .form-tag { font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: #fdecef; color: var(--red-ink); }
 </style>

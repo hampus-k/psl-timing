@@ -1,0 +1,111 @@
+<script lang="ts">
+  import { classResults, runTimeUs, splitUs, type RunNo } from '@psl/alpine';
+  import type { Connection } from '../../lib/conn.svelte';
+  import { fullName, rideOf, statusText, timeSv } from '../../lib/alpine';
+  import { openInfo } from '../../lib/meta';
+
+  let { conn }: { conn: Connection } = $props();
+  const a = $derived(conn.state?.alpine ?? null);
+  const run = $derived((a?.run ?? 0) as 0 | RunNo);
+  const racers = $derived(new Map((a?.setup.racers ?? []).map(r => [r.id, r])));
+  const classes = $derived(new Map((a?.setup.classes ?? []).map(c => [c.id, c])));
+  const clsOf = (id: string) => classes.get(racers.get(id)?.classId ?? '');
+  const inter = $derived((a?.channels.inter ?? []).map((c, k) => ({ c, k })).filter(x => x.c > 0));
+
+  let now = $state<number | null>(null);
+  $effect(() => {
+    if (!a?.course.length) return;
+    let raf = 0, last = 0;
+    const loop = (t: number) => { if (t - last > 40) { now = conn.clockNowUs(); last = t; } raf = requestAnimationFrame(loop); };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  });
+
+  /** Placering och efter-tid i aktuell lista (åk 1: åket; åk 2: totalt). */
+  const standing = $derived.by(() => {
+    const m = new Map<string, { rank?: number; behindUs?: number; timeUs: number | null; leader: string }>();
+    if (!a || !run) return m;
+    const list = run === 2 ? 'total' : 1;
+    for (const c of classResults(a.setup, a.rides, list)) {
+      const lead = c.rows[0]?.rank === 1 ? fullName(c.rows[0].racer) : '';
+      for (const r of c.rows) m.set(r.racer.id, { ...(r.rank ? { rank: r.rank } : {}), ...(r.behindUs !== undefined ? { behindUs: r.behindUs } : {}), timeUs: r.timeUs, leader: lead });
+    }
+    return m;
+  });
+  const recent = $derived([...(a?.done ?? [])].reverse().filter(d => d.run === run).slice(0, 8));
+</script>
+
+<main>
+  {#if !a || run === 0}
+    <p class="muted">{a ? 'Tävlingen har inte startat.' : 'Ansluter…'}</p>
+  {:else}
+    <h1>{a.setup.name || openInfo(conn.library)?.name || 'Tävlingen'} · åk {run}</h1>
+    <section>
+      <h2>I banan</h2>
+      {#each a.course as id (id)}
+        {@const r = rideOf(a, run, id)}
+        {@const x = racers.get(id)}
+        <div class="row live">
+          <div><strong class="name">{x?.bib} {x ? fullName(x) : id}</strong><div class="muted">{clsOf(id)?.name} · {x?.club}</div></div>
+          {#if r?.hidden || r?.startUs === undefined}
+            <div class="big">I banan</div>
+          {:else}
+            <div class="big num">{now !== null ? timeSv(Math.max(0, now - r.startUs)) : '—'}</div>
+          {/if}
+          {#if inter.length && !r?.hidden}<div class="muted">{#each inter as s}<span class="split">M{s.k + 1} {splitUs(r, s.k) !== null ? timeSv(splitUs(r, s.k)!) : '—'}</span>{/each}</div>{/if}
+        </div>
+      {:else}
+        <p class="muted">Ingen i banan.</p>
+      {/each}
+    </section>
+    <section>
+      <h2>Senast i mål</h2>
+      {#each recent as d (d.racerId)}
+        {@const r = rideOf(a, d.run, d.racerId)}
+        {@const x = racers.get(d.racerId)}
+        {@const st = standing.get(d.racerId)}
+        {@const unranked = clsOf(d.racerId)?.resultMode === 'unranked'}
+        <div class="row">
+          <div><strong class="name">{x?.bib} {x ? fullName(x) : d.racerId}</strong><div class="muted">{clsOf(d.racerId)?.name} · {x?.club}</div></div>
+          <div class="res">
+            {#if statusText(r)}<strong class="st">{statusText(r)}</strong>
+            {:else if unranked}<strong>I mål</strong>
+            {:else}
+              <strong class="num">{runTimeUs(r) !== null ? timeSv(runTimeUs(r)!) : ''}</strong>
+              {#if st?.rank}<span class="place">{st.rank === 1 ? 'Leder' : `${st.rank}:a`}{run === 2 ? ' totalt' : ''}</span>{/if}
+              {#if st?.behindUs}<span class="muted"> +{timeSv(st.behindUs)}{st.leader ? ` efter ${st.leader}` : ''}</span>{/if}
+            {/if}
+          </div>
+        </div>
+      {:else}
+        <p class="muted">Ingen i mål ännu.</p>
+      {/each}
+    </section>
+    <section>
+      <h2>På väg</h2>
+      <div class="next">
+        {#each a.queue.slice(0, 6) as id (id)}
+          {@const x = racers.get(id)}
+          <span><strong>{x?.bib}</strong> {x ? fullName(x) : id} <span class="muted">{clsOf(id)?.name}</span></span>
+        {:else}<span class="muted">Startkön är tom.</span>{/each}
+      </div>
+    </section>
+  {/if}
+</main>
+
+<style>
+  main { padding: 24px; max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+  h1 { font-size: 26px; }
+  h2 { font-size: 18px; color: var(--muted); margin-bottom: 6px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; border-bottom: 1px solid var(--line-2); padding: 8px 0; }
+  .row.live { background: var(--ink); color: #fff; border-radius: 12px; padding: 12px 18px; border: 0; margin-bottom: 8px; }
+  .row.live .muted { color: #c7cfdb; }
+  .name { font-size: 22px; }
+  .big { font-size: 56px; line-height: 1; }
+  .res { text-align: right; font-size: 20px; }
+  .res .num { font-size: 26px; }
+  .place { margin-left: 10px; font-weight: 700; color: var(--green); }
+  .st { color: var(--red-ink); }
+  .split { margin-right: 14px; }
+  .next { display: flex; gap: 18px; flex-wrap: wrap; font-size: 18px; }
+</style>

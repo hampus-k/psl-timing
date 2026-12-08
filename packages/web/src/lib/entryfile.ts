@@ -24,6 +24,15 @@ export interface TaEntry {
   /** IdrottsID (kolumnen PersonID, "IID…"). */
   personId?: string;
   born?: string;
+  /** Disciplin enligt filen ("Slalom", "Storslalom", "Parallellslalom" …). */
+  discipline?: string;
+  /** Kön enligt filen (L/M, D/H …). */
+  gender?: string;
+}
+
+export interface EntryOptions {
+  /** Alpint: ta med alla discipliner (vyn filtrerar). Standard är bara parallellen om den finns. */
+  allDisciplines?: boolean;
 }
 
 export interface TaFile {
@@ -43,6 +52,7 @@ const COLS = {
   disc: ['disciplin', 'discipline', 'gren'],
   born: ['född', 'fodd', 'födelsedatum', 'födelseår', 'birthdate', 'dateofbirth', 'birthyear', 'yob', 'born'],
   status: ['status', 'anmälningsstatus', 'entrystatus'],
+  gender: ['kön', 'kon', 'gender', 'sex'],
 } as const;
 type Col = keyof typeof COLS;
 
@@ -60,7 +70,7 @@ const usable = (i: Partial<Record<Col, number>>) => (i.last !== undefined || i.n
 const CANCELLED = /avanm|struk|återbud|aterbud|cancel|withdraw|strök/i;
 
 /** Tabell (Excel/CSV) → anmälda. Rubrikraden letas upp bland de första raderna. */
-export function rowsToTaEntries(rows: unknown[][]): TaFile {
+export function rowsToTaEntries(rows: unknown[][], opts: EntryOptions = {}): TaFile {
   const cells = rows.map(r => r.map(x => (x === null || x === undefined ? '' : x instanceof Date ? x.toISOString().slice(0, 10) : String(x).trim())));
   const h = cells.slice(0, 15).findIndex(r => usable(headerIndex(r)));
   if (h < 0) throw new Error('Hittar inga kolumner för namn och klubb/klass. Är det anmälningsfilen från SSF TA?');
@@ -70,7 +80,7 @@ export function rowsToTaEntries(rows: unknown[][]): TaFile {
   let cancelled = 0, otherDisc = 0;
   const body = cells.slice(h + 1);
   // Tävlingen kan ha flera discipliner i samma anmälningsfil: ta bara parallellen om den finns.
-  const onlyPsl = idx.disc !== undefined && body.some(r => /parallel/i.test(r[idx.disc!] ?? ''));
+  const onlyPsl = !opts.allDisciplines && idx.disc !== undefined && body.some(r => /parallel/i.test(r[idx.disc!] ?? ''));
   body.forEach((r, i) => {
     const get = (c: Col) => (idx[c] !== undefined ? r[idx[c]!] ?? '' : '');
     let first = get('first'), last = get('last');
@@ -82,6 +92,7 @@ export function rowsToTaEntries(rows: unknown[][]): TaFile {
     entries.push({
       key: `t${h + i + 2}`, firstName: first, lastName: last, club: get('club'), className: get('cls'),
       ...(id ? { personId: id } : {}), ...(get('born') ? { born: get('born') } : {}),
+      ...(get('disc') ? { discipline: get('disc') } : {}), ...(get('gender') ? { gender: get('gender') } : {}),
     });
   });
   if (otherDisc) warnings.push(`${otherDisc} anmälningar gäller andra discipliner än parallellslalom och räknas inte.`);
@@ -100,17 +111,17 @@ function splitName(full: string): [string, string] {
 const local = (n: string) => n.replace(/^.*:/, '');
 
 /** Första bladet med anmälda åkare ("Anmälningar"; "Laganmälningar" hoppas över). */
-function fromSheets(sheets: { sheet: string; data: unknown }[]): TaFile {
+function fromSheets(sheets: { sheet: string; data: unknown }[], opts: EntryOptions): TaFile {
   const errors: string[] = [];
   const ordered = [...sheets].sort((a, b) => Number(/^lag/i.test(a.sheet)) - Number(/^lag/i.test(b.sheet)));
   for (const s of ordered) {
-    try { const r = rowsToTaEntries(s.data as unknown[][]); if (r.entries.length) return r; } catch (e) { errors.push((e as Error).message); }
+    try { const r = rowsToTaEntries(s.data as unknown[][], opts); if (r.entries.length) return r; } catch (e) { errors.push((e as Error).message); }
   }
   throw new Error(errors[0] ?? 'Hittar inga anmälda i filen.');
 }
 
 /** Läser .xls, .xlsx, .csv/.txt eller .zip (SSFEntry) från SSF TA. */
-export async function importEntryFile(file: File): Promise<TaFile> {
+export async function importEntryFile(file: File, opts: EntryOptions = {}): Promise<TaFile> {
   const lower = file.name.toLowerCase();
   if (lower.endsWith('.zip')) {
     const { unzipSync } = await import('fflate');
@@ -118,20 +129,20 @@ export async function importEntryFile(file: File): Promise<TaFile> {
     const name = Object.keys(files).find(n => /\.(xls|xlsx|csv|txt)$/i.test(n) && !n.startsWith('__MACOSX'));
     if (!name) throw new Error('Zip-filen innehåller ingen Excel- eller CSV-fil.');
     const inner = new File([files[name]! as BlobPart], name.split('/').pop()!);
-    return importEntryFile(inner);
+    return importEntryFile(inner, opts);
   }
   if (lower.endsWith('.xlsx')) {
     const { default: readXlsx } = await import('read-excel-file/browser');
-    return fromSheets(await readXlsx(file));
+    return fromSheets(await readXlsx(file), opts);
   }
   const buf = await file.arrayBuffer();
   if (lower.endsWith('.xls')) {
     const { readXls } = await import('./xls');
-    return fromSheets(readXls(buf).map(s => ({ sheet: s.sheet, data: s.data })));
+    return fromSheets(readXls(buf).map(s => ({ sheet: s.sheet, data: s.data })), opts);
   }
   let text = new TextDecoder('utf-8').decode(buf);
   if (text.includes('�')) text = new TextDecoder('windows-1252').decode(buf);
-  return rowsToTaEntries(parseCsv(text));
+  return rowsToTaEntries(parseCsv(text), opts);
 }
 
 // ---------------------------------------------------------------------------

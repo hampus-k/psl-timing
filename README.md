@@ -9,6 +9,7 @@ Webbapp på lokalt nätverk där tidtagardatorn är server, med en brygga mot FD
 |---|---|
 | `packages/core` | Gemensamt för alla tävlingsformer: grundtyper, tävlingsform, tidsformat, startnummer och EMIT-skylt. Alla tider i µs. Inga beroenden. |
 | `packages/psl` | Parallellslalom: stege, körordning, regler (§ 618), tidtagning av åk, MSR-ranking och tidsschema. |
+| `packages/alpine` | Alpint (SL, GS, SG, DH): lottning, startordning åk 2, köer för start, i banan och mål, resultat per klass (U8 utan placering). |
 | `packages/fds` | Protokoll för FDS TBox: FDS-Binary (USB/serie) och FDS-Timer (Tag Heuer-kompatibelt). |
 | `packages/server` | Händelselogg i SQLite (`node:sqlite`), tävlingsläge, HTTP och WebSocket. |
 | `packages/bridge` | Brygga klocka → server: serieport/USB (DTR sätts), luckdetektering med nedladdning, simulerad klocka. |
@@ -25,6 +26,22 @@ var som helst (även på ett USB-minne) och dubbelklicka på `Starta AlpinTiming
 Ingen installation, inga administratörsrättigheter. Klocka och port väljs i
 webbläsaren under Klocka och skylt. En tagg `v*` som pushas till GitHub
 bygger zip-filen och lägger den under Releases.
+
+## Alpin tävling (från 0.13.0)
+
+Välj **Alpint** när tävlingen skapas under Tävlingar. Under **Förbered** läses
+anmälningsfilen från SSF TA in (välj disciplin om filen har flera), klasserna
+ordnas, startnumren lottas och åk 1 startas. Tidtagningen har tre köer:
+
+- Startkö: en startimpuls (kanal 1) går till den översta.
+- I banan: en målimpuls (kanal 4) går till den som varit längst i banan; en
+  mellantid (kanal 2 och 3, 0 = används inte) till den äldsta som saknar den.
+- Mål: klara åk. Det som inte passar hamnar bland oparade tider.
+
+Appen sätter aldrig DNF själv. Klasser utan placering (U8 och yngre som
+standard) får tider i tidtagningen men inga tider utåt. Prova med
+`exempel/alpint-anmalningar-exempel.csv` (påhittade namn) och den simulerade
+klockan "alpint" under Klocka och skylt, eller `npm run demo:alpine`.
 
 ## Kom igång (utveckling)
 

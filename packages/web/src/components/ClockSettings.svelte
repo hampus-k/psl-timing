@@ -50,7 +50,8 @@
           <option value="none">Ingen klocka</option>
           <option value="fds-binary">FDS-Binary via USB eller serieport (rekommenderas)</option>
           <option value="fds-timer">Tag Heuer-läge (FDS-Timer) via USB eller serieport</option>
-          <option value="sim">Simulerad klocka (för test och utbildning)</option>
+          <option value="sim">Simulerad klocka, parallell (för test och utbildning)</option>
+          <option value="sim-alpine">Simulerad klocka, alpint (för test och utbildning)</option>
         </select>
       </label>
       {#if serial}
@@ -70,7 +71,8 @@
     <p class="muted">
       {#if protocol === 'fds-binary'}Ställ TBoxens USB-port på protokollet FDS-Binary. Baudrate spelar ingen roll för USB.
       {:else if protocol === 'fds-timer'}Ställ TBoxens port på FDS-Timer. Över RS232 måste baudraten vara samma som i TBoxen.
-      {:else if protocol === 'sim'}En låtsasklocka i bryggan skickar en startimpuls och två målgångar ungefär var 10:e sekund.{/if}
+      {:else if protocol === 'sim'}En låtsasklocka i bryggan skickar en startimpuls och två målgångar ungefär var 10:e sekund.
+      {:else if protocol === 'sim-alpine'}En låtsasklocka i bryggan skickar en start på kanal 1 ungefär var 10:e sekund, mellantider på 2 och 3 och mål på 4 efter 25–35 s. Ibland kommer en impuls på kanal 5 som blir oparad, och var elfte åkare kommer inte i mål: tryck DNF innan nästa går i mål.{/if}
     </p>
     <div class="row">
       <button class="btn primary" onclick={save} disabled={busy || (serial && !port)}>Spara och anslut</button>
