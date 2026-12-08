@@ -41,7 +41,9 @@
     if (!cls || cls.resultMode === 'unranked') return null;
     const c = classResults(a.setup, a.rides, run === 2 ? 'total' : 1).find(x => x.cls.id === cls.id);
     const rows = (c?.rows ?? []).filter(r => r.rank !== undefined && r.rank <= 3);
-    return rows.length ? { name: cls.name, rows } : null;
+    // Den som senast kom i mål läggs under topp 3 om den inte själv är där.
+    const me = c?.rows.find(r => r.racer.id === last.racerId && r.rank !== undefined && r.rank > 3);
+    return rows.length ? { name: cls.name, rows, me: me ?? null } : null;
   });
   const MEDAL = ['', 'gold', 'silver', 'bronze'] as const;
 </script>
@@ -111,6 +113,14 @@
                 <span class="pbehind">{p.behindUs ? `+${timeSv(p.behindUs)}` : ''}</span>
               </div>
             {/each}
+            {#if podium.me}
+              <div class="prow me last">
+                <span class="medal plain">{podium.me.rank}</span>
+                <span class="pname"><strong>{podium.me.racer.bib} {fullName(podium.me.racer)}</strong> <span class="pclub">{podium.me.racer.club}</span></span>
+                <strong class="num">{podium.me.timeUs !== null ? timeSv(podium.me.timeUs) : ''}</strong>
+                <span class="pbehind">{podium.me.behindUs ? `+${timeSv(podium.me.behindUs)}` : ''}</span>
+              </div>
+            {/if}
           </div>
         {/if}
       {:else}
@@ -145,6 +155,8 @@
   .prow.silver { background: #eef1f4; } .prow.silver .medal { background: #8a96a3; }
   .prow.bronze { background: #f7e3d2; } .prow.bronze .medal { background: #b06a33; }
   .prow.me { box-shadow: inset 4px 0 0 var(--ink); }
+  .prow.last { border-top: 2px dashed var(--line); }
+  .medal.plain { background: var(--ink-2); }
   .split { margin-right: 14px; }
   .row.next { border: 1px solid var(--line); border-radius: 12px; padding: 10px 18px; margin-bottom: 8px; }
   .row.next.first { border: 2px solid var(--ink); }
