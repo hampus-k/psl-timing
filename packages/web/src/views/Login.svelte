@@ -11,7 +11,9 @@
   async function submit(e: Event) {
     e.preventDefault();
     busy = true; error = '';
-    try { await conn.login(name, password); password = ''; location.hash = '#/'; }
+    try { await conn.login(name, password); password = '';
+      // Utan öppen tävling: direkt till Tävlingar för att skapa eller öppna en.
+      location.hash = conn.library && !conn.library.open ? '#/tavlingar' : '#/'; }
     catch (err) { error = (err as Error).message; }
     finally { busy = false; }
   }
@@ -23,7 +25,8 @@
       <h1>Inloggad som {conn.user.name}</h1>
       <p class="muted">{conn.user.role === 'admin' ? 'Admin: kan också hantera konton under Tävlingar.' : 'Tidtagare.'}</p>
       <div class="row">
-        <a class="btn primary" href="#/">Till tidtagningen</a>
+        {#if conn.library && !conn.library.open}<a class="btn primary" href="#/tavlingar">Skapa eller öppna en tävling</a>
+        {:else}<a class="btn primary" href="#/">Till tidtagningen</a>{/if}
         <button class="btn" onclick={() => conn.logout()}>Logga ut</button>
       </div>
     </section>

@@ -39,6 +39,37 @@
   });
   const bronze = $derived(b?.heats.find(h => h.bronze) ?? null);
 
+  /* Animering när ett resultat bekräftas: kortet vars åk eller vinnare ändrats pulserar,
+     och en åkare som just gått vidare glider in i nästa omgångs kort. Ca 1,6 s. */
+  const FLASH_MS = 1600;
+  let flashHeats = $state(new Set<string>());
+  let flashSlots = $state(new Set<string>());
+  let seen = new Map<string, { result: string; top: string | null; bottom: string | null }>();
+  let seenClass = '';
+  $effect(() => {
+    const heats = b?.heats ?? [];
+    const id = cls?.id ?? '';
+    const next = new Map(heats.map(h => [h.id, { result: `${h.runs.filter(Boolean).length}|${h.winner ?? ''}`, top: h.top, bottom: h.bottom }]));
+    const hs: string[] = [], ss: string[] = [];
+    if (id === seenClass) {
+      for (const [hid, n] of next) {
+        const o = seen.get(hid);
+        if (!o) continue;
+        if (o.result !== n.result) hs.push(hid);
+        if (n.top && n.top !== o.top) ss.push(`${hid}:${n.top}`);
+        if (n.bottom && n.bottom !== o.bottom) ss.push(`${hid}:${n.bottom}`);
+      }
+    }
+    seen = next; seenClass = id;
+    if (!hs.length && !ss.length) return;
+    flashHeats = new Set([...flashHeats, ...hs]);
+    flashSlots = new Set([...flashSlots, ...ss]);
+    setTimeout(() => {
+      flashHeats = new Set([...flashHeats].filter(x => !hs.includes(x)));
+      flashSlots = new Set([...flashSlots].filter(x => !ss.includes(x)));
+    }, FLASH_MS);
+  });
+
   const s3 = (us: number) => formatSeconds(us, 3).replace('.', ',');
   /** "90 Lundquist före 0,239" – vem som vann åket och med hur mycket (i åk 1 högst tidspåslaget). */
   function runText(h: Heat, i: 0 | 1): string {
@@ -107,10 +138,10 @@
       {/if}
     </div>
     {#snippet heatCard(h: Heat)}
-      <div class="heat" class:done={!!h.winner}>
+      <div class="heat" class:done={!!h.winner} class:flash={flashHeats.has(h.id)}>
         {#if heatNo.get(h.id)}<div class="no">{heatNo.get(h.id)?.includes(' och ') ? 'Match: heat' : 'Heat'} {heatNo.get(h.id)}</div>{/if}
         {#each [h.top, h.bottom] as id}
-          <div class="slot" class:winner={!!id && h.winner === id} class:loser={!!id && h.loser === id}>
+          <div class="slot" class:winner={!!id && h.winner === id} class:loser={!!id && h.loser === id} class:arrive={!!id && flashSlots.has(`${h.id}:${id}`)}>
             <span>{id ? racerName(b, id, 'short') : h.walkover || h.solo ? '—' : '…'}</span>
           </div>
         {/each}
@@ -156,19 +187,38 @@
   h1 { font-size: 26px; }
   .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
   .tabs .btn[aria-pressed='true'] { background: var(--ink); color: #fff; }
-  .bracket { display: grid; column-gap: 16px; overflow-x: auto; grid-auto-rows: auto; align-items: center; }
+  .bracket { display: grid; column-gap: 16px; overflow-x: auto; padding: 0 16px; margin: 0 -16px; grid-auto-rows: auto; align-items: center; }
   .rhead { grid-row: 1; font-size: 15px; color: var(--muted); margin: 0 0 6px; }
   .cell { padding: 5px 0; align-self: center; }
   .heat { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-size: 14px; }
   .slot { padding: 6px 10px; border-bottom: 1px solid var(--line-2); }
   .winner { font-weight: 700; background: #ecfdf3; }
   .loser { color: var(--muted); }
+  .heat.flash { animation: confirm 1.6s ease-out; }
+  .heat.flash .winner { animation: winner 1.6s ease-out; }
+  .slot.arrive { animation: arrive 1.2s ease-out; }
+  @keyframes confirm {
+    0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); transform: scale(1); border-color: var(--line); }
+    15% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.55); transform: scale(1.03); border-color: #10b981; }
+    60% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0.15); transform: scale(1); border-color: #10b981; }
+    100% { box-shadow: 0 0 0 14px rgba(16, 185, 129, 0); transform: scale(1); border-color: var(--line); }
+  }
+  @keyframes winner { 0%, 50% { background: #a7f3d0; } 100% { background: #ecfdf3; } }
+  @keyframes arrive {
+    0% { opacity: 0; transform: translateX(-24px); background: #d1fae5; }
+    40% { opacity: 1; transform: translateX(0); background: #d1fae5; }
+    100% { background: transparent; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .heat.flash { animation: winner 1.6s ease-out; }
+    .slot.arrive { animation: none; }
+  }
   .no { padding: 2px 10px; font-size: 12px; color: var(--muted); background: var(--line-2); }
   .runs { padding: 4px 10px; font-size: 12px; color: var(--muted); }
   .small { font-size: 14px; }
   @media print {
     :global(header), .no-print { display: none !important; }
     main { padding: 0; }
-    .bracket { overflow: visible; }
+    .bracket { overflow: visible; padding: 0; margin: 0; }
   }
 </style>
