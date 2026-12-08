@@ -227,6 +227,7 @@
       {#if askDraw}
         <div class="ask">Lotta om? Alla startnummer ändras. <button class="btn small primary" onclick={() => { askDraw = false; draw(); }}>Lotta om</button> <button class="btn small" onclick={() => (askDraw = false)}>Avbryt</button></div>
       {/if}
+      {#if drawn}<p><a href="#/live">Visa och skriv ut startlistan</a></p>{/if}
       <p class="muted small">Lottningen sker inom varje klass. Numren delas ut i klassernas ordning. Startnummer kan också ändras för hand i listan nedan.</p>
     </section>
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { DISCIPLINE_NAME, classResults, effectiveStatus, forerunnerName, isForerunner, runTimeUs, type ListId, type ResultRow } from '@psl/alpine';
+  import { DISCIPLINE_NAME, classResults, effectiveStatus, run1Order, run2Order, type Ride, forerunnerName, isForerunner, runTimeUs, type ListId, type ResultRow } from '@psl/alpine';
   import type { Connection } from '../../lib/conn.svelte';
   import PrintLogo from '../../components/PrintLogo.svelte';
   import { metaLine, openInfo } from '../../lib/meta';
@@ -12,6 +12,21 @@
   let fore = $state(false);
   const forerunners = $derived((a?.rides ?? []).filter(r => isForerunner(r.racerId)).sort((x, y) => x.run - y.run || x.racerId.localeCompare(y.racerId, 'sv', { numeric: true })));
   let classId = $state('');
+  /** Startlista för åk 1 eller 2 i stället för resultatet (0 = resultat). Före start visas startlistan. */
+  let start = $state<0 | 1 | 2>(0);
+  let startPicked = false;
+  $effect(() => { if (!startPicked && a) { startPicked = true; if (a.run === 0) start = 1; } });
+  const canStart2 = $derived(!!a && a.setup.runs === 2 && (a.run >= 2 || (a.run === 1 && !a.queue.some(id => !isForerunner(id)) && !a.course.some(id => !isForerunner(id)))));
+  const startGroups = $derived.by(() => {
+    if (!a || !start) return [];
+    const r1 = new Map<string, Ride>();
+    for (const r of a.rides) if (r.run === 1) r1.set(r.racerId, r);
+    const order = start === 1 ? run1Order(a.setup) : run2Order(a.setup, r1);
+    const byId = new Map(a.setup.racers.map(r => [r.id, r]));
+    return a.setup.classes.filter(c => !classId || c.id === classId).map(c => ({
+      cls: c, rows: order.map((id, i) => ({ no: i + 1, racer: byId.get(id)! })).filter(x => x.racer?.classId === c.id),
+    })).filter(g => g.rows.length);
+  });
   const lists = $derived<{ id: ListId; label: string }[]>(!a ? [] : a.setup.runs === 2
     ? [{ id: 1, label: 'Åk 1' }, ...(a.run >= 2 ? [{ id: 2 as const, label: 'Åk 2' }] : []), { id: 'total', label: 'Totalt' }]
     : [{ id: 1, label: 'Resultat' }]);
@@ -45,15 +60,32 @@
     <h1>{title}</h1>
     <p class="compmeta">{[DISCIPLINE_NAME[a.setup.discipline], metaLine(openInfo(conn.library))].filter(Boolean).join(' · ')}</p>
     <div class="tabs no-print">
-      {#each lists as l}<button class="btn small" aria-pressed={!fore && list === l.id} onclick={() => { list = l.id; fore = false; }}>{l.label}</button>{/each}
-      {#if forerunners.length}<button class="btn small" aria-pressed={fore} onclick={() => (fore = true)}>Föråkare</button>{/if}
+      <button class="btn small" aria-pressed={start === 1} onclick={() => { start = 1; fore = false; }}>Startlista{a.setup.runs === 2 ? ' åk 1' : ''}</button>
+      {#if canStart2}<button class="btn small" aria-pressed={start === 2} onclick={() => { start = 2; fore = false; }}>Startlista åk 2</button>{/if}
+      {#each lists as l}<button class="btn small" aria-pressed={!fore && !start && list === l.id} onclick={() => { list = l.id; fore = false; start = 0; }}>{l.label}</button>{/each}
+      {#if forerunners.length}<button class="btn small" aria-pressed={fore} onclick={() => { fore = true; start = 0; }}>Föråkare</button>{/if}
       {#if a.setup.classes.length > 1}
         <select bind:value={classId} aria-label="Klass"><option value="">Alla klasser</option>{#each a.setup.classes as c (c.id)}<option value={c.id}>{c.name}</option>{/each}</select>
       {/if}
       <button class="btn small" onclick={() => print()}>Skriv ut / spara som PDF</button>
     </div>
   </div>
-  {#if fore}
+  {#if start}
+  <h2 class="listname">Startlista{a.setup.runs === 2 ? ` åk ${start}` : ''}</h2>
+  {#if !a.setup.racers.some(r => r.bib)}<p class="muted">Startnumren är inte lottade ännu.</p>{/if}
+  {#each startGroups as g (g.cls.id)}
+    <section class="cls">
+      <h3>{g.cls.name}</h3>
+      <table>
+        <thead><tr><th>Startordning</th><th>Startnr</th><th>Namn</th><th>Klubb</th></tr></thead>
+        <tbody>
+          {#each g.rows as r (r.racer.id)}<tr><td class="tabular">{r.no}</td><td class="tabular strong">{r.racer.bib || ''}</td><td>{fullName(r.racer)}</td><td>{r.racer.club}</td></tr>{/each}
+        </tbody>
+      </table>
+    </section>
+  {/each}
+  {#if start === 2}<p class="muted small">Åk 2: {a.setup.run2 === 'reverse' ? 'omvänd startordning inom klassen' : 'samma ordning som åk 1'}{a.setup.dnfRun2 ? ', DNF och DSQ från åk 1 startar sist i klassen' : ''}. DNS i åk 1 startar inte.</p>{/if}
+  {:else if fore}
   <h2 class="listname">Föråkare</h2>
   <table>
     <thead><tr><th>Åk</th><th>Föråkare</th><th>Status</th><th class="r">Tid</th></tr></thead>
@@ -101,7 +133,7 @@
     </section>
   {/each}
   {/if}
-  <p class="muted small">Åktider trunkeras till hundradelar; totaltiden är summan av de trunkerade åktiderna. Lika tid ger samma placering, högst startnummer först. Klasser utan placering visar inga tider.</p>
+  {#if !start}<p class="muted small">Åktider trunkeras till hundradelar; totaltiden är summan av de trunkerade åktiderna. Lika tid ger samma placering, högst startnummer först. Klasser utan placering visar inga tider.</p>{/if}
 </main>
 {/if}
 
