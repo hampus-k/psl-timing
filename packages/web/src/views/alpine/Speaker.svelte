@@ -107,17 +107,16 @@
         {@const st = standing.get(d.racerId)}
         {@const unranked = clsOf(d.racerId)?.resultMode === 'unranked'}
         <div in:slideIn={{ key: d.racerId }} out:slideOut={{ key: d.racerId }} animate:flip={{ duration: 300 }}>
-        <div class="row" class:fresh={i === 0}>
+        <!-- Fasta kolumner så att tid, placering och efter-tid står i linje. -->
+        <div class="row fin" class:fresh={i === 0}>
           <div><strong class="name">{who(d.racerId)}</strong><div class="muted">{sub(d.racerId)}</div></div>
-          <div class="res">
-            {#if statusText(r)}<strong class="st">{statusText(r)}</strong>
-            {:else if unranked}<strong>I mål</strong>
-            {:else}
-              <strong class="num">{runTimeUs(r) !== null ? timeSv(runTimeUs(r)!) : ''}</strong>
-              {#if st?.rank}<span class="place {MEDAL[st.rank] ?? ''}">{st.rank === 1 ? 'Leder' : `${st.rank}:a`}{run === 2 ? ' totalt' : ''}</span>{/if}
-              {#if st?.behindUs}<span class="muted"> +{timeSv(st.behindUs)}{st.leader ? ` efter ${st.leader}` : ''}</span>{/if}
-            {/if}
-          </div>
+          {#if statusText(r)}<strong class="ftime st">{statusText(r)}</strong><span></span><span></span>
+          {:else if unranked}<strong class="ftime">I mål</strong><span></span><span></span>
+          {:else}
+            <strong class="ftime num">{runTimeUs(r) !== null ? timeSv(runTimeUs(r)!) : ''}</strong>
+            <span class="place {MEDAL[st?.rank ?? 0] ?? ''}">{st?.rank ? (st.rank === 1 ? 'Leder' : `${st.rank}:a`) + (run === 2 ? ' totalt' : '') : ''}</span>
+            <span class="muted fbehind">{st?.behindUs ? `+${timeSv(st.behindUs)}${st.leader ? ` efter ${st.leader}` : ''}` : ''}</span>
+          {/if}
         </div>
         {#if i === 0 && podium}
           {#key d.racerId}
@@ -166,15 +165,18 @@
   @media (prefers-reduced-motion: reduce) { .row.fresh { animation: none; } }
   .name { font-size: 22px; }
   .big { font-size: 56px; line-height: 1; }
-  .res { text-align: right; font-size: 20px; }
-  .res .num { font-size: 26px; }
-  .place { margin-left: 10px; font-weight: 700; color: var(--green); }
+  .row.fin { display: grid; grid-template-columns: minmax(0, 1fr) 110px 110px minmax(0, 300px); align-items: center; gap: 14px; font-size: 20px; }
+  .ftime { text-align: right; font-size: 26px; }
+  .ftime.st { font-size: 22px; }
+  .fbehind { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .place { font-weight: 700; color: var(--green); }
   .st { color: var(--red-ink); }
   .place.gold { color: #8a6d00; } .place.silver { color: #5f6b78; } .place.bronze { color: #8a4b1c; }
   .podium { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin: 6px 0 12px; }
   .ptitle { font-size: 14px; font-weight: 600; color: var(--muted); padding: 6px 14px; background: var(--bg-2); }
-  .prow { display: grid; grid-template-columns: 40px 1fr auto 90px; gap: 12px; align-items: center; padding: 8px 14px; font-size: 18px; }
-  .prow .num { font-size: 22px; }
+  .prow { display: grid; grid-template-columns: 40px minmax(0, 1fr) 110px 110px; gap: 12px; align-items: center; padding: 8px 14px; font-size: 18px; }
+  .prow .num { font-size: 22px; text-align: right; }
+  @media (max-width: 700px) { .row.fin { grid-template-columns: minmax(0, 1fr) auto; } .row.fin .fbehind { grid-column: 1 / -1; } }
   .pbehind { text-align: right; color: var(--ink-2); }
   .pclub { color: var(--ink-2); font-size: 15px; }
   .medal { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: #fff; }
