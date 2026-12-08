@@ -163,7 +163,7 @@
           <label class="form-opt"><input type="radio" name="form" checked /> <span><strong>{FORM_LABEL.psl}</strong><br /><span class="muted small">Två banor, stegar och heat.</span></span></label>
           <label class="form-opt off"><input type="radio" name="form" disabled /> <span><strong>{FORM_LABEL.alpine}</strong><br /><span class="muted small">SL, GS, SG och DH. Kommer i en senare version.</span></span></label>
         </fieldset>
-        <label class="grow">Namn<input bind:value={newName} placeholder="t.ex. MSR PSL Sundsvall 2027" /></label>
+        <label class="grow">Namn<input bind:value={newName} placeholder="t.ex. Klubbslalom 2027 eller MSR PSL" /></label>
         <label class="field">Datum<input type="date" bind:value={newDate} /></label>
         <label class="grow">Backe<input value={venueValue} oninput={e => (newVenue = e.currentTarget.value)} maxlength="80" /></label>
         <label class="grow">Klubb<input value={clubValue} oninput={e => (newClub = e.currentTarget.value)} maxlength="80" /></label>

@@ -1,8 +1,8 @@
-# PSL-tid i Azure (molnläge)
+# AlpinTiming i Azure (molnläge)
 
 Samma program som den lokala appen, men servern körs i Azure App Service och
 tidtagardatorn kör bara klocka och skylt ("tidtagarstation"). Den lokala appen
-(Windows-zip, `Starta PSL-tid.cmd`) fungerar precis som tidigare och behöver
+(Windows-zip, `Starta AlpinTiming.cmd`) fungerar precis som tidigare och behöver
 ingen internetuppkoppling.
 
 ```
@@ -11,7 +11,7 @@ ingen internetuppkoppling.
           ▼                            ▼
    ┌────────────────────────────────────────────┐
    │  psl.sundsvallsslalomklubb.se              │   Azure App Service (sslk-psl)
-   │  PSL-tid i molnläge, händelselogg i SQLite │──► Azure Blob: kopia efter varje heat
+   │  AlpinTiming i molnläge, händelselogg i SQLite │──► Azure Blob: kopia efter varje heat
    └────────────────────────────────────────────┘
           ▲  wss, utgående, stationsnyckel
           │
@@ -30,12 +30,12 @@ ingen internetuppkoppling.
 
 Bytesmarknaden kör i App Service-planen **ASP-Bytesmarknad**. En ny app i
 samma plan kostar inget extra och påverkar inte bytesmarknaden (den delar bara
-datorkraft, och PSL-tid använder mycket lite).
+datorkraft, och AlpinTiming använder mycket lite).
 
 Öppna ASP-Bytesmarknad i portalen och titta på **Översikt**:
 
 - **Operativsystem**: ASP-Bytesmarknad är **Windows** (kontrollerat
-  2026-12-07). PSL-tid körs där via IIS och iisnode (`web.config` och
+  2026-12-07). AlpinTiming körs där via IIS och iisnode (`web.config` och
   `iisnode.cjs` följer med i paketet). En plan kan bara ha appar med samma
   operativsystem, så välj Windows när appen skapas.
 - **Prisnivå**: minst **Basic (B1)** (ASP-Bytesmarknad är B1). Free och Shared saknar hanterat
@@ -116,12 +116,12 @@ npm ci
 npm run package:azure
 ```
 
-Ger `release\PSL-tid-<version>-azure.zip`. Gå till
+Ger `release\AlpinTiming-<version>-azure.zip`. Gå till
 `https://sslk-psl.scm.azurewebsites.net/ZipDeployUI` och dra zip-filen dit,
 eller med Azure CLI:
 
 ```
-az webapp deploy -g Bytesmarknad -n sslk-psl --src-path release\PSL-tid-0.10.0-azure.zip --type zip
+az webapp deploy -g Bytesmarknad -n sslk-psl --src-path release\AlpinTiming-0.10.0-azure.zip --type zip
 ```
 
 Kontrollera: `https://sslk-psl.azurewebsites.net/api/me` ska svara
@@ -130,7 +130,7 @@ Kontrollera: `https://sslk-psl.azurewebsites.net/api/me` ska svara
 ## 5. Egen adress: psl.sundsvallsslalomklubb.se
 
 `www.sundsvallsslalomklubb.se` pekar på bytesmarknaden och ändras inte.
-PSL-tid får en egen underdomän.
+AlpinTiming får en egen underdomän.
 
 1. Appen → **Anpassade domäner** → **Lägg till anpassad domän**.
    Välj "Alla andra domäntjänster", certifikat "App Service-hanterat",
@@ -174,7 +174,7 @@ Bra att veta:
 - Nyckeln hör till den öppna tävlingen. Öppnas en annan tävling kopplas
   stationen bort; starta om den med den tävlingens nyckel. **Ny nyckel**
   under Klocka och skylt gör den gamla ogiltig direkt.
-- Utan internet: kör `Starta PSL-tid.cmd` i stället (lokalt läge) som förut.
+- Utan internet: kör `Starta AlpinTiming.cmd` i stället (lokalt läge) som förut.
 
 ## Felsökning
 

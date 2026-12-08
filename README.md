@@ -1,7 +1,7 @@
-# PSL-tidtagning
+# AlpinTiming
 
-Tidtagning för parallellslalom enligt SSF:s alpina tävlingsregler § 618.
-Webbapp på lokalt nätverk där tidtagardatorn är server, med en brygga mot FDS TBox.
+Tidtagning för alpina tävlingar (SL, GS, SG, DH för ungdom, under uppbyggnad) och parallellslalom enligt SSF:s alpina tävlingsregler § 618.
+Webbapp på lokalt nätverk där tidtagardatorn är server, med en brygga mot FDS TBox. Kan också köras i Azure (molnläge).
 
 ## Paket
 
@@ -20,8 +20,8 @@ Webbapp på lokalt nätverk där tidtagardatorn är server, med en brygga mot FD
 npm run package:win
 ```
 
-Ger `release/PSL-tid-<version>-win-x64.zip` med Node.js inbakat. Packa upp
-var som helst (även på ett USB-minne) och dubbelklicka på `Starta PSL-tid.cmd`.
+Ger `release/AlpinTiming-<version>-win-x64.zip` med Node.js inbakat. Packa upp
+var som helst (även på ett USB-minne) och dubbelklicka på `Starta AlpinTiming.cmd`.
 Ingen installation, inga administratörsrättigheter. Klocka och port väljs i
 webbläsaren under Klocka och skylt. En tagg `v*` som pushas till GitHub
 bygger zip-filen och lägger den under Releases.
@@ -75,7 +75,7 @@ tidtagardatorn bara kör klocka och skylt. Det lokala läget ovan är oförändr
 ```
 npm run cloud      # servern i molnläge (PSL_ADMIN_PASSWORD, PSL_DATA, PSL_BACKUP_URL)
 npm run station -- --url http://localhost:8080 --key ABCD-EFGH-JKLM-NPQR
-npm run package:azure   # release/PSL-tid-<version>-azure.zip
+npm run package:azure   # release/AlpinTiming-<version>-azure.zip
 ```
 
 - Publik läsning (speaker, resultat, tidsschema) utan inloggning; allt som

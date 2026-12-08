@@ -82,7 +82,7 @@
   <div class="banner">Avslutad tävling: den kan visas och skrivas ut men inte ändras. <a href="#/tavlingar">Öppna för ändring under Tävlingar</a>.</div>
 {/if}
 
-<svelte:head><title>{r.title} · PSL Sundsvalls Slalomklubb</title></svelte:head>
+<svelte:head><title>{r.title} · AlpinTiming</title></svelte:head>
 
 <!-- Vyer som ändrar visas först när servern sagt vem man är. -->
 {#if PUBLIC.includes(route) || (conn.cloud !== null && !external)}<r.view {conn} />{/if}

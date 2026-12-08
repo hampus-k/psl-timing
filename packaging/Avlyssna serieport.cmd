@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title PSL-tid - avlyssna serieport
+title AlpinTiming - avlyssna serieport
 cd /d "%~dp0"
 echo Avlyssnar en serieport och sparar allt som kommer in i en textfil.
 echo Anvands t.ex. for att se vad SSF Timing skickar till EMIT-skylten.

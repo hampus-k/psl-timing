@@ -96,7 +96,7 @@ function runLocal(): void {
   });
 
   srv.http.on('error', (err: NodeJS.ErrnoException) => {
-    if (err.code === 'EADDRINUSE') console.error(`Port ${port} används redan. Kör PSL-tid redan i ett annat fönster?`);
+    if (err.code === 'EADDRINUSE') console.error(`Port ${port} används redan. Kör AlpinTiming redan i ett annat fönster?`);
     else console.error(err);
     process.exit(1);
   });
@@ -105,7 +105,7 @@ function runLocal(): void {
     const addrs = Object.values(networkInterfaces()).flat().filter(a => a && a.family === 'IPv4' && !a.internal).map(a => a!.address);
     const v = library.view();
     const open = v.list.find(c => c.id === v.open);
-    console.log(`PSL-tid: ${v.list.length} tävlingar i ${dataDir}. ${open ? `Öppen: ${open.name}` : 'Ingen tävling öppen.'}`);
+    console.log(`AlpinTiming: ${v.list.length} tävlingar i ${dataDir}. ${open ? `Öppen: ${open.name}` : 'Ingen tävling öppen.'}`);
     console.log(`  Tidtagning (den här datorn): http://localhost:${port}/`);
     for (const a of addrs) {
       console.log(`  Speaker, resultat, schema:   http://${a}:${port}/#/speaker  (andra datorer kan bara läsa)`);
@@ -167,7 +167,7 @@ async function runCloud(): Promise<void> {
   });
   srv.http.on('error', err => { console.error(err); process.exit(1); });
   srv.http.on('listening', () => {
-    console.log(`PSL-tid ${VERSION} i molnläge på ${port}. Data i ${dataDir}. Webb: ${web ?? 'saknas'}`);
+    console.log(`AlpinTiming ${VERSION} i molnläge på ${port}. Data i ${dataDir}. Webb: ${web ?? 'saknas'}`);
   });
 
   const shutdown = async () => {
