@@ -81,6 +81,21 @@ describe('köer', () => {
     expect(race.course).toEqual(['a']);
   });
 
+  it('minsta tid till mellantid och mål: för tidiga impulser kopplas inte', () => {
+    const race = new AlpineRace(setup(), { start: 1, inter: [2, 3], finish: 4, minInterS: [10, 0], minFinishS: 35 });
+    race.startRun(1);
+    imp(race, 1, 100);                                   // a startar
+    expect(imp(race, 2, 105)).toBe(false);               // personal vid M1 efter 5 s: struntas i
+    imp(race, 2, 112);                                   // a vid M1 efter 12 s
+    imp(race, 4, 120);                                   // mål efter 20 s: oparad
+    expect(race.course).toEqual(['a']);
+    imp(race, 4, 136.5);                                 // a i mål efter 36,5 s
+    const r = race.ride(1, 'a')!;
+    expect(r.splits[0]).toBe(112 * S);
+    expect(r.finishUs).toBe(136.5 * S);
+    expect(race.unpaired.map(u => u.stampUs)).toEqual([120 * S]);
+  });
+
   it('en mellantid som inte passar någon struntas i (inte oparad)', () => {
     const race = new AlpineRace(setup());
     race.startRun(1);

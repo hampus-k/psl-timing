@@ -103,6 +103,9 @@ describe('Alpin tävling på servern', () => {
     expect(() => app.dispatch({ t: 'alpineChannels', channels: { start: 1, inter: [1, 0], finish: 4 } })).toThrow(/samma kanal/);
     app.dispatch({ t: 'alpineChannels', channels: { start: 1, inter: [0, 0], finish: 2 } });
     expect(app.comp.snapshot().alpine!.channels).toEqual({ start: 1, inter: [0, 0], finish: 2 });
+    expect(() => app.dispatch({ t: 'alpineChannels', channels: { start: 1, inter: [2, 3], finish: 4, minFinishS: -1 } })).toThrow(/Minsta åktid/);
+    app.dispatch({ t: 'alpineChannels', channels: { start: 1, inter: [2, 3], finish: 4, minInterS: [10, 20.5], minFinishS: 35 } });
+    expect(app.comp.snapshot().alpine!.channels).toMatchObject({ minInterS: [10, 20.5], minFinishS: 35 });
     lib.closeAll();
   });
 

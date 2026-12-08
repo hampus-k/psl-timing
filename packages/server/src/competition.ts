@@ -152,7 +152,17 @@ function checkAlpineChannels(ch: AlpineChannels): AlpineChannels {
   if (ch.inter.length !== 2 || !ch.inter.every(ok)) throw new Error('Två mellantidskanaler (0 = används inte)');
   const used = [ch.start, ch.finish, ...ch.inter.filter(n => n > 0)];
   if (new Set(used).size !== used.length) throw new Error('Två mätpunkter kan inte ha samma kanal');
-  return { start: ch.start, inter: [...ch.inter], finish: ch.finish };
+  const sec = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 3600;
+  const out: AlpineChannels = { start: ch.start, inter: [...ch.inter], finish: ch.finish };
+  if (ch.minInterS !== undefined) {
+    if (!Array.isArray(ch.minInterS) || ch.minInterS.length !== 2 || !ch.minInterS.every(sec)) throw new Error('Minsta tid till mellantid måste vara 0–3600 s');
+    out.minInterS = [...ch.minInterS];
+  }
+  if (ch.minFinishS !== undefined) {
+    if (!sec(ch.minFinishS)) throw new Error('Minsta åktid måste vara 0–3600 s');
+    out.minFinishS = ch.minFinishS;
+  }
+  return out;
 }
 
 /**

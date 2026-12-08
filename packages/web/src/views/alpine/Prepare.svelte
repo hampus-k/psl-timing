@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { DISCIPLINE_NAME, defaultResultMode, type AlpineChannels, type AlpineClass, type AlpineRacer, type AlpineSetup, type Discipline } from '@psl/alpine';
+  import { DEFAULT_MIN_FINISH_S, DISCIPLINE_NAME, defaultResultMode, type AlpineChannels, type AlpineClass, type AlpineRacer, type AlpineSetup, type Discipline } from '@psl/alpine';
   import type { Connection } from '../../lib/conn.svelte';
   import { importEntryFile, type TaEntry } from '../../lib/entryfile';
   import { disciplineOf, fromEntries, fullName } from '../../lib/alpine';
@@ -24,9 +24,9 @@
   });
   const edit = (f: (d: AlpineSetup) => void) => { if (!draft) return; f(draft); dirty = true; };
 
-  let channels = $state<AlpineChannels>({ start: 1, inter: [2, 3], finish: 4 });
+  let channels = $state<AlpineChannels>({ start: 1, inter: [2, 3], finish: 4, minInterS: [0, 0], minFinishS: 5 });
   let chDirty = $state(false);
-  $effect(() => { const c = a?.channels; if (c && untrack(() => !chDirty)) channels = structuredClone($state.snapshot(c) as AlpineChannels); });
+  $effect(() => { const c = a?.channels; if (c && untrack(() => !chDirty)) channels = { minInterS: [0, 0], minFinishS: DEFAULT_MIN_FINISH_S, ...structuredClone($state.snapshot(c) as AlpineChannels) }; });
 
   // ── Anmälningsfilen ──
   let file = $state<{ name: string; entries: TaEntry[]; warnings: string[] } | null>(null);
@@ -110,7 +110,11 @@
     const seed = crypto.getRandomValues(new Uint32Array(1))[0]! >>> 1;
     await conn.send({ t: 'alpineDraw', seed });
   }, 'Lottat. Startnumren står i listan.');
-  const saveChannels = () => run(async () => { await conn.send({ t: 'alpineChannels', channels: $state.snapshot(channels) as AlpineChannels }); chDirty = false; }, 'Kanalerna sparade.');
+  const saveChannels = () => run(async () => { const c = $state.snapshot(channels) as AlpineChannels;
+    const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0);
+    c.minInterS = [num(c.minInterS?.[0]), num(c.minInterS?.[1])];
+    c.minFinishS = num(c.minFinishS);
+    await conn.send({ t: 'alpineChannels', channels: c }); chDirty = false; }, 'Kanaler och minsta tider sparade.');
   const startRun1 = () => run(async () => { await conn.send({ t: 'alpineRun', run: 1 }); location.hash = '#/'; });
   let askDraw = $state(false);
   const drawn = $derived((a?.setup.racers ?? []).some(r => r.bib > 0));
@@ -146,14 +150,21 @@
     </section>
 
     <section class="card">
-      <h2>Kanaler på klockan</h2>
+      <h2>Kanaler på klockan och minsta tider</h2>
       <p class="muted small">Samma TBox för alla mätpunkter. 0 = mellantiden används inte.</p>
       <div class="row">
         <label>Start<input type="number" min="1" max="99" bind:value={channels.start} oninput={() => (chDirty = true)} /></label>
         <label>Mellantid 1<input type="number" min="0" max="99" bind:value={channels.inter[0]} oninput={() => (chDirty = true)} /></label>
         <label>Mellantid 2<input type="number" min="0" max="99" bind:value={channels.inter[1]} oninput={() => (chDirty = true)} /></label>
         <label>Mål<input type="number" min="1" max="99" bind:value={channels.finish} oninput={() => (chDirty = true)} /></label>
-        <button class="btn" disabled={busy || !chDirty} onclick={saveChannels}>Spara kanaler</button>
+      </div>
+      <h3 class="mt">Minsta tid från start</h3>
+      <p class="muted small">En impuls kopplas bara till en åkare som har åkt minst så länge. Annars blir en målimpuls oparad och en mellantid struntas i. Skyddar mot genomåkningar av personal och felaktiga impulser. Kan ändras under tävlingen.</p>
+      <div class="row">
+        {#if channels.inter[0]}<label>Till mellantid 1 (s)<input type="number" min="0" max="3600" step="0.1" bind:value={channels.minInterS![0]} oninput={() => (chDirty = true)} /></label>{/if}
+        {#if channels.inter[1]}<label>Till mellantid 2 (s)<input type="number" min="0" max="3600" step="0.1" bind:value={channels.minInterS![1]} oninput={() => (chDirty = true)} /></label>{/if}
+        <label>Till mål (s)<input type="number" min="0" max="3600" step="0.1" bind:value={channels.minFinishS} oninput={() => (chDirty = true)} /></label>
+        <button class="btn" disabled={busy || !chDirty} onclick={saveChannels}>Spara</button>
       </div>
     </section>
 
@@ -307,4 +318,5 @@
   .actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; position: sticky; bottom: 0; background: #fff; padding: 12px 0; border-top: 1px solid var(--line); }
   .ok { color: var(--green); font-weight: 600; }
   .ask { margin-top: 8px; padding: 10px 12px; background: var(--warn-bg); border: 1px solid var(--warn); border-radius: 8px; }
+  .mt { margin-top: 14px; }
 </style>

@@ -60,7 +60,18 @@ export interface AlpineChannels {
   start: number;
   inter: number[];
   finish: number;
+  /**
+   * Minsta tid från start (sekunder) för att en mellantid ska kopplas till en
+   * åkare, per mellantid (Hampus 2026-12-08). Skyddar mot genomåkningar av
+   * personal och felaktiga impulser. Saknas = 0.
+   */
+  minInterS?: number[];
+  /** Minsta åktid (sekunder) för att en målimpuls ska kopplas. Saknas = 5 s. */
+  minFinishS?: number;
 }
+
+/** Minsta åktid om inget annat är inställt. */
+export const DEFAULT_MIN_FINISH_S = 5;
 
 /** Standard för Sundsvalls SLK (Hampus 2026-12-08): start 1, mellantider 2 och 3, mål 4. */
 export const DEFAULT_ALPINE_CHANNELS: AlpineChannels = { start: 1, inter: [2, 3], finish: 4 };

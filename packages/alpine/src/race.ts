@@ -16,10 +16,9 @@
 import type { RacerId } from '@psl/core';
 import { run1Order, run2Order } from './draw.js';
 import type { AlpineAction, AlpineChannels, AlpineSetup, Position, Publication, Ride, RunNo, Unpaired } from './types.js';
-import { DEFAULT_ALPINE_CHANNELS } from './types.js';
+import { DEFAULT_ALPINE_CHANNELS, DEFAULT_MIN_FINISH_S } from './types.js';
 
 /** Kortaste godtagbara åktid. Kortare målimpulser blir oparade (t.ex. funktionär över mållinjen). */
-export const DEFAULT_MIN_RUN_US = 5_000_000;
 
 export interface AlpineImpulse {
   id: string;
@@ -63,7 +62,6 @@ const NO_RESULT_CHANGE = new Set<AlpineAction['a']>(['lock', 'forerunnerMode', '
 export class AlpineRace {
   setup: AlpineSetup;
   channels: AlpineChannels;
-  minRunUs = DEFAULT_MIN_RUN_US;
   run: 0 | RunNo = 0;
   queue: RacerId[] = [];
   course: RacerId[] = [];
@@ -163,7 +161,7 @@ export class AlpineRace {
     if (i.channel === this.channels.finish) {
       const id = this.course[0];
       const r = id === undefined ? undefined : this.ride(run, id)!;
-      if (!r || r.startUs === undefined || i.stampUs - r.startUs < this.minRunUs) { this.unpaired.push(u); return true; }
+      if (!r || r.startUs === undefined || i.stampUs - r.startUs < this.minFinishUs()) { this.unpaired.push(u); return true; }
       this.finish(r, i);
       return true;
     }
@@ -177,12 +175,24 @@ export class AlpineRace {
     return true;
   }
 
-  /** Den som varit längst i banan och saknar mellantid k. */
+  /** Minsta åktid i µs för att en målimpuls ska kopplas. */
+  minFinishUs(): number { return Math.round((this.channels.minFinishS ?? DEFAULT_MIN_FINISH_S) * 1_000_000); }
+  /** Minsta tid från start i µs för mellantid k. */
+  minInterUs(k: number): number { return Math.round((this.channels.minInterS?.[k] ?? 0) * 1_000_000); }
+
+  /**
+   * Den som varit längst i banan och saknar mellantid k, om den har åkt minst
+   * minsta tiden till mellantiden. Yngre åkare har åkt kortare, så räcker inte
+   * den äldsta tiden får ingen impulsen.
+   */
   private splitTaker(i: AlpineImpulse, k: number): Ride | null {
     if (this.run === 0) return null;
+    const min = this.minInterUs(k);
     for (const id of this.course) {
       const r = this.ride(this.run, id)!;
-      if (k < r.splits.length && r.splits[k] === null && r.startUs !== undefined && r.startUs < i.stampUs) return r;
+      if (k < r.splits.length && r.splits[k] === null && r.startUs !== undefined && r.startUs < i.stampUs) {
+        return i.stampUs - r.startUs >= min ? r : null;
+      }
     }
     return null;
   }
