@@ -33,6 +33,17 @@
     return m;
   });
   const recent = $derived([...(a?.done ?? [])].reverse().filter(d => d.run === run).slice(0, 8));
+  /** Topp 3 i klassen för den som senast kom i mål (åk 1: åket, åk 2: totalt). Inte för klasser utan placering. */
+  const podium = $derived.by(() => {
+    const last = recent[0];
+    if (!a || !run || !last) return null;
+    const cls = clsOf(last.racerId);
+    if (!cls || cls.resultMode === 'unranked') return null;
+    const c = classResults(a.setup, a.rides, run === 2 ? 'total' : 1).find(x => x.cls.id === cls.id);
+    const rows = (c?.rows ?? []).filter(r => r.rank !== undefined && r.rank <= 3);
+    return rows.length ? { name: cls.name, rows } : null;
+  });
+  const MEDAL = ['', 'gold', 'silver', 'bronze'] as const;
 </script>
 
 <main>
@@ -72,7 +83,7 @@
     </section>
     <section>
       <h2>Senast i mål</h2>
-      {#each recent as d (d.racerId)}
+      {#each recent as d, i (d.racerId)}
         {@const r = rideOf(a, d.run, d.racerId)}
         {@const x = racers.get(d.racerId)}
         {@const st = standing.get(d.racerId)}
@@ -84,11 +95,24 @@
             {:else if unranked}<strong>I mål</strong>
             {:else}
               <strong class="num">{runTimeUs(r) !== null ? timeSv(runTimeUs(r)!) : ''}</strong>
-              {#if st?.rank}<span class="place">{st.rank === 1 ? 'Leder' : `${st.rank}:a`}{run === 2 ? ' totalt' : ''}</span>{/if}
+              {#if st?.rank}<span class="place {MEDAL[st.rank] ?? ''}">{st.rank === 1 ? 'Leder' : `${st.rank}:a`}{run === 2 ? ' totalt' : ''}</span>{/if}
               {#if st?.behindUs}<span class="muted"> +{timeSv(st.behindUs)}{st.leader ? ` efter ${st.leader}` : ''}</span>{/if}
             {/if}
           </div>
         </div>
+        {#if i === 0 && podium}
+          <div class="podium" aria-label="Topp 3 i {podium.name}">
+            <div class="ptitle">Topp 3 i {podium.name}{run === 2 ? ' totalt' : ''}</div>
+            {#each podium.rows as p (p.racer.id)}
+              <div class="prow {MEDAL[p.rank!]}" class:me={p.racer.id === d.racerId}>
+                <span class="medal">{p.rank}</span>
+                <span class="pname"><strong>{p.racer.bib} {fullName(p.racer)}</strong> <span class="pclub">{p.racer.club}</span></span>
+                <strong class="num">{p.timeUs !== null ? timeSv(p.timeUs) : ''}</strong>
+                <span class="pbehind">{p.behindUs ? `+${timeSv(p.behindUs)}` : ''}</span>
+              </div>
+            {/each}
+          </div>
+        {/if}
       {:else}
         <p class="muted">Ingen i mål ännu.</p>
       {/each}
@@ -109,6 +133,18 @@
   .res .num { font-size: 26px; }
   .place { margin-left: 10px; font-weight: 700; color: var(--green); }
   .st { color: var(--red-ink); }
+  .place.gold { color: #8a6d00; } .place.silver { color: #5f6b78; } .place.bronze { color: #8a4b1c; }
+  .podium { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin: 6px 0 12px; }
+  .ptitle { font-size: 14px; font-weight: 600; color: var(--muted); padding: 6px 14px; background: var(--bg-2); }
+  .prow { display: grid; grid-template-columns: 40px 1fr auto 90px; gap: 12px; align-items: center; padding: 8px 14px; font-size: 18px; }
+  .prow .num { font-size: 22px; }
+  .pbehind { text-align: right; color: var(--ink-2); }
+  .pclub { color: var(--ink-2); font-size: 15px; }
+  .medal { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: #fff; }
+  .prow.gold { background: #fdf3c4; } .prow.gold .medal { background: #c9a100; }
+  .prow.silver { background: #eef1f4; } .prow.silver .medal { background: #8a96a3; }
+  .prow.bronze { background: #f7e3d2; } .prow.bronze .medal { background: #b06a33; }
+  .prow.me { box-shadow: inset 4px 0 0 var(--ink); }
   .split { margin-right: 14px; }
   .row.next { border: 1px solid var(--line); border-radius: 12px; padding: 10px 18px; margin-bottom: 8px; }
   .row.next.first { border: 2px solid var(--ink); }
