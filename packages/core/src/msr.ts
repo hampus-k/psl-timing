@@ -40,6 +40,8 @@ export interface SlEntry {
   lastName: string;
   club: string;
   className: string;
+  /** IdrottsID om resultatlistan har det. Används för att matcha mot anmälningsfilen från SSF TA. */
+  personId?: string;
   run1: SlRun;
   run2: SlRun;
   /** Anmäld till parallellen. Avanmälda tas bort och alla under flyttas upp. */

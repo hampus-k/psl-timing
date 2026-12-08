@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+import type { SlEntry } from '@psl/core';
+import { parseCsv } from '../src/lib/import.js';
+import { readFileSync } from 'node:fs';
+import { applyEntryFile, classFor, importEntryFile, matchEntries, rowsToTaEntries } from '../src/lib/entryfile.js';
+import { readXls } from '../src/lib/xls.js';
+
+const ok = { status: 'OK' as const, timeUs: 40e6 };
+const sl = (id: string, firstName: string, lastName: string, club: string, className: string, extra: Partial<SlEntry> = {}): SlEntry =>
+  ({ id, bib: Number(id.replace(/\D/g, '')), slBib: 1, firstName, lastName, club, className, run1: ok, run2: ok, psl: true, ...extra });
+
+describe('Anmälningsfil från SSF TA', () => {
+  it('läser kolumnerna även med titelrad överst', () => {
+    const csv = 'Anmälningar PSL 2027\n\nPersonID;Efternamn;Förnamn;Klubbnamn;Klass;Clubid;Land;Kön;Född\n'
+      + '3505098;Pettersson;Lovisa;IFK Sala;D 13-14;28385;SWE;K;2013-07-23\n;Ek;Anna;Mora SK;D 13-14;1;SWE;K;2013\n';
+    const r = rowsToTaEntries(parseCsv(csv));
+    expect(r.entries).toMatchObject([
+      { firstName: 'Lovisa', lastName: 'Pettersson', club: 'IFK Sala', className: 'D 13-14', personId: '3505098', born: '2013-07-23' },
+      { firstName: 'Anna', lastName: 'Ek', club: 'Mora SK', className: 'D 13-14', born: '2013' },
+    ]);
+  });
+
+  it('hoppar över avanmälda i filen', () => {
+    const r = rowsToTaEntries([['Förnamn', 'Efternamn', 'Förening', 'Klass', 'Status'], ['A', 'B', 'K', 'H', 'Anmäld'], ['C', 'D', 'K', 'H', 'Avanmäld']]);
+    expect(r.entries.map(e => e.firstName)).toEqual(['A']);
+    expect(r.warnings[0]).toMatch(/avanmälda/);
+  });
+
+  it('säger till när filen inte ser ut som en anmälningsfil', () => {
+    expect(() => rowsToTaEntries([['x', 'y'], ['1', '2']])).toThrow(/namn/);
+  });
+});
+
+describe('Matchning mot resultatlistan', () => {
+  const list = [
+    sl('f1-1', 'Wilma', 'Björk', 'Åre SLK', 'D 13-14'),
+    sl('f1-2', 'Elsa', 'Berg', 'Östersunds SLK', 'D 13-14'),
+    sl('f1-3', 'Erik', 'Lund', 'Mora SK', 'H 13-14'),
+    sl('f1-4', 'Erik', 'Lund', 'Mora SK', 'H 15-16'),
+    sl('f1-5', 'Per', 'Wik', 'Falu SLK', 'H 15-16', { personId: 'IID777' }),
+    sl('f1-6', 'Sara', 'Lind', 'Mora SK', 'D 15-16'),
+    sl('f1-7', 'Sara', 'Lind', 'Mora SK', 'D 15-16'),
+    sl('f1-10', 'Sara', 'Lind', 'Hammarby', 'D 15-16'),
+    sl('f1-8', 'Olle', 'Ek', 'Mora SK', 'H 13-14', { personId: 'IID888' }),
+  ];
+  const ta = rowsToTaEntries([
+    ['Förnamn', 'Efternamn', 'Klubb', 'Klass', 'PersonID'],
+    ['wilma', 'BJÖRK', 'åre slk', 'D13-14', 'IID1'], // skiftläge och mellanslag i klassen
+    ['Erik', 'Lund', 'Mora SK', 'H15-16', 'IID2'], // klassen skiljer två med samma namn
+    ['P', 'W', 'X', 'H 15-16', 'IID777'], // IdrottsID
+    ['Elsa', 'Berg', 'Sundsvalls SLK', 'D 13-14', 'IID3'], // annan klubb → saknas
+    ['Sara', 'Lind', 'Mora SK', 'D 15-16', 'IID4'], // två med samma namn, klass och klubb → varning
+    ['Olle', 'Ek', 'Mora SK', 'H 13-14', 'IID9'], // har ID i resultatlistan men ett annat → ingen namnmatchning
+    ['Nils', 'Ny', 'Sundsvalls SLK', 'H 13-14', 'IID5'], // saknas
+  ]).entries;
+
+  it('ID om resultatlistan har det, annars namn + klass + klubb', () => {
+    const r = matchEntries(list, ta);
+    expect(Object.fromEntries(r.matched.map(m => [m.ta.firstName, [m.entryId, m.by]]))).toEqual({
+      wilma: ['f1-1', 'namn'], Erik: ['f1-4', 'namn'], P: ['f1-5', 'id'],
+    });
+    expect(r.ambiguous).toEqual([{ ta: ta[4], candidates: ['f1-6', 'f1-7'] }]);
+    expect(r.missing.map(t => t.lastName)).toEqual(['Berg', 'Ek', 'Ny']);
+    expect(r.notEntered).toEqual(['f1-2', 'f1-3', 'f1-6', 'f1-7', 'f1-10', 'f1-8']);
+    const applied = applyEntryFile([...list, sl('m1', 'Hand', 'Lagd', 'K', 'H 13-14', { manual: true, psl: true })], r);
+    expect(applied.filter(e => e.psl).map(e => e.id)).toEqual(['f1-1', 'f1-4', 'f1-5', 'm1']);
+  });
+
+  it('samma namn i annan klass matchar inte', () => {
+    const t = rowsToTaEntries([['Förnamn', 'Efternamn', 'Klubb', 'Klass'], ['Wilma', 'Björk', 'Åre SLK', 'H 13-14']]).entries;
+    expect(matchEntries(list, t).missing).toHaveLength(1);
+  });
+
+  it('admin väljer bland flera träffar', () => {
+    const sara = ta[4]!;
+    const r = matchEntries(list, ta, { [sara.key]: 'f1-7' });
+    expect(r.matched.find(m => m.ta === sara)).toMatchObject({ entryId: 'f1-7', by: 'hand' });
+    expect(r.ambiguous).toEqual([]);
+  });
+
+  it('väljer resultatlistans klassnamn för åkare som läggs till för hand', () => {
+    expect(classFor(ta[0]!, ['D 13-14', 'H 13-14'])).toBe('D 13-14');
+    expect(classFor(ta[6]!, ['D 13-14'])).toBe('H 13-14');
+  });
+});
+
+describe('Zip från SSF TA (SSFEntry)', () => {
+  it('packar upp och läser filen i zippen', async () => {
+    const { zipSync, strToU8 } = await import('fflate');
+    const { importEntryFile } = await import('../src/lib/entryfile.js');
+    const zip = zipSync({ 'SSFEntry/anmalningar.csv': strToU8('Förnamn;Efternamn;Klubb;Klass\nÅsa;Öberg;Åre SLK;D 15-16\n') });
+    const r = await importEntryFile(new File([zip], 'SSFEntry.zip'));
+    expect(r.entries).toMatchObject([{ firstName: 'Åsa', lastName: 'Öberg', club: 'Åre SLK', className: 'D 15-16' }]);
+  });
+});
+
+describe('Riktiga formatet från SSF TA (.xls i zip)', () => {
+  // Påhittade åkare, men samma kolumner och blad som filen från SSF TA (december 2026).
+  const xls = () => readFileSync(new URL('./fixtures/ssf-ta-anmalningar.xls', import.meta.url));
+
+  it('läser bladen och cellerna i .xls', () => {
+    const sheets = readXls(xls());
+    expect(sheets.map(s => s.sheet)).toEqual(['Anmälningar', 'Laganmälningar']);
+    expect(sheets[0]!.data[0]!.slice(0, 7)).toEqual(['Klass', 'Disciplin', 'Anmälningsdatum', 'PersonID', 'FIS-kod', 'Efternamn', 'Förnamn']);
+    expect(sheets[0]!.data[5]![11]).toBe(12.5);
+  });
+
+  it('tar bara parallellslalom, med IdrottsID', async () => {
+    const { zipSync } = await import('fflate');
+    const zip = zipSync({ 'SSFEntry_1_20261208.xls': new Uint8Array(xls()) });
+    const r = await importEntryFile(new File([zip], 'SSFEntry_1_20261208.zip'));
+    expect(r.entries.map(e => [e.firstName, e.lastName, e.club, e.className, e.personId])).toEqual([
+      ['Wilma', 'Björk', 'Åre SLK', 'D 13-14', 'IID1000001'],
+      ['Elsa', 'Berg', 'Östersunds SLK', 'D 13-14', 'IID-30'],
+      ['Elias', 'Ås', 'Östersunds SLK', 'H 13-14', 'IID1000003'],
+    ]);
+    expect(r.warnings).toEqual(['1 anmälningar gäller andra discipliner än parallellslalom och räknas inte.']);
+  });
+
+  it('matchar på IdrottsID när resultatlistan har det', () => {
+    const t = rowsToTaEntries([['PersonID', 'Förnamn', 'Efternamn', 'Klubb'], ['IID1000003', 'X', 'Y', 'Z']]).entries;
+    const r = matchEntries([sl('f1-9', 'Elias', 'Ås', 'Östersunds SLK', 'H 13-14', { personId: 'IID1000003' })], t);
+    expect(r.matched).toMatchObject([{ entryId: 'f1-9', by: 'id' }]);
+  });
+});

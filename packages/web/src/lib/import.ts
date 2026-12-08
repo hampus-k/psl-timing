@@ -136,7 +136,8 @@ export function rowsToSl(rows: unknown[][], idPrefix = ''): { entries: SlEntry[]
   const header = (rows[0] ?? []).map(x => String(x ?? '').trim().toLowerCase());
   const col = (n: string) => header.indexOf(n);
   const c = { bib: col('startnr'), first: col('förnamn'), last: col('efternamn'), club: col('klubb'), cls: col('klass'),
-    t1: col('tid åk 1'), s1: col('status 1'), t2: col('tid åk 2'), s2: col('status 2') };
+    t1: col('tid åk 1'), s1: col('status 1'), t2: col('tid åk 2'), s2: col('status 2'),
+    pid: header.findIndex(h => ['personid', 'idrottsid', 'idrotts-id'].includes(h)) };
   const warnings: string[] = [];
   const entries: SlEntry[] = [];
   for (const r of rows.slice(1)) {
@@ -147,7 +148,9 @@ export function rowsToSl(rows: unknown[][], idPrefix = ''): { entries: SlEntry[]
       const s = status(st, t);
       return s === 'OK' && t ? { status: s, timeUs: t } : { status: s === 'OK' ? 'DNF' as const : s };
     };
+    const pid = c.pid >= 0 ? String(r[c.pid] ?? '').trim() : '';
     entries.push({
+      ...(pid ? { personId: pid } : {}),
       id: `${idPrefix}${bib}`, bib, slBib: bib, firstName: String(r[c.first] ?? '').trim(), lastName: String(r[c.last] ?? '').trim(),
       club: String(r[c.club] ?? '').trim(), className: String(r[c.cls] ?? '').trim() || 'Okänd klass',
       run1: run(t1, r[c.s1]), run2: c.t2 >= 0 ? run(t2, r[c.s2]) : { status: 'DNS' }, psl: true,
