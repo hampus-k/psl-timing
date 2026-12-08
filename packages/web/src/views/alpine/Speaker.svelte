@@ -41,6 +41,18 @@
   {:else}
     <h1>{a.setup.name || openInfo(conn.library)?.name || 'Tävlingen'} · åk {run}</h1>
     <section>
+      <h2>Nästa i start</h2>
+      {#each a.queue.slice(0, 2) as id, i (id)}
+        {@const x = racers.get(id)}
+        <div class="row next" class:first={i === 0}>
+          <div><strong class="name">{x?.bib} {x ? fullName(x) : id}</strong><div class="muted">{clsOf(id)?.name} · {x?.club}</div></div>
+          <div class="muted">{i === 0 ? 'Står i start' : 'Därefter'}</div>
+        </div>
+      {:else}
+        <p class="muted">Startkön är tom.</p>
+      {/each}
+    </section>
+    <section>
       <h2>I banan</h2>
       {#each a.course as id (id)}
         {@const r = rideOf(a, run, id)}
@@ -81,15 +93,6 @@
         <p class="muted">Ingen i mål ännu.</p>
       {/each}
     </section>
-    <section>
-      <h2>På väg</h2>
-      <div class="next">
-        {#each a.queue.slice(0, 6) as id (id)}
-          {@const x = racers.get(id)}
-          <span><strong>{x?.bib}</strong> {x ? fullName(x) : id} <span class="muted">{clsOf(id)?.name}</span></span>
-        {:else}<span class="muted">Startkön är tom.</span>{/each}
-      </div>
-    </section>
   {/if}
 </main>
 
@@ -107,5 +110,6 @@
   .place { margin-left: 10px; font-weight: 700; color: var(--green); }
   .st { color: var(--red-ink); }
   .split { margin-right: 14px; }
-  .next { display: flex; gap: 18px; flex-wrap: wrap; font-size: 18px; }
+  .row.next { border: 1px solid var(--line); border-radius: 12px; padding: 10px 18px; margin-bottom: 8px; }
+  .row.next.first { border: 2px solid var(--ink); }
 </style>
