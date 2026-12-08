@@ -138,6 +138,15 @@ describe('köer', () => {
     expect(race.course).toEqual(['föråkare:B', 'a']);
   });
 
+  it('strukna åkare startar inte och står inte i resultatet', () => {
+    const s = setup();
+    s.racers = s.racers.map(r => (r.id === 'c' ? { ...r, struck: true } : r));
+    const race = new AlpineRace(s);
+    race.startRun(1);
+    expect(race.queue).toEqual(['a', 'b', 'd', 'e']);
+    expect(classResults(race.setup, race.view().rides, 1)[1]!.rows.map(r => r.racer.id)).toEqual(['d', 'e']);
+  });
+
   it('dubbletter av samma impuls ignoreras', () => {
     const race = new AlpineRace(setup());
     race.startRun(1);

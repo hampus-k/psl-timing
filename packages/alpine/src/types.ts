@@ -33,6 +33,8 @@ export interface AlpineRacer extends Racer {
   personId?: string;
   /** Födelsedatum eller -år, som i anmälningsfilen. */
   born?: string;
+  /** Struken före start (efter lottningen): behåller numret men startar inte och står inte i resultatet. */
+  struck?: boolean;
 }
 
 /** Startordning i åk 2 (§ 621.4). */

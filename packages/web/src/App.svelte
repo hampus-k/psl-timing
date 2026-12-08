@@ -13,11 +13,13 @@
   import AlpineTimingView from './views/alpine/Timing.svelte';
   import AlpineResults from './views/alpine/Results.svelte';
   import AlpineSpeaker from './views/alpine/Speaker.svelte';
+  import AlpineJury from './views/alpine/Jury.svelte';
 
   const routes = {
     tavlingar: { title: 'Tävlingar', view: Competitions, operator: true },
     '': { title: 'Tidtagning', view: Timing, operator: true },
     start: { title: 'Startlista', view: Setup, operator: true },
+    diskning: { title: 'Diskning', view: AlpineJury, operator: true },
     utrustning: { title: 'Klocka och skylt', view: Equipment, operator: true },
     schema: { title: 'Tidsschema', view: Schedule, operator: false },
     speaker: { title: 'Speaker', view: Speaker, operator: false },
@@ -59,7 +61,7 @@
     speaker: { title: 'Speaker', view: AlpineSpeaker },
     live: { title: 'Resultat', view: AlpineResults },
   };
-  const menu = $derived(visible.filter(([k]) => !(alpine && k === 'schema')).map(([k, x]) => [k, alpine ? ALPINE[k as Route] ?? x : x] as const));
+  const menu = $derived(visible.filter(([k]) => !(alpine && k === 'schema') && !(!alpine && k === 'diskning')).map(([k, x]) => [k, alpine ? ALPINE[k as Route] ?? x : x] as const));
   const r = $derived(alpine ? ALPINE[route] ?? routes[route] : routes[route]);
   const bridgeOk = $derived(conn.bridge?.connected ?? false);
 </script>

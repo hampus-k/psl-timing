@@ -111,8 +111,8 @@ export class AlpineRace {
   startRun(run: RunNo): string | null {
     if (run === 1) {
       if (this.run !== 0) return 'Åk 1 har redan startat.';
-      if (!this.setup.racers.length) return 'Inga åkare.';
-      if (this.setup.racers.some(r => !r.bib)) return 'Alla åkare har inte startnummer.';
+      if (!this.setup.racers.some(r => !r.struck)) return 'Inga åkare.';
+      if (this.setup.racers.some(r => !r.struck && !r.bib)) return 'Alla åkare har inte startnummer.';
       this.queue = run1Order(this.setup);
     } else {
       if (this.setup.runs < 2) return 'Tävlingen har bara ett åk.';
@@ -280,7 +280,7 @@ export class AlpineRace {
         if (!r || r.place === 'start') return 'Åkaren har inte startat.';
         if (!x.reason.trim()) return 'Ange port eller orsak.';
         r.dsqReason = x.reason.trim();
-        if (r.place === 'course') this.finish(r, null, 'OK');
+        // I banan: åkaren ligger kvar och får sin måltid; DSQ gäller ändå.
         return null;
       }
       case 'clear': {

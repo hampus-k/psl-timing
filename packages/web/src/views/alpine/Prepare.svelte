@@ -76,6 +76,8 @@
     .filter(r => !filter || `${r.bib} ${fullName(r)} ${r.club}`.toLowerCase().includes(filter.toLowerCase()))
     .sort((x, y) => (classOrder.get(x.classId) ?? 99) - (classOrder.get(y.classId) ?? 99) || (x.bib || 1e6) - (y.bib || 1e6) || x.lastName.localeCompare(y.lastName, 'sv')));
   const removeRacer = (id: string) => edit(d => { d.racers = d.racers.filter(r => r.id !== id); });
+  const strike = (id: string, on: boolean) => edit(d => { const r = d.racers.find(x => x.id === id); if (r) { if (on) r.struck = true; else delete r.struck; } });
+  const struckCount = $derived((draft?.racers ?? []).filter(r => r.struck).length);
   const setBib = (id: string, v: string) => edit(d => { const r = d.racers.find(x => x.id === id); if (r) r.bib = Number(v) || 0; });
   let add = $state({ firstName: '', lastName: '', club: '', classId: '' });
   function addRacer(e: Event) {
@@ -95,7 +97,7 @@
     newClass = '';
   }
 
-  const missingBibs = $derived((draft?.racers ?? []).filter(r => !r.bib).length);
+  const missingBibs = $derived((draft?.racers ?? []).filter(r => !r.bib && !r.struck).length);
   let busy = $state(false);
   let msg = $state('');
   async function run(fn: () => Promise<void>, ok = '') {
@@ -232,17 +234,22 @@
     </section>
 
     <section class="card">
-      <div class="row between"><h2>Åkare ({draft.racers.length})</h2><input class="search" placeholder="Sök namn, nummer, klubb" bind:value={filter} /></div>
+      <div class="row between"><h2>Åkare ({draft.racers.length}{struckCount ? `, varav ${struckCount} strukna` : ''})</h2><input class="search" placeholder="Sök namn, nummer, klubb" bind:value={filter} /></div>
       <div class="scroll">
         <table>
           <thead><tr><th>Startnr</th><th>Namn</th><th>Klubb</th><th>Klass</th><th></th></tr></thead>
           <tbody>
             {#each shown as r (r.id)}
-              <tr>
+              <tr class:struck={r.struck}>
                 <td><input class="bib" type="number" min="0" value={r.bib || ''} disabled={started} onchange={e => setBib(r.id, e.currentTarget.value)} aria-label="Startnummer" /></td>
                 <td>{fullName(r)}</td><td>{r.club}</td>
                 <td>{draft.classes.find(c => c.id === r.classId)?.name ?? '?'}</td>
-                <td>{#if !started}<button class="btn small" onclick={() => removeRacer(r.id)}>Ta bort</button>{/if}</td>
+                <td class="acts">{#if !started}
+                  {#if r.bib}
+                    {#if r.struck}<span class="tagx">Struken</span> <button class="btn small" onclick={() => strike(r.id, false)}>Ångra</button>
+                    {:else}<button class="btn small" onclick={() => strike(r.id, true)}>Stryk</button>{/if}
+                  {:else}<button class="btn small" onclick={() => removeRacer(r.id)}>Ta bort</button>{/if}
+                {:else if r.struck}<span class="tagx">Struken</span>{/if}</td>
               </tr>
             {:else}
               <tr><td colspan="5" class="muted">Inga åkare.</td></tr>
@@ -289,6 +296,10 @@
   .opt:has(input:checked) { border: 2px solid var(--blue); }
   .arrows { white-space: nowrap; width: 1%; }
   .arrows .btn { min-width: 36px; }
+  tr.struck td { color: var(--muted); text-decoration: line-through; }
+  tr.struck td.acts { text-decoration: none; }
+  .tagx { font-size: 13px; font-weight: 700; color: var(--red-ink); }
+  .acts { white-space: nowrap; }
   .bib { width: 80px; min-height: 36px; }
   .search { min-width: 240px; }
   .scroll { max-height: 60vh; overflow: auto; }

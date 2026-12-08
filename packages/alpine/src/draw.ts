@@ -61,7 +61,7 @@ export function classIndex(setup: AlpineSetup): (classId: string) => number {
 /** Startordning åk 1: klassordning, sedan startnummer. */
 export function run1Order(setup: AlpineSetup): RacerId[] {
   const ci = classIndex(setup);
-  return setup.racers.slice()
+  return setup.racers.filter(r => !r.struck)
     .sort((a, b) => ci(a.classId) - ci(b.classId) || a.bib - b.bib)
     .map(r => r.id);
 }

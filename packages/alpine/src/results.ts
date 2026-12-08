@@ -45,7 +45,7 @@ export function classResults(setup: AlpineSetup, rides: readonly Ride[], list: L
   const classes = setup.classes.slice();
   if (setup.racers.some(r => !known.has(r.classId))) classes.push({ id: '?', name: 'Utan klass', resultMode: 'ranked', unrankedSort: 'bib' });
   return classes.map(cls => {
-    const racers = setup.racers.filter(r => cls.id === '?' ? !known.has(r.classId) : r.classId === cls.id);
+    const racers = setup.racers.filter(r => !r.struck && (cls.id === '?' ? !known.has(r.classId) : r.classId === cls.id));
     const rows = racers.map(racer => row(racer, r1.get(racer.id), r2.get(racer.id), list, setup.runs));
     return { cls, rows: order(rows, cls) };
   });
