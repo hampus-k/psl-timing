@@ -3,7 +3,7 @@
    * Åk 2: heatets ställning i tre steg – differensen från åk 1 (påslaget),
    * åk 2 och totalt inklusive påslag (618.1). Samma i tidtagning och speaker.
    */
-  import type { Lane, RunView } from '@psl/core';
+  import type { Lane, RunView } from '@psl/psl';
   import { formatSeconds } from '@psl/core';
   import type { Outcome } from '../lib/outcome';
 

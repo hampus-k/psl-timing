@@ -1,6 +1,7 @@
 <script lang="ts">
-  import type { ClassLadder, ClassRanking, RankRule, ScheduledRun, SlEntry, SlRun } from '@psl/core';
-  import { applyPrequal, startedSl, buildSchedule, classBibOrder, createBracket, defaultClassOrder, getHeat, numberByRanking, parseBibSeries, rankAll, formatSeconds, seriesSize } from '@psl/core';
+  import type { ClassLadder, ClassRanking, RankRule, ScheduledRun, SlEntry, SlRun } from '@psl/psl';
+  import { classBibOrder, numberByRanking, parseBibSeries, formatSeconds, seriesSize } from '@psl/core';
+  import { applyPrequal, startedSl, buildSchedule, createBracket, defaultClassOrder, getHeat, rankAll } from '@psl/psl';
   import type { ClassSetup } from '@psl/server';
   import type { Connection } from '../lib/conn.svelte';
   import { importFile, parseRunTime } from '../lib/import';

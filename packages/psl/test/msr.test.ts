@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyPrequal, buildSchedule, createBracket, defaultClassOrder, classBibOrder, duplicateBibs, msrRankClass, numberByRanking, nextFreeBib, parseBibSeries, rankAll, standardRankClass, type ClassLadder, type Racer, type SlEntry } from '../src/index.js';
+import { classBibOrder, duplicateBibs, numberByRanking, nextFreeBib, parseBibSeries, type Racer } from '@psl/core';
+import { applyPrequal, buildSchedule, createBracket, defaultClassOrder, msrRankClass, rankAll, standardRankClass, type ClassLadder, type SlEntry } from '../src/index.js';
 
 const s = (x: number) => Math.round(x * 1e6);
 const entry = (bib: number, t1: number | null, t2: number | null, extra: Partial<SlEntry> = {}): SlEntry => ({

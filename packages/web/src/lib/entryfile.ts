@@ -11,7 +11,7 @@
  * Betalt. Bladet "Laganmälningar" används inte. FIS-kod används inte (bara
  * ungdomstävlingar).
  */
-import type { SlEntry } from '@psl/core';
+import type { SlEntry } from '@psl/psl';
 import { parseCsv } from './import';
 
 export interface TaEntry {

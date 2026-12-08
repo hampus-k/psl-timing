@@ -5,7 +5,8 @@
  * Impulser från klockan loggas som händelser, precis som operatörens knapptryck.
  * Det gör att en omstart av servern återskapar exakt samma läge, även mitt i ett åk.
  */
-import type { ClassRanking, Lane, PlanConfig, Racer, RankRule, Status } from '@psl/core';
+import type { Racer, Status } from '@psl/core';
+import type { ClassRanking, Lane, PlanConfig, RankRule } from '@psl/psl';
 
 /** Rankingen som stegarna byggdes på, så att rankinglistan och rapporten alltid kan skrivas ut. */
 export interface RankingPrintData {

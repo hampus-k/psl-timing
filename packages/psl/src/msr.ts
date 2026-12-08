@@ -19,7 +19,7 @@
  * enligt ordalydelsen "Resterande åkare rankas från åk2".
  */
 import { ladderSizeFor } from './bracket.js';
-import { formatSeconds } from './timing.js';
+import { formatSeconds } from '@psl/core';
 
 export type SlStatus = 'OK' | 'DNF' | 'DSQ' | 'DNS' | 'DNQ';
 

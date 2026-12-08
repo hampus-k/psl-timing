@@ -3,7 +3,7 @@
  *
  *   npm run package:azure
  *
- * Resultat: release/PSL-tid-<version>-azure.zip med
+ * Resultat: release/AlpinTiming-<version>-azure.zip med
  *   server.mjs     servern i en fil (ws ingår, inga node_modules)
  *   web/           webbklienten
  *   package.json   "npm start" startar i molnläge
@@ -22,7 +22,7 @@ import { zipSync } from 'fflate';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const name = `PSL-tid-${pkg.version}-azure`;
+const name = `AlpinTiming-${pkg.version}-azure`;
 const out = join(root, 'release', name);
 
 if (!process.argv.includes('--no-build')) execSync('npm run build', { cwd: root, stdio: 'inherit' });
@@ -73,7 +73,7 @@ writeFileSync(join(out, 'web.config'), `<?xml version="1.0" encoding="utf-8"?>
   </system.webServer>
 </configuration>
 `);
-writeFileSync(join(out, 'VERSION.txt'), `PSL-tid ${pkg.version} (molnet)\nByggd ${new Date().toISOString()}\n`);
+writeFileSync(join(out, 'VERSION.txt'), `AlpinTiming ${pkg.version} (molnet)\nByggd ${new Date().toISOString()}\n`);
 
 // Zip utan toppmapp: App Service packar upp den direkt i wwwroot.
 const tree = {};

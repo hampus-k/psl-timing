@@ -38,7 +38,7 @@
     <p class="note">Öppna eller skapa en tävling först. Nyckeln hör till tävlingen.</p>
   {:else}
     <p class="muted">
-      På tidtagardatorn (med klocka och skylt): packa upp PSL-tid och dubbelklicka på
+      På tidtagardatorn (med klocka och skylt): packa upp AlpinTiming och dubbelklicka på
       <strong>Starta tidtagarstation.cmd</strong>. Ange adressen <code>{location.origin}</code> och nyckeln nedan.
     </p>
     <div class="row">

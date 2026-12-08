@@ -1,9 +1,9 @@
-PSL-tid – tidtagning för parallellslalom
-========================================
+AlpinTiming – tidtagning för alpint och parallellslalom
+======================================================
 
 Starta
 ------
-Dubbelklicka på "Starta PSL-tid.cmd". Ett svart fönster öppnas och
+Dubbelklicka på "Starta AlpinTiming.cmd". Ett svart fönster öppnas och
 webbläsaren startar med tidtagningen. Låt det svarta fönstret vara öppet
 under hela tävlingen; stäng det för att avsluta.
 
@@ -23,19 +23,19 @@ Andra datorer och mobiler
 Adresserna står i det svarta fönstret:
   Speaker, resultat och tidsschema:  http://<datorns IP>:8080/#/speaker
 Andra datorer och mobiler kan bara läsa. Allt som ändrar tävlingen görs
-på datorn som kör PSL-tid.
+på datorn som kör AlpinTiming.
 
 Data
 ----
 Allt sparas löpande i mappen data. Om datorn eller strömmen går fortsätter
-tävlingen där den var när PSL-tid startas igen. Ta en kopia av mappen data
+tävlingen där den var när AlpinTiming startas igen. Ta en kopia av mappen data
 efter tävlingen.
 
 Ingen installation behövs. Mappen kan ligga var som helst, även på ett USB-minne.
 
 Tävlingen på webbplatsen (molnläge)
 -----------------------------------
-Klubben kan också köra PSL-tid på en webbplats (t.ex. i Azure). Då kör
+Klubben kan också köra AlpinTiming på en webbplats (t.ex. i Azure). Då kör
 den här datorn bara klockan och skylten:
 1. Logga in på webbplatsen och skapa eller öppna tävlingen.
 2. Under Klocka och skylt står tävlingens stationsnyckel.

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { DEFAULT_PLAN, formatClock, formatInterval, getHeat, parseClock, parseInterval, planRows, planStatus, roundCount, type PlanConfig, type ScheduledRun } from '@psl/core';
+  import { DEFAULT_PLAN, formatClock, formatInterval, getHeat, parseClock, parseInterval, planRows, planStatus, roundCount, type PlanConfig, type ScheduledRun } from '@psl/psl';
   import PrintLogo from '../components/PrintLogo.svelte';
   import { metaLine, openInfo } from '../lib/meta';
   import { bracketOf, multiClass, slotLabel } from '../lib/classes';

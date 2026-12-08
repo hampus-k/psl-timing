@@ -15,7 +15,8 @@
  *
  * CSV: avgränsare gissas (semikolon från svensk Excel, komma eller tabb).
  */
-import type { Racer, SlEntry, SlStatus } from '@psl/core';
+import type { Racer } from '@psl/core';
+import type { SlEntry, SlStatus } from '@psl/psl';
 
 export type ImportedRacer = Racer & { className?: string };
 

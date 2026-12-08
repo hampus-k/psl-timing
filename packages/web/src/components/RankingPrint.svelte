@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ClassRanking, RankRule, SlEntry, SlRun } from '@psl/core';
+  import type { ClassRanking, RankRule, SlEntry, SlRun } from '@psl/psl';
   import { formatSeconds } from '@psl/core';
   import { parseRunTime } from '../lib/import';
   import PrintLogo from './PrintLogo.svelte';

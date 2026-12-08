@@ -1,0 +1,10 @@
+{
+  "name": "@psl/psl",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Regler för parallellslalom (§ 618): stegar, MSR-ranking, tidtagning av åk och tidsschema",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "dependencies": { "@psl/core": "0.1.0" }
+}

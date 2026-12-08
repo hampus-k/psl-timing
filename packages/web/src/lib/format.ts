@@ -1,4 +1,5 @@
-import type { Bracket, LaneResult, RacerId } from '@psl/core';
+import type { RacerId } from '@psl/core';
+import type { Bracket, LaneResult } from '@psl/psl';
 import { formatSeconds } from '@psl/core';
 
 const US_PER_DAY = 86_400_000_000;

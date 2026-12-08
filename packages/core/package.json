@@ -2,6 +2,7 @@
   "name": "@psl/core",
   "version": "0.1.0",
   "type": "module",
+  "description": "Gemensamt för alla tävlingsformer: grundtyper, tidsformat, startnummer och EMIT-skylt",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } }

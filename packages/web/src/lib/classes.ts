@@ -1,5 +1,6 @@
-import type { Bracket, Heat, Racer, ScheduledRun } from '@psl/core';
-import { getHeat, roundCount, roundName } from '@psl/core';
+import type { Racer } from '@psl/core';
+import type { Bracket, Heat, ScheduledRun } from '@psl/psl';
+import { getHeat, roundCount, roundName } from '@psl/psl';
 import type { Snapshot } from '@psl/server';
 
 /** "Åttondelsfinal 3", "Final", "Lilla finalen". */

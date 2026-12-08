@@ -2,8 +2,9 @@
  * Vem vann åket, och i åk 2 vem vinner heatet, medan åket väntar på bekräftelse.
  * Samma regler som när åket bekräftas (scoreRun/decideHeat i @psl/core).
  */
-import type { Lane, RunRecord, RunView } from '@psl/core';
-import { decideHeat, formatSeconds, getHeat, scoreRun, seedOf, NO_RACER } from '@psl/core';
+import type { Lane, RunRecord, RunView } from '@psl/psl';
+import { formatSeconds } from '@psl/core';
+import { decideHeat, getHeat, scoreRun, seedOf, NO_RACER } from '@psl/psl';
 import type { Snapshot } from '@psl/server';
 import { bracketOf } from './classes';
 

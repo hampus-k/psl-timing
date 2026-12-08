@@ -1,6 +1,7 @@
 <script lang="ts">
-  import type { Heat } from '@psl/core';
-  import { decideHeat, formatSeconds, roundCount, roundName, scoreRun, seedOf } from '@psl/core';
+  import type { Heat } from '@psl/psl';
+  import { formatSeconds } from '@psl/core';
+  import { decideHeat, roundCount, roundName, scoreRun, seedOf } from '@psl/psl';
   import type { Connection } from '../lib/conn.svelte';
   import { racerName, secSv } from '../lib/format';
   import { slotLabel, racerById, progress } from '../lib/classes';

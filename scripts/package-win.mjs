@@ -1,10 +1,10 @@
 /**
  * Bygger ett färdigt paket för Windows: en zip som packas upp och startas
- * med "Starta PSL-tid.cmd". Node.js följer med, inget behöver installeras.
+ * med "Starta AlpinTiming.cmd". Node.js följer med, inget behöver installeras.
  *
  *   npm run package:win
  *
- * Resultat: release/PSL-tid-<version>-win-x64.zip
+ * Resultat: release/AlpinTiming-<version>-win-x64.zip
  * Fungerar på Windows, Linux och macOS (allt i JavaScript, inga zip-verktyg).
  */
 import { build } from 'esbuild';
@@ -17,7 +17,7 @@ import { unzipSync, zipSync } from 'fflate';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const NODE_VERSION = process.env.PSL_NODE_VERSION ?? '24.23.0';
-const name = `PSL-tid-${pkg.version}-win-x64`;
+const name = `AlpinTiming-${pkg.version}-win-x64`;
 const out = join(root, 'release', name);
 const cache = join(root, '.cache');
 
@@ -131,7 +131,7 @@ for (const f of readdirSync(join(root, 'packaging'))) {
 }
 mkdirSync(join(out, 'data'), { recursive: true });
 writeFileSync(join(out, 'data', 'LÄS MIG.txt'), '\uFEFFHär sparas tävlingarna. Ta en kopia av mappen efter tävlingen.\r\n');
-writeFileSync(join(out, 'VERSION.txt'), `PSL-tid ${pkg.version}\r\nNode.js ${NODE_VERSION}\r\nByggd ${new Date().toISOString()}\r\n`);
+writeFileSync(join(out, 'VERSION.txt'), `AlpinTiming ${pkg.version}\r\nNode.js ${NODE_VERSION}\r\nByggd ${new Date().toISOString()}\r\n`);
 
 step('Packar zip');
 const tree = {};
