@@ -91,6 +91,10 @@
     while (used.has(`föråkare:${String.fromCharCode(65 + (n % 26))}${n >= 26 ? Math.floor(n / 26) + 1 : ''}`)) n++;
     return forerunnerName(`föråkare:${String.fromCharCode(65 + (n % 26))}${n >= 26 ? Math.floor(n / 26) + 1 : ''}`);
   });
+  // Dra och släpp i startkön.
+  let dragId = $state<string | null>(null);
+  let dragFrom = $state(-1);
+  let overIdx = $state<number | null>(null);
   let askAll = $state<'start' | 'finish' | null>(null);
   const rolling = (start: number | undefined) => (start !== undefined && now !== null ? timeSv(Math.max(0, now - start)) : '—');
 </script>
@@ -173,11 +177,18 @@
         <p class="muted small">Nästa startimpuls går till den översta.</p>
         <ol class="list">
           {#each a.queue.slice(0, 12) as id, i (id)}
-            <li class="q" class:first={i === 0}>
+            <li class="q" class:first={i === 0} class:dragging={dragId === id} class:over={overIdx === i && dragId !== id}
+              class:below={overIdx === i && dragFrom < i}
+              draggable="true" title="Dra för att flytta i kön"
+              ondragstart={e => { dragId = id; dragFrom = i; e.dataTransfer?.setData('text/plain', id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; }}
+              ondragover={e => { if (dragId) { e.preventDefault(); overIdx = i; } }}
+              ondragleave={() => { if (overIdx === i) overIdx = null; }}
+              ondrop={e => { e.preventDefault(); const d = dragId; dragId = null; overIdx = null; if (d && d !== id) send({ a: 'move', racerId: d, to: i }); }}
+              ondragend={() => { dragId = null; overIdx = null; }}>
+              <span class="grip" aria-hidden="true">⋮⋮</span>
               <div class="who"><strong>{label(id)}</strong><span class="muted small">{className(id)}{racers.get(id) ? ` · ${racers.get(id)?.club}` : ''}</span></div>
               <div class="btns">
-                {#if i > 0}<button class="btn small" title="Flytta upp" onclick={() => send({ a: 'move', racerId: id, to: i - 1 })}>↑</button>{/if}
-                {#if i < a.queue.length - 1}<button class="btn small" title="Flytta ner" onclick={() => send({ a: 'move', racerId: id, to: i + 1 })}>↓</button>{/if}
+                {#if i > 0}<button class="btn small" title="Flytta först i kön" onclick={() => send({ a: 'move', racerId: id, to: 0 })}>⤒ Först</button>{/if}
                 <button class="btn small" onclick={() => send({ a: 'dns', racerId: id })}>{isForerunner(id) ? 'Ta bort' : 'DNS'}</button>
                 <button class="btn small" onclick={() => (sel = { id, run })}>Mer</button>
               </div>
@@ -300,7 +311,12 @@
   .list > li { border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
   .list > li.first { border: 2px solid var(--ink); }
   .list > li.q { flex-direction: row; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; }
-  .list > li.q .btns { flex-wrap: nowrap; }
+  .list > li.q .btns { flex-wrap: nowrap; margin-left: auto; }
+  .list > li.q { cursor: grab; }
+  .list > li.q.dragging { opacity: .4; }
+  .list > li.q.over { box-shadow: 0 -3px 0 0 var(--blue); }
+  .list > li.q.over.below { box-shadow: 0 3px 0 0 var(--blue); }
+  .grip { color: var(--muted); font-size: 18px; line-height: 1; user-select: none; }
   .who { display: flex; flex-direction: column; min-width: 0; }
   .btns { display: flex; gap: 6px; flex-wrap: wrap; }
   .big { font-size: 34px; line-height: 1.1; }
