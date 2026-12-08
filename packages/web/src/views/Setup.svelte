@@ -116,8 +116,6 @@
 
   /** Para ihop en anmäld med en viss åkare i resultatlistan. */
   function chooseTa(key: string, id: string) { taChoices = { ...taChoices, [key]: id }; patch(id, e => ({ ...e, psl: true })); }
-  /** Den föreslagna åkaren är inte samma person. */
-  function notSameTa(key: string, id: string) { taChoices = { ...taChoices, [key]: null }; patch(id, e => ({ ...e, psl: false })); }
   function addFromTa(t: TaEntry) {
     const e = manualEntry(`m${++manSeq}-${Date.now().toString(36)}`, { firstName: t.firstName, lastName: t.lastName, club: t.club, className: classFor(t, entryClasses) });
     entries = [...entries, e];
@@ -346,26 +344,18 @@
         <button class="btn" onclick={() => (rosterDone = false)}>Ändra anmälningar</button></p>
     {:else}
       {#if taResult && hasList}
-        {@const unsure = taResult.matched.filter(m => !m.sure)}
         <div class="ta">
           <p><strong>Anmälningsfilen:</strong> {taResult.matched.length} av {taFile?.entries.length} anmälda finns i listan nedan.
             {taResult.notEntered.length} i resultatlistan är inte anmälda och har bockats ur.</p>
-          {#if unsure.length}
-            <p><strong>Kontrollera</strong> ({unsure.length}): samma namn men inte helt lika i övrigt. De räknas som anmälda.</p>
-            <ul>{#each unsure as m (m.ta.key)}
-              <li>{m.ta.firstName} {m.ta.lastName} ({m.ta.club}, {m.ta.className || 'ingen klass'}) → {who(m.entryId)}. <span class="muted">{m.note}</span>
-                <button class="btn small" onclick={() => notSameTa(m.ta.key, m.entryId)}>Inte samma åkare</button></li>
-            {/each}</ul>
-          {/if}
           {#if taResult.ambiguous.length}
-            <p><strong>Välj åkare</strong> ({taResult.ambiguous.length}): flera i resultatlistan har samma namn.</p>
+            <p class="warn"><strong>Varning: samma namn ger flera träffar</strong> ({taResult.ambiguous.length}). Välj vilken åkare i resultatlistan som är anmäld.</p>
             <ul>{#each taResult.ambiguous as a (a.ta.key)}
               <li>{a.ta.firstName} {a.ta.lastName} ({a.ta.club}, {a.ta.className || 'ingen klass'}):
                 {#each a.candidates as id (id)}<button class="btn small" onclick={() => chooseTa(a.ta.key, id)}>{who(id)}</button> {/each}</li>
             {/each}</ul>
           {/if}
           {#if taResult.missing.length}
-            <p><strong>Saknas i resultatlistan</strong> ({taResult.missing.length}): anmälda men inte hittade. Läggs de till för hand lottas de sist i klassen.</p>
+            <p><strong>Saknas i resultatlistan</strong> ({taResult.missing.length}): inget IdrottsID eller namn + klass stämmer. Läggs de till för hand lottas de sist i klassen.</p>
             {#if taResult.missing.length > 1}<button class="btn small" onclick={() => taResult?.missing.forEach(addFromTa)}>Lägg till alla {taResult.missing.length} för hand</button>{/if}
             <ul>{#each taResult.missing as t (t.key)}
               <li>{t.firstName} {t.lastName} ({t.club}, {t.className || 'ingen klass'})
@@ -553,6 +543,7 @@
   .files { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
   .files li { display: flex; gap: 10px; align-items: center; }
   .ta { border-left: 3px solid var(--blue); padding: 4px 12px; margin: 8px 0; }
+  .ta .warn { color: var(--amber); }
   .ta ul { margin: 4px 0 10px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
   h3 { font-size: 16px; margin-top: 12px; }
   .biborder { margin: 6px 0 8px 22px; display: flex; flex-direction: column; gap: 4px; max-width: 420px; }

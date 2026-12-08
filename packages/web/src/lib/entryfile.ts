@@ -137,7 +137,7 @@ export async function importEntryFile(file: File): Promise<TaFile> {
 // ---------------------------------------------------------------------------
 // Matchning mot resultatlistan
 
-/** Gemener, utan accenter, skiljetecken och dubbla mellanslag. "Åre SLK" ≈ "are slk". */
+/** Gemener, utan accenter, skiljetecken och dubbla mellanslag. "Åsa Öberg" ≈ "asa oberg". */
 export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const foldCls = (s: string) => fold(s).replace(/\s/g, '');
 const fullName = (x: { firstName: string; lastName: string }) => fold(`${x.firstName} ${x.lastName}`);
@@ -145,14 +145,13 @@ const fullName = (x: { firstName: string; lastName: string }) => fold(`${x.first
 export interface TaMatch {
   ta: TaEntry;
   entryId: string;
-  /** Säker: samma ID, eller samma namn och klubb. Osäker ska granskas. */
-  sure: boolean;
-  note?: string;
+  /** Hur paret hittades. */
+  by: 'id' | 'namn' | 'hand';
 }
 
 export interface TaMatchResult {
   matched: TaMatch[];
-  /** Flera i resultatlistan med samma namn och klubb. */
+  /** Samma namn och klass ger flera träffar i resultatlistan: admin väljer. */
   ambiguous: { ta: TaEntry; candidates: string[] }[];
   /** Anmälda som inte finns i resultatlistan. */
   missing: TaEntry[];
@@ -161,10 +160,10 @@ export interface TaMatchResult {
 }
 
 /**
- * Para ihop anmälningsfilen med resultatlistan.
- * Ordning: samma IdrottsID → samma namn och klubb (klass skiljer
- * om det finns flera) → samma namn men annan klubb (osäker, ska granskas).
- * `choices` är adminens egna val: TA-nyckel → åkarens id, eller null för "ingen av dem".
+ * Para ihop anmälningsfilen med resultatlistan (Hampus regel 2026-12-08):
+ * har åkaren i resultatlistan ett IdrottsID matchas den bara på det, annars på
+ * namn + klass. Ger samma namn och klass flera träffar varnas det och admin väljer.
+ * `choices` är adminens egna val: anmälans nyckel → åkarens id, eller null för "ingen av dem".
  */
 export function matchEntries(entries: readonly SlEntry[], ta: readonly TaEntry[], choices: Record<string, string | null> = {}): TaMatchResult {
   const taken = new Set<string>();
@@ -173,40 +172,26 @@ export function matchEntries(entries: readonly SlEntry[], ta: readonly TaEntry[]
   const missing: TaEntry[] = [];
   const byId = new Map(entries.map(e => [e.id, e]));
   const free = (e: SlEntry) => !taken.has(e.id);
-  const take = (t: TaEntry, e: SlEntry, sure: boolean, note?: string) => { taken.add(e.id); matched.push({ ta: t, entryId: e.id, sure, ...(note ? { note } : {}) }); };
+  const take = (t: TaEntry, e: SlEntry, by: TaMatch['by']) => { taken.add(e.id); matched.push({ ta: t, entryId: e.id, by }); };
+  const pidOf = (x: { personId?: string }) => x.personId?.trim().toLowerCase() || '';
 
+  // Först egna val och ID, så att namnmatchningen inte tar någon annans plats.
   const rest: TaEntry[] = [];
   for (const t of ta) {
     const c = choices[t.key];
     if (c === null) { missing.push(t); continue; }
     const chosen = c ? byId.get(c) : undefined;
-    if (chosen && free(chosen)) { take(t, chosen, true, 'Vald för hand'); continue; }
-    const pid = t.personId?.trim().toLowerCase();
-    const hit = pid ? entries.find(e => free(e) && e.personId?.trim().toLowerCase() === pid) : undefined;
-    if (hit) take(t, hit, true); else rest.push(t);
+    if (chosen && free(chosen)) { take(t, chosen, 'hand'); continue; }
+    const pid = pidOf(t);
+    const hit = pid ? entries.find(e => free(e) && pidOf(e) === pid) : undefined;
+    if (hit) take(t, hit, 'id'); else rest.push(t);
   }
-  // Säkra först (namn + klubb), sedan osäkra, så att en osäker inte tar en annans plats.
-  const later: TaEntry[] = [];
   for (const t of rest) {
-    const n = fullName(t), club = fold(t.club);
-    let cands = entries.filter(e => free(e) && fullName(e) === n && (!club || fold(e.club) === club));
-    if (cands.length > 1 && t.className) {
-      const byCls = cands.filter(e => foldCls(e.className) === foldCls(t.className));
-      if (byCls.length) cands = byCls;
-    }
-    if (cands.length === 1) take(t, cands[0]!, true);
+    const n = fullName(t), cls = foldCls(t.className);
+    // Åkare med IdrottsID i resultatlistan matchas bara på ID.
+    const cands = entries.filter(e => free(e) && !pidOf(e) && fullName(e) === n && foldCls(e.className) === cls);
+    if (cands.length === 1) take(t, cands[0]!, 'namn');
     else if (cands.length > 1) ambiguous.push({ ta: t, candidates: cands.map(e => e.id) });
-    else later.push(t);
-  }
-  for (const t of later) {
-    const n = fullName(t);
-    const sameName = entries.filter(e => free(e) && fullName(e) === n);
-    if (sameName.length === 1) { take(t, sameName[0]!, false, `Klubben skiljer: ${sameName[0]!.club || '–'} i resultatlistan, ${t.club || '–'} i anmälan`); continue; }
-    if (sameName.length > 1) { ambiguous.push({ ta: t, candidates: sameName.map(e => e.id) }); continue; }
-    // Samma efternamn och klubb, förnamn som börjar likadant ("Anna" / "Anna-Karin").
-    const f = fold(t.firstName), l = fold(t.lastName), club = fold(t.club);
-    const near = entries.filter(e => free(e) && fold(e.lastName) === l && (!club || fold(e.club) === club) && f && (fold(e.firstName).startsWith(f) || f.startsWith(fold(e.firstName))));
-    if (near.length === 1) take(t, near[0]!, false, `Förnamnet skiljer: ${near[0]!.firstName} i resultatlistan`);
     else missing.push(t);
   }
   const notEntered = entries.filter(e => !e.manual && !taken.has(e.id)).map(e => e.id);
