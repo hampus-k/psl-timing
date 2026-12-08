@@ -35,6 +35,8 @@
   const finished = $derived(a ? a.done.filter(d => d.run === run && !isForerunner(d.racerId)).length : 0);
   const canRun2 = $derived(!!a && a.setup.runs === 2 && run === 1 && !a.queue.length && !a.course.length);
 
+  /** Visa hela startkön i stället för de 12 första. */
+  let showAll = $state(false);
   async function send(act: AlpineAction) { try { await conn.send({ t: 'alpineAct', act }); return true; } catch { return false; } }
   const startRun2 = async () => { try { await conn.send({ t: 'alpineRun', run: 2 }); } catch { /* conn.error */ } };
 
@@ -176,7 +178,7 @@
         {#if a.locked.start}<div class="lockednote">Startgrinden är spärrad. Startimpulser blir oparade och åkaren står kvar.</div>{/if}
         <p class="muted small">Nästa startimpuls går till den översta.</p>
         <ol class="list">
-          {#each a.queue.slice(0, 12) as id, i (id)}
+          {#each showAll ? a.queue : a.queue.slice(0, 12) as id, i (id)}
             <li class="q" class:first={i === 0} class:dragging={dragId === id} class:over={overIdx === i && dragId !== id}
               class:below={overIdx === i && dragFrom < i}
               draggable="true" title="Dra för att flytta i kön"
@@ -197,7 +199,7 @@
           {:else}
             <li class="muted">Startkön är tom.</li>
           {/each}
-          {#if a.queue.length > 12}<li class="muted small">… och {a.queue.length - 12} till</li>{/if}
+          {#if a.queue.length > 12}<li class="more"><button class="btn small" onclick={() => (showAll = !showAll)}>{showAll ? 'Visa bara de 12 första' : `Visa alla (${a.queue.length - 12} till)`}</button></li>{/if}
         </ol>
       </section>
 
@@ -311,6 +313,7 @@
   .list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .list > li { border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
   .list > li.first { border: 2px solid var(--ink); }
+  .list > li.more { border: none; padding: 2px 0; align-items: center; }
   .list > li.q { flex-direction: row; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; }
   .list > li.q .btns { flex-wrap: nowrap; margin-left: auto; }
   .list > li.q { cursor: grab; }
