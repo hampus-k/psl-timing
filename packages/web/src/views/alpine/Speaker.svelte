@@ -74,7 +74,7 @@
         {@const first = id === a.queue[0]}
         <div class="row next" class:first in:slideIn={{ key: id }} out:slideOut={{ key: id }} animate:flip={{ duration: 300 }}>
           <div><strong class="name">{who(id)}</strong><div class="muted">{sub(id)}</div></div>
-          <div class="muted">{first ? 'Står i start' : 'Därefter'}</div>
+          {#if first}<div class="muted">På start</div>{/if}
         </div>
       {:else}
         <p class="muted">Startkön är tom.</p>
