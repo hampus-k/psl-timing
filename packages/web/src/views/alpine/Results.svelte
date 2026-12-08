@@ -77,9 +77,9 @@
     <section class="cls">
       <h3>{g.cls.name}</h3>
       <table>
-        <thead><tr><th>Startordning</th><th>Startnr</th><th>Namn</th><th>Klubb</th></tr></thead>
+        <thead><tr><th>Startnr</th><th>Namn</th><th>Klubb</th></tr></thead>
         <tbody>
-          {#each g.rows as r (r.racer.id)}<tr><td class="tabular">{r.no}</td><td class="tabular strong">{r.racer.bib || ''}</td><td>{fullName(r.racer)}</td><td>{r.racer.club}</td></tr>{/each}
+          {#each g.rows as r (r.racer.id)}<tr><td class="tabular strong">{r.racer.bib || ''}</td><td>{fullName(r.racer)}</td><td>{r.racer.club}</td></tr>{/each}
         </tbody>
       </table>
     </section>
