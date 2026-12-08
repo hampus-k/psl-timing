@@ -3,6 +3,17 @@
   import type { Connection } from '../../lib/conn.svelte';
   import { fullName, rideOf, statusText, timeSv } from '../../lib/alpine';
   import { openInfo } from '../../lib/meta';
+  import { crossfade, fade, fly } from 'svelte/transition';
+  import { flip } from 'svelte/animate';
+  import { cubicOut } from 'svelte/easing';
+  import logo from '../../assets/sslk-rund.png';
+
+  // Åkaren glider mellan avsnitten (nästa i start → i banan → senast i mål), som i tidtagningen.
+  const [slideOut, slideIn] = crossfade({
+    duration: d => Math.min(700, Math.sqrt(d * 300)),
+    easing: cubicOut,
+    fallback: (node) => fly(node, { y: -12, duration: 250 }),
+  });
 
   let { conn }: { conn: Connection } = $props();
   const a = $derived(conn.state?.alpine ?? null);
@@ -58,22 +69,24 @@
     {#if a.forerunnerMode}<div class="foreband">Föråk pågår</div>{/if}
     <section>
       <h2>Nästa i start</h2>
-      {#each a.queue.slice(0, 2) as id, i (id)}
-        {@const x = racers.get(id)}
-        <div class="row next" class:first={i === 0}>
+      <!-- Som backen: den som står i start närmast banan (nederst). -->
+      {#each a.queue.slice(0, 2).reverse() as id (id)}
+        {@const first = id === a.queue[0]}
+        <div class="row next" class:first in:slideIn={{ key: id }} out:slideOut={{ key: id }} animate:flip={{ duration: 300 }}>
           <div><strong class="name">{who(id)}</strong><div class="muted">{sub(id)}</div></div>
-          <div class="muted">{i === 0 ? 'Står i start' : 'Därefter'}</div>
+          <div class="muted">{first ? 'Står i start' : 'Därefter'}</div>
         </div>
       {:else}
         <p class="muted">Startkön är tom.</p>
       {/each}
     </section>
-    <section>
+    <section class="course" style="--logo: url({logo})">
       <h2>I banan</h2>
-      {#each a.course as id (id)}
+      <p class="muted small hint">Senast startad överst, närmast mål nederst.</p>
+      {#each [...a.course].reverse() as id (id)}
         {@const r = rideOf(a, run, id)}
         {@const x = racers.get(id)}
-        <div class="row live">
+        <div class="row live" in:slideIn={{ key: id }} out:slideOut={{ key: id }} animate:flip={{ duration: 300 }}>
           <div><strong class="name">{who(id)}</strong><div class="muted">{sub(id)}</div></div>
           {#if r?.hidden || r?.startUs === undefined}
             <div class="big">I banan</div>
@@ -93,7 +106,8 @@
         {@const x = racers.get(d.racerId)}
         {@const st = standing.get(d.racerId)}
         {@const unranked = clsOf(d.racerId)?.resultMode === 'unranked'}
-        <div class="row">
+        <div in:slideIn={{ key: d.racerId }} out:slideOut={{ key: d.racerId }} animate:flip={{ duration: 300 }}>
+        <div class="row" class:fresh={i === 0}>
           <div><strong class="name">{who(d.racerId)}</strong><div class="muted">{sub(d.racerId)}</div></div>
           <div class="res">
             {#if statusText(r)}<strong class="st">{statusText(r)}</strong>
@@ -106,7 +120,8 @@
           </div>
         </div>
         {#if i === 0 && podium}
-          <div class="podium" aria-label="Topp 3 i {podium.name}">
+          {#key d.racerId}
+          <div class="podium" in:fade={{ duration: 400, delay: 200 }} aria-label="Topp 3 i {podium.name}">
             <div class="ptitle">Topp 3 i {podium.name}{run === 2 ? ' totalt' : ''}</div>
             {#each podium.rows as p (p.racer.id)}
               <div class="prow {MEDAL[p.rank!]}" class:me={p.racer.id === d.racerId}>
@@ -125,7 +140,9 @@
               </div>
             {/if}
           </div>
+          {/key}
         {/if}
+        </div>
       {:else}
         <p class="muted">Ingen i mål ännu.</p>
       {/each}
@@ -138,8 +155,15 @@
   h1 { font-size: 26px; }
   h2 { font-size: 18px; color: var(--muted); margin-bottom: 6px; }
   .row { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; border-bottom: 1px solid var(--line-2); padding: 8px 0; }
-  .row.live { background: var(--ink); color: #fff; border-radius: 12px; padding: 12px 18px; border: 0; margin-bottom: 8px; }
-  .row.live .muted { color: #c7cfdb; }
+  /* Banan: ljusgrå med klubbens logga svagt i bakgrunden, som i tidtagningen. */
+  section.course { background: #eceff3; border-radius: 14px; padding: 12px 14px; position: relative; isolation: isolate; min-height: 180px; }
+  section.course::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: var(--logo) no-repeat right 24px center / auto min(80%, 220px); opacity: .13; filter: grayscale(1); }
+  .row.live { background: rgb(255 255 255 / .7); border: 1px solid var(--line-2); border-radius: 12px; padding: 12px 18px; margin-bottom: 8px; }
+  /* Senaste målgången blinkar till. */
+  .row.fresh { animation: arrive 1.8s ease-out; border-radius: 10px; }
+  @keyframes arrive { 0% { background: #fde68a; box-shadow: 0 0 0 3px #fbbf24; } 100% { background: transparent; box-shadow: 0 0 0 0 transparent; } }
+  @media (prefers-reduced-motion: reduce) { .row.fresh { animation: none; } }
   .name { font-size: 22px; }
   .big { font-size: 56px; line-height: 1; }
   .res { text-align: right; font-size: 20px; }
