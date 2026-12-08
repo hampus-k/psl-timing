@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { DISCIPLINE_NAME, classResults, effectiveStatus, type ListId, type ResultRow } from '@psl/alpine';
+  import { DISCIPLINE_NAME, classResults, effectiveStatus, forerunnerName, isForerunner, runTimeUs, type ListId, type ResultRow } from '@psl/alpine';
   import type { Connection } from '../../lib/conn.svelte';
   import PrintLogo from '../../components/PrintLogo.svelte';
   import { metaLine, openInfo } from '../../lib/meta';
@@ -8,6 +8,9 @@
   let { conn }: { conn: Connection } = $props();
   const a = $derived(conn.state?.alpine ?? null);
   let list = $state<ListId>(1);
+  /** Föråkarnas lista i stället för resultatet. */
+  let fore = $state(false);
+  const forerunners = $derived((a?.rides ?? []).filter(r => isForerunner(r.racerId)).sort((x, y) => x.run - y.run || x.racerId.localeCompare(y.racerId, 'sv', { numeric: true })));
   let classId = $state('');
   const lists = $derived<{ id: ListId; label: string }[]>(!a ? [] : a.setup.runs === 2
     ? [{ id: 1, label: 'Åk 1' }, ...(a.run >= 2 ? [{ id: 2 as const, label: 'Åk 2' }] : []), { id: 'total', label: 'Totalt' }]
@@ -42,13 +45,28 @@
     <h1>{title}</h1>
     <p class="compmeta">{[DISCIPLINE_NAME[a.setup.discipline], metaLine(openInfo(conn.library))].filter(Boolean).join(' · ')}</p>
     <div class="tabs no-print">
-      {#each lists as l}<button class="btn small" aria-pressed={list === l.id} onclick={() => (list = l.id)}>{l.label}</button>{/each}
+      {#each lists as l}<button class="btn small" aria-pressed={!fore && list === l.id} onclick={() => { list = l.id; fore = false; }}>{l.label}</button>{/each}
+      {#if forerunners.length}<button class="btn small" aria-pressed={fore} onclick={() => (fore = true)}>Föråkare</button>{/if}
       {#if a.setup.classes.length > 1}
         <select bind:value={classId} aria-label="Klass"><option value="">Alla klasser</option>{#each a.setup.classes as c (c.id)}<option value={c.id}>{c.name}</option>{/each}</select>
       {/if}
       <button class="btn small" onclick={() => print()}>Skriv ut / spara som PDF</button>
     </div>
   </div>
+  {#if fore}
+  <h2 class="listname">Föråkare</h2>
+  <table>
+    <thead><tr><th>Åk</th><th>Föråkare</th><th>Status</th><th class="r">Tid</th></tr></thead>
+    <tbody>
+      {#each forerunners as f (f.run + f.racerId)}
+        {@const st = effectiveStatus(f)}
+        <tr><td>{f.run}</td><td>{forerunnerName(f.racerId)}</td>
+          <td>{f.place === 'start' ? 'I startkön' : f.place === 'course' ? 'I banan' : st === 'OK' ? 'I mål' : st}</td>
+          <td class="r tabular strong">{st === 'OK' && runTimeUs(f) !== null ? timeSv(runTimeUs(f)!) : ''}</td></tr>
+      {/each}
+    </tbody>
+  </table>
+  {:else}
   <h2 class="listname">{listName}{a.run === 0 ? '' : ' · inofficiell'}</h2>
 
   {#if a.run === 0}
@@ -82,6 +100,7 @@
       </table>
     </section>
   {/each}
+  {/if}
   <p class="muted small">Åktider trunkeras till hundradelar; totaltiden är summan av de trunkerade åktiderna. Lika tid ger samma placering, högst startnummer först. Klasser utan placering visar inga tider.</p>
 </main>
 {/if}

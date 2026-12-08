@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { classResults, runTimeUs, splitUs, type RunNo } from '@psl/alpine';
+  import { classResults, forerunnerName, isForerunner, runTimeUs, splitUs, type RunNo } from '@psl/alpine';
   import type { Connection } from '../../lib/conn.svelte';
   import { fullName, rideOf, statusText, timeSv } from '../../lib/alpine';
   import { openInfo } from '../../lib/meta';
@@ -10,6 +10,8 @@
   const racers = $derived(new Map((a?.setup.racers ?? []).map(r => [r.id, r])));
   const classes = $derived(new Map((a?.setup.classes ?? []).map(c => [c.id, c])));
   const clsOf = (id: string) => classes.get(racers.get(id)?.classId ?? '');
+  const who = (id: string) => { if (isForerunner(id)) return forerunnerName(id); const x = racers.get(id); return x ? `${x.bib} ${fullName(x)}` : id; };
+  const sub = (id: string) => (isForerunner(id) ? 'Utanför tävlingen' : `${clsOf(id)?.name ?? ''} · ${racers.get(id)?.club ?? ''}`);
   const inter = $derived((a?.channels.inter ?? []).map((c, k) => ({ c, k })).filter(x => x.c > 0));
 
   let now = $state<number | null>(null);
@@ -58,7 +60,7 @@
       {#each a.queue.slice(0, 2) as id, i (id)}
         {@const x = racers.get(id)}
         <div class="row next" class:first={i === 0}>
-          <div><strong class="name">{x?.bib} {x ? fullName(x) : id}</strong><div class="muted">{clsOf(id)?.name} · {x?.club}</div></div>
+          <div><strong class="name">{who(id)}</strong><div class="muted">{sub(id)}</div></div>
           <div class="muted">{i === 0 ? 'Står i start' : 'Därefter'}</div>
         </div>
       {:else}
@@ -71,7 +73,7 @@
         {@const r = rideOf(a, run, id)}
         {@const x = racers.get(id)}
         <div class="row live">
-          <div><strong class="name">{x?.bib} {x ? fullName(x) : id}</strong><div class="muted">{clsOf(id)?.name} · {x?.club}</div></div>
+          <div><strong class="name">{who(id)}</strong><div class="muted">{sub(id)}</div></div>
           {#if r?.hidden || r?.startUs === undefined}
             <div class="big">I banan</div>
           {:else}
@@ -91,7 +93,7 @@
         {@const st = standing.get(d.racerId)}
         {@const unranked = clsOf(d.racerId)?.resultMode === 'unranked'}
         <div class="row">
-          <div><strong class="name">{x?.bib} {x ? fullName(x) : d.racerId}</strong><div class="muted">{clsOf(d.racerId)?.name} · {x?.club}</div></div>
+          <div><strong class="name">{who(d.racerId)}</strong><div class="muted">{sub(d.racerId)}</div></div>
           <div class="res">
             {#if statusText(r)}<strong class="st">{statusText(r)}</strong>
             {:else if unranked}<strong>I mål</strong>

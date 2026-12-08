@@ -108,6 +108,22 @@ describe('köer', () => {
     expect(race.view().locked).toEqual({ start: false, finish: true });
   });
 
+  it('föråkare A, B … får start och mål men räknas inte i resultatet', () => {
+    const race = new AlpineRace(setup());
+    race.startRun(1);
+    race.act({ a: 'forerunner' });
+    race.act({ a: 'forerunner' });
+    expect(race.queue.slice(0, 3)).toEqual(['föråkare:A', 'föråkare:B', 'a']);
+    race.act({ a: 'dns', racerId: 'föråkare:B' });
+    expect(race.queue[1]).toBe('a');
+    imp(race, 1, 100); imp(race, 4, 130);
+    expect(race.ride(1, 'föråkare:A')!.status).toBe('OK');
+    race.act({ a: 'forerunner' });
+    expect(race.queue[0]).toBe('föråkare:B');
+    const rows = classResults(race.setup, race.view().rides, 1).flatMap(c => c.rows);
+    expect(rows.some(r => r.racer.id.startsWith('föråkare'))).toBe(false);
+  });
+
   it('dubbletter av samma impuls ignoreras', () => {
     const race = new AlpineRace(setup());
     race.startRun(1);

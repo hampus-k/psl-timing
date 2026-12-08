@@ -121,6 +121,8 @@ export type AlpineAction =
   | { a: 'discardAll'; side: 'start' | 'finish' }
   /** Spärra eller öppna start eller mål: impulser därifrån blir oparade och ingen åkare flyttas. */
   | { a: 'lock'; gate: 'start' | 'finish'; on: boolean }
+  /** Lägg till nästa föråkare (A, B, C …) överst i startkön, efter föråkare som redan står där. */
+  | { a: 'forerunner' }
   /** Handinskriven åktid. */
   | { a: 'manual'; racerId: RacerId; runUs: number }
   /** Omåk: tiderna stryks och åkaren läggs sist i startkön. */

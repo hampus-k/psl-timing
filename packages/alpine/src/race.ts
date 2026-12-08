@@ -49,6 +49,12 @@ export interface AlpineView {
 
 const key = (run: RunNo, id: RacerId) => `${run}:${id}`;
 
+/** Föråkare har inga namn: id "föråkare:A", "föråkare:B" … per åk. */
+export const FORERUNNER_PREFIX = 'föråkare:';
+export const isForerunner = (id: RacerId) => id.startsWith(FORERUNNER_PREFIX);
+export const forerunnerName = (id: RacerId) => `Föråkare ${id.slice(FORERUNNER_PREFIX.length)}`;
+const letter = (n: number) => (n < 26 ? String.fromCharCode(65 + n) : `${String.fromCharCode(65 + (n % 26))}${Math.floor(n / 26) + 1}`);
+
 export class AlpineRace {
   setup: AlpineSetup;
   channels: AlpineChannels;
@@ -224,9 +230,28 @@ export class AlpineRace {
     if (run === 0 && x.a !== 'discard' && x.a !== 'discardAll') return 'Åk 1 har inte startat.';
     const cur = (id: RacerId, r?: RunNo) => this.ride(r ?? (run as RunNo), id);
     switch (x.a) {
+      case 'forerunner': {
+        const r = run as RunNo;
+        const used = new Set([...this.rides.values()].filter(v => v.run === r && isForerunner(v.racerId)).map(v => v.racerId));
+        let n = 0;
+        while (used.has(FORERUNNER_PREFIX + letter(n))) n++;
+        const id = FORERUNNER_PREFIX + letter(n);
+        const inter = this.channels.inter.length;
+        this.rides.set(key(r, id), { racerId: id, run: r, place: 'start', status: null, splits: Array(inter).fill(null), splitIds: Array(inter).fill(null) });
+        let at = 0;
+        while (at < this.queue.length && isForerunner(this.queue[at]!)) at++;
+        this.queue.splice(at, 0, id);
+        return null;
+      }
       case 'dns': {
         const r = cur(x.racerId);
         if (!r || r.place !== 'start') return 'Åkaren står inte i startkön.';
+        if (isForerunner(x.racerId)) {
+          // En föråkare som inte åker tas bort helt.
+          this.rides.delete(key(r.run, r.racerId));
+          this.queue = this.queue.filter(id => id !== r.racerId);
+          return null;
+        }
         this.finish(r, null, 'DNS');
         return null;
       }

@@ -241,8 +241,8 @@ export class Library {
     if (a) {
       // Alpint: "heat" i listan = åk (en åkare, ett åk).
       racers = a.setup.racers.length;
-      done = a.done.length;
-      total = a.rides.length + (a.run < a.setup.runs ? (a.run === 0 ? a.setup.runs : 1) * racers : 0);
+      done = a.done.filter(d => !d.racerId.startsWith('föråkare:')).length;
+      total = a.rides.filter(r => !r.racerId.startsWith('föråkare:')).length + (a.run < a.setup.runs ? (a.run === 0 ? a.setup.runs : 1) * racers : 0);
     }
     for (const r of a ? [] : s.schedule) {
       const h = s.classes.find(c => c.id === r.classId)?.bracket.heats.find(x => x.id === r.heatId);

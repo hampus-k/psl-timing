@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { classResults, runTimeUs, splitUs, type AlpineAction, type Position, type RunNo, type Unpaired } from '@psl/alpine';
+  import { classResults, forerunnerName, isForerunner, runTimeUs, splitUs, type AlpineAction, type Position, type RunNo, type Unpaired } from '@psl/alpine';
   import type { Connection } from '../../lib/conn.svelte';
   import { timeOfDay } from '../../lib/format';
   import { fullName, parseRunTime, rideOf, statusText, timeSv } from '../../lib/alpine';
@@ -9,8 +9,8 @@
   const run = $derived((a?.run ?? 0) as 0 | RunNo);
   const racers = $derived(new Map((a?.setup.racers ?? []).map(r => [r.id, r])));
   const classes = $derived(new Map((a?.setup.classes ?? []).map(c => [c.id, c])));
-  const label = (id: string) => { const r = racers.get(id); return r ? `${r.bib} ${fullName(r)}` : id; };
-  const className = (id: string) => classes.get(racers.get(id)?.classId ?? '')?.name ?? '';
+  const label = (id: string) => { if (isForerunner(id)) return forerunnerName(id); const r = racers.get(id); return r ? `${r.bib} ${fullName(r)}` : id; };
+  const className = (id: string) => (isForerunner(id) ? 'Föråkare' : classes.get(racers.get(id)?.classId ?? '')?.name ?? '');
   const inter = $derived((a?.channels.inter ?? []).map((c, k) => ({ c, k })).filter(x => x.c > 0));
 
   // Rullande tid för de som är i banan (25 Hz räcker).
@@ -31,8 +31,8 @@
     return m;
   });
   const doneList = $derived([...(a?.done ?? [])].reverse().slice(0, 30));
-  const total = $derived(a ? a.rides.filter(r => r.run === run).length : 0);
-  const finished = $derived(a ? a.done.filter(d => d.run === run).length : 0);
+  const total = $derived(a ? a.rides.filter(r => r.run === run && !isForerunner(r.racerId)).length : 0);
+  const finished = $derived(a ? a.done.filter(d => d.run === run && !isForerunner(d.racerId)).length : 0);
   const canRun2 = $derived(!!a && a.setup.runs === 2 && run === 1 && !a.queue.length && !a.course.length);
 
   async function send(act: AlpineAction) { try { await conn.send({ t: 'alpineAct', act }); return true; } catch { return false; } }
@@ -154,17 +154,17 @@
     <div class="cols">
       {@render unpairedCol('start')}
       <section class="col">
-        <div class="chead"><h2>Startkö</h2>{@render lockBtn('start')}</div>
+        <div class="chead"><h2>Startkö</h2><span class="hbtns"><button class="btn small" onclick={() => send({ a: 'forerunner' })} title="Nästa start går till föråkaren">+ Föråkare</button>{@render lockBtn('start')}</span></div>
         {#if a.locked.start}<div class="lockednote">Startgrinden är spärrad. Startimpulser blir oparade och åkaren står kvar.</div>{/if}
         <p class="muted small">Nästa startimpuls går till den översta.</p>
         <ol class="list">
           {#each a.queue.slice(0, 12) as id, i (id)}
             <li class="q" class:first={i === 0}>
-              <div class="who"><strong>{label(id)}</strong><span class="muted small">{className(id)} · {racers.get(id)?.club}</span></div>
+              <div class="who"><strong>{label(id)}</strong><span class="muted small">{className(id)}{racers.get(id) ? ` · ${racers.get(id)?.club}` : ''}</span></div>
               <div class="btns">
                 {#if i > 0}<button class="btn small" title="Flytta upp" onclick={() => send({ a: 'move', racerId: id, to: i - 1 })}>↑</button>{/if}
                 {#if i < a.queue.length - 1}<button class="btn small" title="Flytta ner" onclick={() => send({ a: 'move', racerId: id, to: i + 1 })}>↓</button>{/if}
-                <button class="btn small" onclick={() => send({ a: 'dns', racerId: id })}>DNS</button>
+                <button class="btn small" onclick={() => send({ a: 'dns', racerId: id })}>{isForerunner(id) ? 'Ta bort' : 'DNS'}</button>
                 <button class="btn small" onclick={() => (sel = { id, run })}>Mer</button>
               </div>
             </li>
@@ -265,6 +265,7 @@
   h2 { font-size: 18px; }
   .top { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
   .cols { display: grid; grid-template-columns: minmax(0, .75fr) repeat(3, minmax(0, 1fr)) minmax(0, .75fr); gap: 12px; }
+  .hbtns { display: flex; gap: 6px; }
   .chead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .lock.on { background: var(--red); color: #fff; border-color: var(--red); }
   .lockednote { background: #fdecef; color: var(--red-ink); border: 1px solid var(--red); border-radius: 8px; padding: 6px 10px; font-size: 14px; font-weight: 600; }
