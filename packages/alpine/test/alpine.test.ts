@@ -214,6 +214,9 @@ describe('köer', () => {
     expect(race.act({ a: 'dsq', racerId: 'a', reason: 'Port 12' })).toBeNull();
     expect(race.act({ a: 'move', racerId: 'e', to: 0 })).toBeNull();
     expect(race.queue).toEqual(['e', 'c', 'd']);
+    expect(race.act({ a: 'move', racerId: 'e', to: race.queue.length })).toBeNull();
+    expect(race.queue).toEqual(['c', 'd', 'e']);
+    expect(race.act({ a: 'move', racerId: 'e', to: 0 })).toBeNull();
     expect(race.act({ a: 'rerun', racerId: 'b' })).toBeNull();
     expect(race.queue).toEqual(['e', 'c', 'd', 'b']);
     expect(race.ride(1, 'b')!.finishUs).toBeUndefined();

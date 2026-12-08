@@ -189,6 +189,7 @@
               <div class="who"><strong>{label(id)}</strong><span class="muted small">{className(id)}{racers.get(id) ? ` · ${racers.get(id)?.club}` : ''}</span></div>
               <div class="btns">
                 {#if i > 0}<button class="btn small" title="Flytta först i kön" onclick={() => send({ a: 'move', racerId: id, to: 0 })}>⤒ Först</button>{/if}
+                {#if i < a.queue.length - 1}<button class="btn small" title="Flytta sist i kön" onclick={() => send({ a: 'move', racerId: id, to: a!.queue.length })}>⤓ Sist</button>{/if}
                 <button class="btn small" onclick={() => send({ a: 'dns', racerId: id })}>{isForerunner(id) ? 'Ta bort' : 'DNS'}</button>
                 <button class="btn small" onclick={() => (sel = { id, run })}>Mer</button>
               </div>
