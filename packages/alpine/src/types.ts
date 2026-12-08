@@ -117,6 +117,8 @@ export type AlpineAction =
   | { a: 'assign'; impulseId: string; racerId: RacerId; pos: Position }
   /** Släng en oparad tid (t.ex. funktionär över mållinjen). */
   | { a: 'discard'; impulseId: string }
+  /** Släng alla oparade starttider ('start') eller alla övriga, dvs. mål och okända kanaler ('finish'). */
+  | { a: 'discardAll'; side: 'start' | 'finish' }
   /** Handinskriven åktid. */
   | { a: 'manual'; racerId: RacerId; runUs: number }
   /** Omåk: tiderna stryks och åkaren läggs sist i startkön. */

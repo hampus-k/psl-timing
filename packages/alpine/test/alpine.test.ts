@@ -127,6 +127,13 @@ describe('köer', () => {
     expect(race.unpaired.map(u => u.stampUs)).toEqual([140 * S]);
     expect(race.act({ a: 'discard', impulseId: race.unpaired[0]!.id })).toBeNull();
     expect(race.unpaired).toEqual([]);
+    imp(race, 1, 200); imp(race, 1, 201); imp(race, 1, 202); imp(race, 1, 203); imp(race, 1, 204); // 4 till startkön, sedan oparad
+    imp(race, 9, 205); imp(race, 4, 50);
+    expect(race.unpaired.map(u => u.channel).sort()).toEqual([1, 4, 9]);
+    expect(race.act({ a: 'discardAll', side: 'finish' })).toBeNull();
+    expect(race.unpaired.map(u => u.channel)).toEqual([1]);
+    expect(race.act({ a: 'discardAll', side: 'start' })).toBeNull();
+    expect(race.act({ a: 'discardAll', side: 'start' })).toMatch(/Inga/);
   });
 
   it('DNF sätts bara av tidtagaren och kan ångras', () => {

@@ -83,6 +83,9 @@
     if (await send({ a: 'assign', impulseId: pairFor, racerId: pairRacer, pos })) pairFor = null;
   }
 
+  const unpStart = $derived((a?.unpaired ?? []).filter(u => u.channel === a?.channels.start));
+  const unpFinish = $derived((a?.unpaired ?? []).filter(u => u.channel !== a?.channels.start));
+  let askAll = $state<'start' | 'finish' | null>(null);
   const rolling = (start: number | undefined) => (start !== undefined && now !== null ? timeSv(Math.max(0, now - start)) : '—');
 </script>
 
@@ -104,32 +107,47 @@
     </div>
     {#if conn.error}<p class="note" role="alert">{conn.error}</p>{/if}
 
-    {#if a.unpaired.length}
-      <section class="card unpaired">
-        <h2>Oparade tider ({a.unpaired.length})</h2>
-        <p class="muted small">Tider som inte passade någon. Koppla till rätt åkare eller släng (t.ex. funktionär över mållinjen).</p>
-        {#each a.unpaired as u (u.id)}
-          <div class="urow">
-            <span class="tag">{chName(u)}</span><span class="tabular">{timeOfDay(u.stampUs, 2)}</span>{#if u.manual}<span class="muted small">manuell</span>{/if}
-            <button class="btn small" onclick={() => openPair(u)}>Koppla</button>
-            <button class="btn small" onclick={() => send({ a: 'discard', impulseId: u.id })}>Släng</button>
-          </div>
-          {#if pairFor === u.id}
-            <div class="pair">
-              <label>Åkare<select bind:value={pairRacer}>{#each candidates as id}<option value={id}>{label(id)}</option>{/each}</select></label>
-              <label>Som<select bind:value={pairPos}>
-                <option value="start">Start</option>
-                {#each inter as x}<option value={String(x.k)}>Mellantid {x.k + 1}</option>{/each}
-                <option value="finish">Mål</option></select></label>
-              <button class="btn small primary" onclick={assign}>Koppla</button>
-              <button class="btn small" onclick={() => (pairFor = null)}>Avbryt</button>
-            </div>
+    {#snippet unpairedCol(side: 'start' | 'finish')}
+      {@const list = side === 'start' ? unpStart : unpFinish}
+      <section class="col unp" class:has={list.length > 0}>
+        <h2>{side === 'start' ? 'Oparade starter' : 'Oparade mål'} ({list.length})</h2>
+        <p class="muted small">{side === 'start' ? 'Startimpulser som ingen fick.' : 'Mål och andra kanaler som ingen fick.'}</p>
+        {#if list.length}
+          {#if askAll === side}
+            <div class="askall">Radera alla {list.length}?
+              <button class="btn small primary" onclick={async () => { if (await send({ a: 'discardAll', side })) askAll = null; }}>Radera</button>
+              <button class="btn small" onclick={() => (askAll = null)}>Avbryt</button></div>
+          {:else}
+            <button class="btn small" onclick={() => (askAll = side)}>Radera alla</button>
           {/if}
-        {/each}
+        {/if}
+        <ol class="list">
+          {#each list as u (u.id)}
+            <li>
+              <div><span class="tag">{chName(u)}</span> <span class="tabular">{timeOfDay(u.stampUs, 2)}</span>{#if u.manual} <span class="muted small">manuell</span>{/if}</div>
+              <div class="btns">
+                <button class="btn small" onclick={() => openPair(u)}>Koppla</button>
+                <button class="btn small" onclick={() => send({ a: 'discard', impulseId: u.id })}>Släng</button>
+              </div>
+              {#if pairFor === u.id}
+                <div class="pairv">
+                  <label>Åkare<select bind:value={pairRacer}>{#each candidates as id}<option value={id}>{label(id)}</option>{/each}</select></label>
+                  <label>Som<select bind:value={pairPos}>
+                    <option value="start">Start</option>
+                    {#each inter as x}<option value={String(x.k)}>Mellantid {x.k + 1}</option>{/each}
+                    <option value="finish">Mål</option></select></label>
+                  <div class="btns"><button class="btn small primary" onclick={assign}>Koppla</button>
+                  <button class="btn small" onclick={() => (pairFor = null)}>Avbryt</button></div>
+                </div>
+              {/if}
+            </li>
+          {/each}
+        </ol>
       </section>
-    {/if}
+    {/snippet}
 
     <div class="cols">
+      {@render unpairedCol('start')}
       <section class="col">
         <h2>Startkö</h2>
         <p class="muted small">Nästa startimpuls går till den översta.</p>
@@ -194,6 +212,7 @@
           {/each}
         </ol>
       </section>
+      {@render unpairedCol('finish')}
     </div>
 
     {#if sel && selRide}
@@ -234,12 +253,16 @@
 </main>
 
 <style>
-  main { padding: 20px 24px; max-width: 1600px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  main { padding: 20px 24px; max-width: 1900px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
   h1 { font-size: 26px; }
   h2 { font-size: 18px; }
   .top { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
-  .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-  @media (max-width: 1000px) { .cols { grid-template-columns: 1fr; } }
+  .cols { display: grid; grid-template-columns: minmax(0, .75fr) repeat(3, minmax(0, 1fr)) minmax(0, .75fr); gap: 12px; }
+  .unp { background: var(--bg-2); }
+  .unp.has { border-color: var(--warn); background: var(--warn-bg); }
+  .pairv { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+  .askall { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-weight: 600; }
+  @media (max-width: 1200px) { .cols { grid-template-columns: 1fr; } }
   .col { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   .list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .list > li { border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
@@ -255,10 +278,8 @@
   .res { white-space: nowrap; }
   .res .num { font-size: 20px; }
   .st { color: var(--red-ink); }
-  .unpaired { border-color: var(--warn); background: var(--warn-bg); }
-  .urow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 4px 0; }
   .tag { font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: #fff; border: 1px solid var(--line); }
-  .pair, .row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin: 6px 0; }
+  .row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin: 6px 0; }
   .row.between { justify-content: space-between; align-items: center; }
   .sel { border: 2px solid var(--blue); position: sticky; bottom: 0; background: #fff; }
   .small { font-size: 14px; }

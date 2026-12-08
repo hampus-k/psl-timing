@@ -213,7 +213,7 @@ export class AlpineRace {
   /** Utför ett handgrepp. Returnerar felmeddelande eller null. */
   act(x: AlpineAction): string | null {
     const run = this.run;
-    if (run === 0 && x.a !== 'discard') return 'Åk 1 har inte startat.';
+    if (run === 0 && x.a !== 'discard' && x.a !== 'discardAll') return 'Åk 1 har inte startat.';
     const cur = (id: RacerId, r?: RunNo) => this.ride(r ?? (run as RunNo), id);
     switch (x.a) {
       case 'dns': {
@@ -267,6 +267,13 @@ export class AlpineRace {
         return null;
       }
       case 'assign': return this.assign(x.impulseId, x.racerId, x.pos);
+      case 'discardAll': {
+        const isStart = (u: Unpaired) => u.channel === this.channels.start;
+        const keep = this.unpaired.filter(u => (x.side === 'start' ? !isStart(u) : isStart(u)));
+        if (keep.length === this.unpaired.length) return 'Inga oparade tider att radera.';
+        this.unpaired = keep;
+        return null;
+      }
       case 'discard': {
         if (!this.take(x.impulseId)) return 'Tiden finns inte bland de oparade.';
         return null;
