@@ -2,7 +2,7 @@
  * Anmälningslistan före rankingen: flera filer och handinlagda åkare.
  * Nummerlapparna i parallellen delas ut efter rankingen (numberByRanking i @psl/core).
  */
-import type { SlEntry, SlRun } from '@psl/core';
+import type { SlEntry, SlRun } from '@psl/psl';
 import type { ImportedRacer } from './import';
 import { parseRunTime } from './import';
 

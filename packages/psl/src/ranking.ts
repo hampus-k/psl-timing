@@ -7,7 +7,7 @@
  *   (åktid används när den mäts; här finns bara differens). Den som bara har tid
  *   i ett åk rankas efter dem med tid i båda, och DNF/DSQ räknas som DNS (618.29).
  */
-import type { RacerId } from './types.js';
+import type { RacerId } from '@psl/core';
 import { type Bracket, type Heat, roundCount, roundName } from './bracket.js';
 import { scoreRun } from './rules.js';
 

@@ -1,16 +1,9 @@
 /**
- * Grundtyper för parallellslalom enligt SSF:s alpina tävlingsregler § 618.
+ * Gemensamma grundtyper för alla tävlingsformer (PSL och alpint).
  *
  * Alla tider är heltal i MIKROSEKUNDER (TBoxen levererar µs-upplösning).
  * Ett JS-tal är exakt upp till 2^53 µs ≈ 285 år, så det räcker gott.
  */
-
-export type Lane = 'red' | 'blue';
-
-/** Röd är vänster bana uppifrån, blå höger (618.5). */
-export const LANES: readonly Lane[] = ['red', 'blue'];
-
-export const otherLane = (l: Lane): Lane => (l === 'red' ? 'blue' : 'red');
 
 /**
  * Status för en åkare i ett åk.
@@ -35,25 +28,4 @@ export interface Racer {
   firstName: string;
   lastName: string;
   club: string;
-}
-
-export interface LaneResult {
-  status: Status;
-  /** Måltid i µs (TBox-tid). Krävs när status är OK. */
-  finishUs?: number;
-  /** Satt om tiden lagts in eller rättats för hand. */
-  manual?: boolean;
-}
-
-/** Ett bekräftat åk. */
-export interface RunRecord {
-  red: RacerId;
-  blue: RacerId;
-  redResult: LaneResult;
-  blueResult: LaneResult;
-  /**
-   * Juryns beslut när reglerna inte räcker: båda åkte ur (618.27),
-   * "den som kom längst i banan" eller "den som gjorde felet sist".
-   */
-  juryWinner?: Lane;
 }

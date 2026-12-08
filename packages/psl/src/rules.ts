@@ -10,7 +10,8 @@
  *  - Båda ur i åk 1: juryn avgör (sist fel / längst i banan) (618.27).
  *  - Båda ur i åk 2: resultatet från åk 1 gäller, lika → juryn (618.27).
  */
-import type { Lane, LaneResult, RacerId, RunRecord } from './types.js';
+import type { RacerId } from '@psl/core';
+import type { Lane, LaneResult, RunRecord } from './types.js';
 import { otherLane } from './types.js';
 
 export interface RunScore {

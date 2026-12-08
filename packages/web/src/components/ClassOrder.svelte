@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ScheduledRun } from '@psl/core';
+  import type { ScheduledRun } from '@psl/psl';
 
   interface Item { id: string; name: string; size: number; count: number }
   let { items, order, onchange, onreset, schedule, labelOf, disabled = false }: {

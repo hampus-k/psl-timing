@@ -9,7 +9,8 @@
  * - Final: lilla finalen åk 1, finalen åk 1, lilla finalen åk 2, finalen åk 2 (618.22).
  * - Lägst startnummer åker röd bana i åk 1, banorna byts i åk 2 (618.19).
  */
-import type { Lane, Racer, RacerId, RunRecord } from './types.js';
+import type { Racer, RacerId } from '@psl/core';
+import type { Lane, RunRecord } from './types.js';
 import { decideHeat, type HeatDecision } from './rules.js';
 
 export type LadderSize = 4 | 8 | 16 | 32;

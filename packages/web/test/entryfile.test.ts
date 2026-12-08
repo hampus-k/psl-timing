@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SlEntry } from '@psl/core';
+import type { SlEntry } from '@psl/psl';
 import { parseCsv } from '../src/lib/import.js';
 import { readFileSync } from 'node:fs';
 import { applyEntryFile, classFor, importEntryFile, matchEntries, rowsToTaEntries } from '../src/lib/entryfile.js';

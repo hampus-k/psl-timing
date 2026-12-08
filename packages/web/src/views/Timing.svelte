@@ -1,6 +1,7 @@
 <script lang="ts">
-  import type { Lane, Status, ScheduledRun as Slot } from '@psl/core';
-  import { getHeat, heatId, roundCount } from '@psl/core';
+  import type { Status } from '@psl/core';
+  import type { Lane, ScheduledRun as Slot } from '@psl/psl';
+  import { getHeat, heatId, roundCount } from '@psl/psl';
   import type { Finished } from '@psl/server';
   import type { Connection } from '../lib/conn.svelte';
   import { laneLabel, racerName, resultText, timeOfDay, secSv } from '../lib/format';

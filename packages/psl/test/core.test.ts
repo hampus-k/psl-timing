@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  createBracket, confirmRun, getHeat, lanesFor, runningOrder, upcoming, seedOrder, swapLanes, undoRun,
-  scoreRun, decideHeat, RunTimer, formatSeconds, ranking, JuryRequiredError, NO_RACER,
-  type Racer, type RunRecord, type Bracket, type Lane, type Status,
-} from '../src/index.js';
+import { formatSeconds, type Racer, type Status } from '@psl/core';
+import { createBracket, confirmRun, getHeat, lanesFor, runningOrder, upcoming, seedOrder, swapLanes, undoRun, scoreRun, decideHeat, RunTimer, ranking, JuryRequiredError, NO_RACER, type RunRecord, type Bracket, type Lane } from '../src/index.js';
 
 const P = 500_000; // tidspåslag 0,50 s (618.15)
 const S = 1_000_000;

@@ -10,13 +10,8 @@
  * inte är tillåten just nu. Servern skriver bara händelser som gått igenom
  * `apply` till loggen.
  */
-import {
-  type Bracket, type Heat, type Lane, type LaneResult, type RacerId, type RankingRow, type RunRecord,
-  type RunView, type Impulse, type ScheduledRun, type ClassLadder,
-  buildSchedule, createBracket, confirmRun, defaultClassOrder, getHeat, lanesFor, ranking, roundName,
-  swapLanes, undoRun, rerunRun, JuryRequiredError, RunTimer, NO_RACER,
-  DEFAULT_PLAN, formatClock, parseClock, type PlanConfig,
-} from '@psl/core';
+import { type RacerId } from '@psl/core';
+import { type Bracket, type Heat, type Lane, type LaneResult, type RankingRow, type RunRecord, type RunView, type Impulse, type ScheduledRun, type ClassLadder, buildSchedule, createBracket, confirmRun, defaultClassOrder, getHeat, lanesFor, ranking, roundName, swapLanes, undoRun, rerunRun, JuryRequiredError, RunTimer, NO_RACER, DEFAULT_PLAN, formatClock, parseClock, type PlanConfig } from '@psl/psl';
 import type { ChannelMap, ClassSetup, ClockTime, CompetitionEvent, RankingPrintData } from './events.js';
 import { OffsetEstimator } from './offset.js';
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getHeat, roundName } from '@psl/core';
+  import { getHeat, roundName } from '@psl/psl';
   import type { Connection } from '../lib/conn.svelte';
   import { racerName, resultText, laneLabel, secSv } from '../lib/format';
   import Readout from '../components/Readout.svelte';

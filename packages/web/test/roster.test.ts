@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SlEntry } from '@psl/core';
+import type { SlEntry } from '@psl/psl';
 import { classesInSeveralFiles, manualEntry, sharedNumbers } from '../src/lib/roster';
 
 const e = (id: string, bib: number, source: string, className = 'D 11-12'): SlEntry => ({

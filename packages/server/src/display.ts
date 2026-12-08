@@ -11,7 +11,8 @@
  * För en egen mall och förhandsvisningen blir raderna 24 tecken:
  * vänstertexten till vänster och högertexten högerställd.
  */
-import { EMIT_LEFT_WIDTH, EMIT_RIGHT_WIDTH, decideHeat, formatSeconds, getHeat, scoreRun, seedOf, type Bracket, type DisplayRow, type Heat, type Lane, type RunRecord } from '@psl/core';
+import { EMIT_LEFT_WIDTH, EMIT_RIGHT_WIDTH, formatSeconds, type DisplayRow } from '@psl/core';
+import { decideHeat, getHeat, scoreRun, seedOf, type Bracket, type Heat, type Lane, type RunRecord } from '@psl/psl';
 import type { Snapshot } from './competition.js';
 
 export const DISPLAY_WIDTH = 24;

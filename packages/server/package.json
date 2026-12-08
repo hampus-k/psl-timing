@@ -8,6 +8,7 @@
   "bin": { "psl-server": "./dist/cli.js" },
   "dependencies": {
     "@psl/core": "0.1.0",
+    "@psl/psl": "0.1.0",
     "ws": "^8.18.3"
   },
   "devDependencies": {
