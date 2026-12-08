@@ -137,7 +137,7 @@ export async function importEntryFile(file: File): Promise<TaFile> {
 // ---------------------------------------------------------------------------
 // Matchning mot resultatlistan
 
-/** Gemener, utan accenter, skiljetecken och dubbla mellanslag. "Åsa Öberg" ≈ "asa oberg". */
+/** Gemener, utan accenter, skiljetecken och dubbla mellanslag. "Åre SLK" ≈ "are slk". */
 export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const foldCls = (s: string) => fold(s).replace(/\s/g, '');
 const fullName = (x: { firstName: string; lastName: string }) => fold(`${x.firstName} ${x.lastName}`);
@@ -151,7 +151,7 @@ export interface TaMatch {
 
 export interface TaMatchResult {
   matched: TaMatch[];
-  /** Samma namn och klass ger flera träffar i resultatlistan: admin väljer. */
+  /** Samma namn, klass och klubb ger flera träffar i resultatlistan: admin väljer. */
   ambiguous: { ta: TaEntry; candidates: string[] }[];
   /** Anmälda som inte finns i resultatlistan. */
   missing: TaEntry[];
@@ -162,7 +162,7 @@ export interface TaMatchResult {
 /**
  * Para ihop anmälningsfilen med resultatlistan (Hampus regel 2026-12-08):
  * har åkaren i resultatlistan ett IdrottsID matchas den bara på det, annars på
- * namn + klass. Ger samma namn och klass flera träffar varnas det och admin väljer.
+ * namn + klass + klubb. Ger det flera träffar varnas det och admin väljer.
  * `choices` är adminens egna val: anmälans nyckel → åkarens id, eller null för "ingen av dem".
  */
 export function matchEntries(entries: readonly SlEntry[], ta: readonly TaEntry[], choices: Record<string, string | null> = {}): TaMatchResult {
@@ -187,9 +187,9 @@ export function matchEntries(entries: readonly SlEntry[], ta: readonly TaEntry[]
     if (hit) take(t, hit, 'id'); else rest.push(t);
   }
   for (const t of rest) {
-    const n = fullName(t), cls = foldCls(t.className);
+    const n = fullName(t), cls = foldCls(t.className), club = fold(t.club);
     // Åkare med IdrottsID i resultatlistan matchas bara på ID.
-    const cands = entries.filter(e => free(e) && !pidOf(e) && fullName(e) === n && foldCls(e.className) === cls);
+    const cands = entries.filter(e => free(e) && !pidOf(e) && fullName(e) === n && foldCls(e.className) === cls && fold(e.club) === club);
     if (cands.length === 1) take(t, cands[0]!, 'namn');
     else if (cands.length > 1) ambiguous.push({ ta: t, candidates: cands.map(e => e.id) });
     else missing.push(t);

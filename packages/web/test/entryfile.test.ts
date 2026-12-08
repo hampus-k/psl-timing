@@ -38,35 +38,36 @@ describe('Matchning mot resultatlistan', () => {
     sl('f1-3', 'Erik', 'Lund', 'Mora SK', 'H 13-14'),
     sl('f1-4', 'Erik', 'Lund', 'Mora SK', 'H 15-16'),
     sl('f1-5', 'Per', 'Wik', 'Falu SLK', 'H 15-16', { personId: 'IID777' }),
-    sl('f1-6', 'Sara', 'Lind', 'Hammarby', 'D 15-16'),
+    sl('f1-6', 'Sara', 'Lind', 'Mora SK', 'D 15-16'),
     sl('f1-7', 'Sara', 'Lind', 'Mora SK', 'D 15-16'),
+    sl('f1-10', 'Sara', 'Lind', 'Hammarby', 'D 15-16'),
     sl('f1-8', 'Olle', 'Ek', 'Mora SK', 'H 13-14', { personId: 'IID888' }),
   ];
   const ta = rowsToTaEntries([
     ['Förnamn', 'Efternamn', 'Klubb', 'Klass', 'PersonID'],
-    ['wilma', 'BJÖRK', 'Åre SLK', 'D13-14', 'IID1'], // skiftläge och mellanslag i klassen
+    ['wilma', 'BJÖRK', 'åre slk', 'D13-14', 'IID1'], // skiftläge och mellanslag i klassen
     ['Erik', 'Lund', 'Mora SK', 'H15-16', 'IID2'], // klassen skiljer två med samma namn
     ['P', 'W', 'X', 'H 15-16', 'IID777'], // IdrottsID
-    ['Elsa', 'Berg', 'Sundsvalls SLK', 'D 13-14', 'IID3'], // annan klubb spelar ingen roll
-    ['Sara', 'Lind', 'Mora SK', 'D 15-16', 'IID4'], // två med samma namn och klass → varning
+    ['Elsa', 'Berg', 'Sundsvalls SLK', 'D 13-14', 'IID3'], // annan klubb → saknas
+    ['Sara', 'Lind', 'Mora SK', 'D 15-16', 'IID4'], // två med samma namn, klass och klubb → varning
     ['Olle', 'Ek', 'Mora SK', 'H 13-14', 'IID9'], // har ID i resultatlistan men ett annat → ingen namnmatchning
     ['Nils', 'Ny', 'Sundsvalls SLK', 'H 13-14', 'IID5'], // saknas
   ]).entries;
 
-  it('ID om resultatlistan har det, annars namn + klass', () => {
+  it('ID om resultatlistan har det, annars namn + klass + klubb', () => {
     const r = matchEntries(list, ta);
     expect(Object.fromEntries(r.matched.map(m => [m.ta.firstName, [m.entryId, m.by]]))).toEqual({
-      wilma: ['f1-1', 'namn'], Erik: ['f1-4', 'namn'], P: ['f1-5', 'id'], Elsa: ['f1-2', 'namn'],
+      wilma: ['f1-1', 'namn'], Erik: ['f1-4', 'namn'], P: ['f1-5', 'id'],
     });
     expect(r.ambiguous).toEqual([{ ta: ta[4], candidates: ['f1-6', 'f1-7'] }]);
-    expect(r.missing.map(t => t.lastName)).toEqual(['Ek', 'Ny']);
-    expect(r.notEntered).toEqual(['f1-3', 'f1-6', 'f1-7', 'f1-8']);
+    expect(r.missing.map(t => t.lastName)).toEqual(['Berg', 'Ek', 'Ny']);
+    expect(r.notEntered).toEqual(['f1-2', 'f1-3', 'f1-6', 'f1-7', 'f1-10', 'f1-8']);
     const applied = applyEntryFile([...list, sl('m1', 'Hand', 'Lagd', 'K', 'H 13-14', { manual: true, psl: true })], r);
-    expect(applied.filter(e => e.psl).map(e => e.id)).toEqual(['f1-1', 'f1-2', 'f1-4', 'f1-5', 'm1']);
+    expect(applied.filter(e => e.psl).map(e => e.id)).toEqual(['f1-1', 'f1-4', 'f1-5', 'm1']);
   });
 
   it('samma namn i annan klass matchar inte', () => {
-    const t = rowsToTaEntries([['Förnamn', 'Efternamn', 'Klass'], ['Wilma', 'Björk', 'H 13-14']]).entries;
+    const t = rowsToTaEntries([['Förnamn', 'Efternamn', 'Klubb', 'Klass'], ['Wilma', 'Björk', 'Åre SLK', 'H 13-14']]).entries;
     expect(matchEntries(list, t).missing).toHaveLength(1);
   });
 

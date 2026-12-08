@@ -348,14 +348,14 @@
           <p><strong>Anmälningsfilen:</strong> {taResult.matched.length} av {taFile?.entries.length} anmälda finns i listan nedan.
             {taResult.notEntered.length} i resultatlistan är inte anmälda och har bockats ur.</p>
           {#if taResult.ambiguous.length}
-            <p class="warn"><strong>Varning: samma namn ger flera träffar</strong> ({taResult.ambiguous.length}). Välj vilken åkare i resultatlistan som är anmäld.</p>
+            <p class="warn"><strong>Varning: samma namn, klass och klubb ger flera träffar</strong> ({taResult.ambiguous.length}). Välj vilken åkare i resultatlistan som är anmäld.</p>
             <ul>{#each taResult.ambiguous as a (a.ta.key)}
               <li>{a.ta.firstName} {a.ta.lastName} ({a.ta.club}, {a.ta.className || 'ingen klass'}):
                 {#each a.candidates as id (id)}<button class="btn small" onclick={() => chooseTa(a.ta.key, id)}>{who(id)}</button> {/each}</li>
             {/each}</ul>
           {/if}
           {#if taResult.missing.length}
-            <p><strong>Saknas i resultatlistan</strong> ({taResult.missing.length}): inget IdrottsID eller namn + klass stämmer. Läggs de till för hand lottas de sist i klassen.</p>
+            <p><strong>Saknas i resultatlistan</strong> ({taResult.missing.length}): inget IdrottsID eller namn + klass + klubb stämmer. Läggs de till för hand lottas de sist i klassen.</p>
             {#if taResult.missing.length > 1}<button class="btn small" onclick={() => taResult?.missing.forEach(addFromTa)}>Lägg till alla {taResult.missing.length} för hand</button>{/if}
             <ul>{#each taResult.missing as t (t.key)}
               <li>{t.firstName} {t.lastName} ({t.club}, {t.className || 'ingen klass'})
