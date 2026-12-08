@@ -92,6 +92,22 @@ describe('köer', () => {
     expect(race.ride(1, 'a')!.splits[0]).toBe(110 * S);
   });
 
+  it('spärrad start och mål: impulserna blir oparade och ingen flyttas', () => {
+    const race = new AlpineRace(setup());
+    race.startRun(1);
+    race.act({ a: 'lock', gate: 'start', on: true });
+    imp(race, 1, 100);
+    expect(race.queue[0]).toBe('a');
+    expect(race.course).toEqual([]);
+    race.act({ a: 'lock', gate: 'start', on: false });
+    imp(race, 1, 110);
+    race.act({ a: 'lock', gate: 'finish', on: true });
+    imp(race, 4, 140);
+    expect(race.course).toEqual(['a']);
+    expect(race.unpaired.map(u => u.channel)).toEqual([1, 4]);
+    expect(race.view().locked).toEqual({ start: false, finish: true });
+  });
+
   it('dubbletter av samma impuls ignoreras', () => {
     const race = new AlpineRace(setup());
     race.startRun(1);

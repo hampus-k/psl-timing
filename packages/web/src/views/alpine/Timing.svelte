@@ -107,6 +107,11 @@
     </div>
     {#if conn.error}<p class="note" role="alert">{conn.error}</p>{/if}
 
+    {#snippet lockBtn(gate: 'start' | 'finish')}
+      {@const on = a!.locked[gate]}
+      <button class="btn small lock" class:on aria-pressed={on} onclick={() => send({ a: 'lock', gate, on: !on })}>
+        {on ? (gate === 'start' ? 'Öppna start' : 'Öppna mål') : (gate === 'start' ? 'Spärra start' : 'Spärra mål')}</button>
+    {/snippet}
     {#snippet unpairedCol(side: 'start' | 'finish')}
       {@const list = side === 'start' ? unpStart : unpFinish}
       <section class="col unp" class:has={list.length > 0}>
@@ -149,7 +154,8 @@
     <div class="cols">
       {@render unpairedCol('start')}
       <section class="col">
-        <h2>Startkö</h2>
+        <div class="chead"><h2>Startkö</h2>{@render lockBtn('start')}</div>
+        {#if a.locked.start}<div class="lockednote">Startgrinden är spärrad. Startimpulser blir oparade och åkaren står kvar.</div>{/if}
         <p class="muted small">Nästa startimpuls går till den översta.</p>
         <ol class="list">
           {#each a.queue.slice(0, 12) as id, i (id)}
@@ -192,7 +198,8 @@
       </section>
 
       <section class="col">
-        <h2>Mål</h2>
+        <div class="chead"><h2>Mål</h2>{@render lockBtn('finish')}</div>
+        {#if a.locked.finish}<div class="lockednote">Målet är spärrat. Målimpulser blir oparade och ingen går i mål.</div>{/if}
         <p class="muted small">Senast klar överst.</p>
         <ol class="list">
           {#each doneList as d (d.run + d.racerId)}
@@ -258,6 +265,9 @@
   h2 { font-size: 18px; }
   .top { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
   .cols { display: grid; grid-template-columns: minmax(0, .75fr) repeat(3, minmax(0, 1fr)) minmax(0, .75fr); gap: 12px; }
+  .chead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .lock.on { background: var(--red); color: #fff; border-color: var(--red); }
+  .lockednote { background: #fdecef; color: var(--red-ink); border: 1px solid var(--red); border-radius: 8px; padding: 6px 10px; font-size: 14px; font-weight: 600; }
   .unp { background: var(--bg-2); }
   .unp.has { border-color: var(--warn); background: var(--warn-bg); }
   .pairv { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }

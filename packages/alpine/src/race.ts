@@ -43,6 +43,8 @@ export interface AlpineView {
   publications: Publication[];
   /** Frö för senaste lottningen; null = inte lottad. */
   drawSeed: number | null;
+  /** Spärrad start eller mål (impulserna blir oparade). */
+  locked: { start: boolean; finish: boolean };
 }
 
 const key = (run: RunNo, id: RacerId) => `${run}:${id}`;
@@ -59,6 +61,7 @@ export class AlpineRace {
   unpaired: Unpaired[] = [];
   publications: Publication[] = [];
   drawSeed: number | null = null;
+  locked = { start: false, finish: false };
   /** Alla impulser per id, så att de kan läggas tillbaka bland de oparade. */
   private readonly impulses = new Map<string, AlpineImpulse>();
 
@@ -130,6 +133,10 @@ export class AlpineRace {
     const u: Unpaired = { id: i.id, channel: i.channel, stampUs: i.stampUs, manual: i.manual };
     if (this.run === 0) { this.unpaired.push(u); return true; }
     const run = this.run;
+    if ((i.channel === this.channels.start && this.locked.start) || (i.channel === this.channels.finish && this.locked.finish)) {
+      this.unpaired.push(u);
+      return true;
+    }
     if (i.channel === this.channels.start) {
       const id = this.queue[0];
       if (id === undefined) { this.unpaired.push(u); return true; }
@@ -213,6 +220,7 @@ export class AlpineRace {
   /** Utför ett handgrepp. Returnerar felmeddelande eller null. */
   act(x: AlpineAction): string | null {
     const run = this.run;
+    if (x.a === 'lock') { this.locked = { ...this.locked, [x.gate]: x.on }; return null; }
     if (run === 0 && x.a !== 'discard' && x.a !== 'discardAll') return 'Åk 1 har inte startat.';
     const cur = (id: RacerId, r?: RunNo) => this.ride(r ?? (run as RunNo), id);
     switch (x.a) {
@@ -385,6 +393,7 @@ export class AlpineRace {
       unpaired: this.unpaired.slice(),
       publications: this.publications.slice(),
       drawSeed: this.drawSeed,
+      locked: { ...this.locked },
     };
   }
 }
