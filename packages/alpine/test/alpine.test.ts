@@ -124,6 +124,20 @@ describe('köer', () => {
     expect(rows.some(r => r.racer.id.startsWith('föråkare'))).toBe(false);
   });
 
+  it('föråkarläge: varje start blir nästa föråkare tills det slås av', () => {
+    const race = new AlpineRace(setup());
+    race.startRun(1);
+    race.act({ a: 'forerunnerMode', on: true });
+    imp(race, 1, 100); imp(race, 1, 110);
+    expect(race.course).toEqual(['föråkare:A', 'föråkare:B']);
+    expect(race.queue[0]).toBe('a');
+    imp(race, 4, 130);
+    expect(race.ride(1, 'föråkare:A')!.status).toBe('OK');
+    race.act({ a: 'forerunnerMode', on: false });
+    imp(race, 1, 140);
+    expect(race.course).toEqual(['föråkare:B', 'a']);
+  });
+
   it('dubbletter av samma impuls ignoreras', () => {
     const race = new AlpineRace(setup());
     race.startRun(1);

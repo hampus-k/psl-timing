@@ -45,6 +45,8 @@ export interface AlpineView {
   drawSeed: number | null;
   /** Spärrad start eller mål (impulserna blir oparade). */
   locked: { start: boolean; finish: boolean };
+  /** Föråkarläge: startimpulser blir föråkare. */
+  forerunnerMode: boolean;
 }
 
 const key = (run: RunNo, id: RacerId) => `${run}:${id}`;
@@ -68,6 +70,7 @@ export class AlpineRace {
   publications: Publication[] = [];
   drawSeed: number | null = null;
   locked = { start: false, finish: false };
+  forerunnerMode = false;
   /** Alla impulser per id, så att de kan läggas tillbaka bland de oparade. */
   private readonly impulses = new Map<string, AlpineImpulse>();
 
@@ -143,6 +146,10 @@ export class AlpineRace {
       this.unpaired.push(u);
       return true;
     }
+    if (i.channel === this.channels.start && this.forerunnerMode) {
+      this.toCourse(this.newForerunner(run), i);
+      return true;
+    }
     if (i.channel === this.channels.start) {
       const id = this.queue[0];
       if (id === undefined) { this.unpaired.push(u); return true; }
@@ -175,6 +182,18 @@ export class AlpineRace {
       if (k < r.splits.length && r.splits[k] === null && r.startUs !== undefined && r.startUs < i.stampUs) return r;
     }
     return null;
+  }
+
+  /** Skapa nästa föråkare (första lediga bokstav i åket), i start. */
+  private newForerunner(r: RunNo): Ride {
+    const used = new Set([...this.rides.values()].filter(v => v.run === r && isForerunner(v.racerId)).map(v => v.racerId));
+    let n = 0;
+    while (used.has(FORERUNNER_PREFIX + letter(n))) n++;
+    const id = FORERUNNER_PREFIX + letter(n);
+    const inter = this.channels.inter.length;
+    const ride: Ride = { racerId: id, run: r, place: 'start', status: null, splits: Array(inter).fill(null), splitIds: Array(inter).fill(null) };
+    this.rides.set(key(r, id), ride);
+    return ride;
   }
 
   private toCourse(r: Ride, i: AlpineImpulse): void {
@@ -230,14 +249,9 @@ export class AlpineRace {
     if (run === 0 && x.a !== 'discard' && x.a !== 'discardAll') return 'Åk 1 har inte startat.';
     const cur = (id: RacerId, r?: RunNo) => this.ride(r ?? (run as RunNo), id);
     switch (x.a) {
+      case 'forerunnerMode': this.forerunnerMode = x.on; return null;
       case 'forerunner': {
-        const r = run as RunNo;
-        const used = new Set([...this.rides.values()].filter(v => v.run === r && isForerunner(v.racerId)).map(v => v.racerId));
-        let n = 0;
-        while (used.has(FORERUNNER_PREFIX + letter(n))) n++;
-        const id = FORERUNNER_PREFIX + letter(n);
-        const inter = this.channels.inter.length;
-        this.rides.set(key(r, id), { racerId: id, run: r, place: 'start', status: null, splits: Array(inter).fill(null), splitIds: Array(inter).fill(null) });
+        const id = this.newForerunner(run as RunNo).racerId;
         let at = 0;
         while (at < this.queue.length && isForerunner(this.queue[at]!)) at++;
         this.queue.splice(at, 0, id);
@@ -419,6 +433,7 @@ export class AlpineRace {
       publications: this.publications.slice(),
       drawSeed: this.drawSeed,
       locked: { ...this.locked },
+      forerunnerMode: this.forerunnerMode,
     };
   }
 }

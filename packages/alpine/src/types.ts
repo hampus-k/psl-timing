@@ -123,6 +123,11 @@ export type AlpineAction =
   | { a: 'lock'; gate: 'start' | 'finish'; on: boolean }
   /** Lägg till nästa föråkare (A, B, C …) överst i startkön, efter föråkare som redan står där. */
   | { a: 'forerunner' }
+  /**
+   * Föråkarläge på/av (Hampus 2026-12-08). När det är på blir varje
+   * startimpuls nästa föråkare (A, B …) och startkön rörs inte.
+   */
+  | { a: 'forerunnerMode'; on: boolean }
   /** Handinskriven åktid. */
   | { a: 'manual'; racerId: RacerId; runUs: number }
   /** Omåk: tiderna stryks och åkaren läggs sist i startkön. */

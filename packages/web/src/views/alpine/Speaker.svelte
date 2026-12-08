@@ -55,6 +55,7 @@
     <p class="muted">{a ? 'Tävlingen har inte startat.' : 'Ansluter…'}</p>
   {:else}
     <h1>{a.setup.name || openInfo(conn.library)?.name || 'Tävlingen'} · åk {run}</h1>
+    {#if a.forerunnerMode}<div class="foreband">Föråk pågår</div>{/if}
     <section>
       <h2>Nästa i start</h2>
       {#each a.queue.slice(0, 2) as id, i (id)}
@@ -160,6 +161,7 @@
   .prow.last { border-top: 2px dashed var(--line); }
   .medal.plain { background: var(--ink-2); }
   .split { margin-right: 14px; }
+  .foreband { background: #5b21b6; color: #fff; border-radius: 12px; padding: 12px 18px; font-size: 22px; font-weight: 700; }
   .row.next { border: 1px solid var(--line); border-radius: 12px; padding: 10px 18px; margin-bottom: 8px; }
   .row.next.first { border: 2px solid var(--ink); }
 </style>

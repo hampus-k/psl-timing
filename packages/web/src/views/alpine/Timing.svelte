@@ -85,6 +85,12 @@
 
   const unpStart = $derived((a?.unpaired ?? []).filter(u => u.channel === a?.channels.start));
   const unpFinish = $derived((a?.unpaired ?? []).filter(u => u.channel !== a?.channels.start));
+  const nextForerunner = $derived.by(() => {
+    const used = new Set((a?.rides ?? []).filter(r => r.run === run && isForerunner(r.racerId)).map(r => r.racerId));
+    let n = 0;
+    while (used.has(`föråkare:${String.fromCharCode(65 + (n % 26))}${n >= 26 ? Math.floor(n / 26) + 1 : ''}`)) n++;
+    return forerunnerName(`föråkare:${String.fromCharCode(65 + (n % 26))}${n >= 26 ? Math.floor(n / 26) + 1 : ''}`);
+  });
   let askAll = $state<'start' | 'finish' | null>(null);
   const rolling = (start: number | undefined) => (start !== undefined && now !== null ? timeSv(Math.max(0, now - start)) : '—');
 </script>
@@ -102,10 +108,18 @@
     <div class="top">
       <h1>Åk {run}</h1>
       <span class="muted">{finished} av {total} klara · {a.queue.length} i startkön · {a.course.length} i banan</span>
+      {#if !a.forerunnerMode}<button class="btn foreon" onclick={() => send({ a: 'forerunnerMode', on: true })}>Slå på föråk</button>{/if}
       {#if canRun2}<button class="btn go" onclick={startRun2}>Starta åk 2</button>{/if}
       {#if a.setup.runs === 2 && run === 1 && !canRun2}<span class="muted small">Åk 2 kan startas när startkön och banan är tomma.</span>{/if}
     </div>
     {#if conn.error}<p class="note" role="alert">{conn.error}</p>{/if}
+    {#if a.forerunnerMode}
+      <div class="foreband" role="status">
+        <strong>FÖRÅK PÅ</strong>
+        <span>Varje startimpuls blir en föråkare. Nästa start: <strong>{nextForerunner}</strong>. Startkön väntar.</span>
+        <button class="btn" onclick={() => send({ a: 'forerunnerMode', on: false })}>Slå av föråk</button>
+      </div>
+    {/if}
 
     {#snippet lockBtn(gate: 'start' | 'finish')}
       {@const on = a!.locked[gate]}
@@ -153,8 +167,8 @@
 
     <div class="cols">
       {@render unpairedCol('start')}
-      <section class="col">
-        <div class="chead"><h2>Startkö</h2><span class="hbtns"><button class="btn small" onclick={() => send({ a: 'forerunner' })} title="Nästa start går till föråkaren">+ Föråkare</button>{@render lockBtn('start')}</span></div>
+      <section class="col" class:waiting={a.forerunnerMode}>
+        <div class="chead"><h2>Startkö</h2><span class="hbtns">{@render lockBtn('start')}</span></div>
         {#if a.locked.start}<div class="lockednote">Startgrinden är spärrad. Startimpulser blir oparade och åkaren står kvar.</div>{/if}
         <p class="muted small">Nästa startimpuls går till den översta.</p>
         <ol class="list">
@@ -265,6 +279,13 @@
   h2 { font-size: 18px; }
   .top { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
   .cols { display: grid; grid-template-columns: minmax(0, .75fr) repeat(3, minmax(0, 1fr)) minmax(0, .75fr); gap: 12px; }
+  .foreband { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; background: #5b21b6; color: #fff; border-radius: 12px; padding: 14px 18px; font-size: 18px; animation: pulse 2s ease-in-out infinite; }
+  .foreband > strong:first-child { font-size: 24px; letter-spacing: .04em; }
+  .foreband .btn { margin-left: auto; }
+  @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(91, 33, 182, .5); } 50% { box-shadow: 0 0 0 8px rgba(91, 33, 182, 0); } }
+  @media (prefers-reduced-motion: reduce) { .foreband { animation: none; } }
+  .foreon { border: 2px solid #5b21b6; color: #5b21b6; }
+  .col.waiting { opacity: .45; }
   .hbtns { display: flex; gap: 6px; }
   .chead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .lock.on { background: var(--red); color: #fff; border-color: var(--red); }
