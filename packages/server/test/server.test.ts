@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
-import type { Racer } from '@psl/core';
+import { formOf, type Racer } from '@psl/core';
 import { App, Competition, EventStore, Library, OffsetEstimator, isLocal, displayLines, displayRows, displayBytes, clockText, DEFAULT_DISPLAY, DEFAULT_CHANNELS, checkChannels, startServer, type ClockTime, type CompetitionEvent, type ServerMessage, type Snapshot } from '../src/index.js';
 
 const racers = (n: number): Racer[] =>
@@ -271,6 +271,26 @@ describe('Tävlingslista', () => {
     expect(() => lib.apply({ op: 'details', id, date: '17/1' })).toThrow(/ÅÅÅÅ-MM-DD/);
     expect(new Library(dir, new App(null)).view().list[0]).toMatchObject({ date: '2027-01-17', venue: 'Södra Berget' });
     lib.closeAll();
+  });
+
+  it('sparar tävlingsform; tävlingar utan form är PSL', () => {
+    dir = mkdtempSync(join(tmpdir(), 'psl-'));
+    const lib = new Library(dir, new App(null));
+    lib.apply({ op: 'create', name: 'Klubbslalom', form: 'alpine' });
+    lib.apply({ op: 'create', name: 'MSR' });
+    const byName = (n: string) => lib.view().list.find(c => c.name === n)!;
+    expect(byName('Klubbslalom').form).toBe('alpine');
+    expect(byName('MSR').form).toBe('psl');
+    expect(() => lib.apply({ op: 'create', name: 'X', form: 'tele' as never })).toThrow(/tävlingsform/);
+    lib.closeAll();
+    // En lista från tiden före AlpinTiming saknar fältet.
+    const path = join(dir, 'tavlingar.json');
+    const idx = JSON.parse(readFileSync(path, 'utf8')) as { list: { form?: string }[] };
+    for (const c of idx.list) delete c.form;
+    writeFileSync(path, JSON.stringify(idx));
+    const old = new Library(dir, new App(null));
+    for (const c of old.view().list) expect(formOf(c)).toBe('psl');
+    old.closeAll();
   });
 
   it('skapar, stänger, öppnar igen och fortsätter; avslutad går bara att läsa', () => {

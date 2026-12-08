@@ -5,6 +5,7 @@
   import { bracketOf, multiClass } from '../lib/classes';
   import { longDate } from '../lib/meta';
   import Accounts from '../components/Accounts.svelte';
+  import { FORM_LABEL, formOf } from '@psl/core';
 
   let { conn }: { conn: Connection } = $props();
   const lib = $derived(conn.library);
@@ -64,7 +65,7 @@
 
   async function create(e: Event) {
     e.preventDefault();
-    await act({ op: 'create', name: newName, date: newDate, venue: venueValue, club: clubValue });
+    await act({ op: 'create', name: newName, form: 'psl', date: newDate, venue: venueValue, club: clubValue });
     if (!conn.error) { newName = ''; newDate = today(); newVenue = newClub = null; location.hash = '#/start'; }
   }
 </script>
@@ -157,6 +158,11 @@
     <section class="card">
       <h2>Ny tävling</h2>
       <form class="row" onsubmit={create}>
+        <fieldset class="forms">
+          <legend>Tävlingsform</legend>
+          <label class="form-opt"><input type="radio" name="form" checked /> <span><strong>{FORM_LABEL.psl}</strong><br /><span class="muted small">Två banor, stegar och heat.</span></span></label>
+          <label class="form-opt off"><input type="radio" name="form" disabled /> <span><strong>{FORM_LABEL.alpine}</strong><br /><span class="muted small">SL, GS, SG och DH. Kommer i en senare version.</span></span></label>
+        </fieldset>
         <label class="grow">Namn<input bind:value={newName} placeholder="t.ex. MSR PSL Sundsvall 2027" /></label>
         <label class="field">Datum<input type="date" bind:value={newDate} /></label>
         <label class="grow">Backe<input value={venueValue} oninput={e => (newVenue = e.currentTarget.value)} maxlength="80" /></label>
@@ -170,11 +176,12 @@
       <h2>Alla tävlingar</h2>
       {#if lib.list.length}
         <table>
-          <thead><tr><th>Namn</th><th>Datum</th><th>Backe</th><th>Status</th><th>Åkare</th><th>Heat</th><th>Skapad</th><th>Senast ändrad</th><th></th></tr></thead>
+          <thead><tr><th>Namn</th><th>Form</th><th>Datum</th><th>Backe</th><th>Status</th><th>Åkare</th><th>Heat</th><th>Skapad</th><th>Senast ändrad</th><th></th></tr></thead>
           <tbody>
             {#each lib.list as c (c.id)}
               <tr class:current={c.id === lib.open}>
                 <td><strong>{c.name}</strong></td>
+                <td><span class="form-tag">{formOf(c) === 'psl' ? 'PSL' : 'Alpint'}</span></td>
                 <td class="tabular">{c.date ?? '–'}</td>
                 <td>{c.venue || '–'}</td>
                 <td>{c.id === lib.open ? 'Öppen · ' : ''}{c.status === 'avslutad' ? 'Avslutad' : 'Pågår'}</td>
@@ -215,4 +222,11 @@
   .scroll { max-height: 480px; overflow: auto; margin-top: 10px; }
   .ask .btn { margin-left: 8px; }
   .small { font-size: 13px; }
+  .forms { flex-basis: 100%; border: 0; margin: 0; padding: 0; display: flex; gap: 10px; flex-wrap: wrap; }
+  .forms legend { font-weight: 600; margin-bottom: 6px; }
+  .form-opt { display: flex; flex-direction: row; gap: 8px; align-items: flex-start; border: 1px solid #b8c0cc; border-radius: 10px; padding: 10px 12px; min-width: 240px; font-weight: 400; }
+  .form-opt input { min-height: 0; margin-top: 4px; }
+  .form-opt:has(input:checked) { border: 2px solid var(--blue); }
+  .form-opt.off { opacity: .6; }
+  .form-tag { font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: #fdecef; color: var(--red-ink); }
 </style>

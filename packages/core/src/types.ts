@@ -29,3 +29,16 @@ export interface Racer {
   lastName: string;
   club: string;
 }
+
+/**
+ * Tävlingsform. Väljs när tävlingen skapas och styr regler och vyer.
+ * Tävlingar som skapades före AlpinTiming saknar fältet och är PSL.
+ */
+export type CompetitionForm = 'psl' | 'alpine';
+
+export const COMPETITION_FORMS: readonly CompetitionForm[] = ['psl', 'alpine'];
+
+export const FORM_LABEL: Readonly<Record<CompetitionForm, string>> = { psl: 'Parallell (PSL)', alpine: 'Alpint' };
+
+/** Tävlingsformen för en sparad tävling; saknas den är det PSL. */
+export const formOf = (c: { form?: CompetitionForm }): CompetitionForm => c.form ?? 'psl';

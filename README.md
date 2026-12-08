@@ -7,7 +7,8 @@ Webbapp på lokalt nätverk där tidtagardatorn är server, med en brygga mot FD
 
 | Paket | Innehåll |
 |---|---|
-| `packages/core` | Stege, körordning, regler (§ 618), tidtagning av åk och ranking. Alla tider i µs. Inga beroenden. |
+| `packages/core` | Gemensamt för alla tävlingsformer: grundtyper, tävlingsform, tidsformat, startnummer och EMIT-skylt. Alla tider i µs. Inga beroenden. |
+| `packages/psl` | Parallellslalom: stege, körordning, regler (§ 618), tidtagning av åk, MSR-ranking och tidsschema. |
 | `packages/fds` | Protokoll för FDS TBox: FDS-Binary (USB/serie) och FDS-Timer (Tag Heuer-kompatibelt). |
 | `packages/server` | Händelselogg i SQLite (`node:sqlite`), tävlingsläge, HTTP och WebSocket. |
 | `packages/bridge` | Brygga klocka → server: serieport/USB (DTR sätts), luckdetektering med nedladdning, simulerad klocka. |

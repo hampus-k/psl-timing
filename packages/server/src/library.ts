@@ -15,6 +15,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { basename, isAbsolute, join, relative } from 'node:path';
 import type { App } from './app.js';
 import { newStationKey } from './auth.js';
+import { COMPETITION_FORMS, type CompetitionForm } from '@psl/core';
 import { EventStore } from './store.js';
 
 export type CompetitionStatus = 'aktiv' | 'avslutad';
@@ -26,6 +27,8 @@ export interface CompetitionInfo {
   createdAt: number;
   updatedAt: number;
   status: CompetitionStatus;
+  /** Tävlingsform. Saknas i tävlingar skapade före AlpinTiming, och de är PSL (formOf). */
+  form?: CompetitionForm;
   /** Tävlingsdag "ÅÅÅÅ-MM-DD", backe och arrangerande klubb. */
   date?: string;
   venue?: string;
@@ -46,7 +49,7 @@ export interface LibraryView {
 }
 
 export type LibraryAction =
-  | ({ op: 'create'; name: string } & CompetitionDetails)
+  | ({ op: 'create'; name: string; form?: CompetitionForm } & CompetitionDetails)
   | { op: 'open'; id: string }
   | { op: 'close' }
   | { op: 'finish' }
@@ -140,9 +143,11 @@ export class Library {
       case 'create': {
         const name = a.name.trim();
         if (!name) throw new Error('Ge tävlingen ett namn');
+        const form = a.form ?? 'psl';
+        if (!COMPETITION_FORMS.includes(form)) throw new Error('Okänd tävlingsform');
         const id = `${new Date().toISOString().slice(0, 10)}-${randomBytes(3).toString('hex')}`;
         const now = Date.now();
-        const info: CompetitionInfo = { id, name, createdAt: now, updatedAt: now, status: 'aktiv', ...details(a), file: join('tavlingar', `${id}.db`) };
+        const info: CompetitionInfo = { id, name, createdAt: now, updatedAt: now, status: 'aktiv', form, ...details(a), file: join('tavlingar', `${id}.db`) };
         this.index.list.push(info);
         this.load(info);
         break;
