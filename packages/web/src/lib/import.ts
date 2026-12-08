@@ -137,7 +137,7 @@ export function rowsToSl(rows: unknown[][], idPrefix = ''): { entries: SlEntry[]
   const col = (n: string) => header.indexOf(n);
   const c = { bib: col('startnr'), first: col('förnamn'), last: col('efternamn'), club: col('klubb'), cls: col('klass'),
     t1: col('tid åk 1'), s1: col('status 1'), t2: col('tid åk 2'), s2: col('status 2'),
-    pid: header.findIndex(h => ['fiscode', 'fiskod', 'fis-kod', 'idrottsid', 'idrotts-id', 'licens', 'licensnummer'].includes(h)) };
+    pid: header.findIndex(h => ['personid', 'idrottsid', 'idrotts-id', 'fiscode', 'fiskod', 'fis-kod', 'licens', 'licensnummer'].includes(h)) };
   const warnings: string[] = [];
   const entries: SlEntry[] = [];
   for (const r of rows.slice(1)) {

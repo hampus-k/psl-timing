@@ -295,7 +295,7 @@
     <p class="muted">
       <strong>Resultat från slalom (Excel)</strong> med kolumnerna Startnr, Förnamn, Efternamn, Klubb, Klass, Tid Åk 1, Status 1, Tid Åk 2 och Status 2.
       <strong>Eller en startlista</strong> (CSV eller Excel) med Startnr, Namn, Klubb och gärna Klass. Tävlar klasserna i olika tävlingar kan du läsa in en fil per tävling, en i taget eller flera på en gång.
-      <strong>Anmälningsfilen från SSF TA</strong> (zip, XML eller Excel) talar om vilka som är anmälda till parallellen. Bara de får köra, även om fler finns i resultatlistan.
+      <strong>Anmälningsfilen från SSF TA</strong> (zip-filen SSFEntry som den laddas ner, eller .xls inuti den) talar om vilka som är anmälda till parallellen. Bara de får köra, även om fler finns i resultatlistan.
     </p>
     <div class="row">
       <label>{files.length ? 'Lägg till fil' : 'Fil'}<input type="file" accept=".csv,.txt,.xlsx" multiple onchange={onFiles} /></label>
@@ -305,7 +305,7 @@
           <option value="last-first">Efternamn Förnamn</option>
         </select>
       </label>
-      <label>Anmälningsfil från SSF TA<input type="file" accept=".zip,.xml,.xlsx,.csv,.txt" onchange={onTaFile} /></label>
+      <label>Anmälningsfil från SSF TA<input type="file" accept=".zip,.xls,.xlsx,.xml,.csv,.txt" onchange={onTaFile} /></label>
       {#if !files.length}<button class="btn" onclick={demo}>Använd exempellista</button>{/if}
     </div>
     {#if files.length}
@@ -348,7 +348,7 @@
       {#if taResult && hasList}
         {@const unsure = taResult.matched.filter(m => !m.sure)}
         <div class="ta">
-          <p><strong>Anmälningsfilen:</strong> {taResult.matched.length} av {taFile?.entries.length} anmälda hittade i resultatlistan.
+          <p><strong>Anmälningsfilen:</strong> {taResult.matched.length} av {taFile?.entries.length} anmälda finns i listan nedan.
             {taResult.notEntered.length} i resultatlistan är inte anmälda och har bockats ur.</p>
           {#if unsure.length}
             <p><strong>Kontrollera</strong> ({unsure.length}): samma namn men inte helt lika i övrigt. De räknas som anmälda.</p>
@@ -366,6 +366,7 @@
           {/if}
           {#if taResult.missing.length}
             <p><strong>Saknas i resultatlistan</strong> ({taResult.missing.length}): anmälda men inte hittade. Läggs de till för hand lottas de sist i klassen.</p>
+            {#if taResult.missing.length > 1}<button class="btn small" onclick={() => taResult?.missing.forEach(addFromTa)}>Lägg till alla {taResult.missing.length} för hand</button>{/if}
             <ul>{#each taResult.missing as t (t.key)}
               <li>{t.firstName} {t.lastName} ({t.club}, {t.className || 'ingen klass'})
                 <button class="btn small" onclick={() => addFromTa(t)}>Lägg till för hand</button></li>

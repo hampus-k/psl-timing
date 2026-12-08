@@ -7,9 +7,14 @@
  * Formatet är inte publikt beskrivet. Kolumnerna känns därför igen på
  * rubriken, på samma sätt som startlistorna. SSF Timing-manualen (3.2.3) visar
  * kolumnerna Fiscode, Efternamn, Förnamn, Klubbnamn, Klass, Clubid, Land, Kön
- * och Född. Filen kommer som zip (SSFEntry) med en XML-fil, eller som Excel.
- * GISSNING tills vi sett en riktig fil: XML-filen har ett element per åkare,
- * med namn, klubb och klass som underelement eller attribut.
+ * och Född.
+ *
+ * Riktig fil (SSF TA, december 2026): SSFEntry_<tävlings-id>_<datum>.zip med en
+ * gammal .xls. Bladet "Anmälningar" har kolumnerna Klass, Disciplin,
+ * Anmälningsdatum, PersonID (IdrottsID, "IID…"), FIS-kod, Efternamn, Förnamn,
+ * Kön, Födelsedatum, Klubb, Nation, FIS-punkter, Chipnr, VasaID, Anm.avgift och
+ * Betalt. Bladet "Laganmälningar" används inte.
+ * XML-läsningen är en gissning (för säkerhets skull).
  */
 import type { SlEntry } from '@psl/core';
 import { parseCsv } from './import';
@@ -21,8 +26,8 @@ export interface TaEntry {
   lastName: string;
   club: string;
   className: string;
-  /** FIS-kod, IdrottsID eller licensnummer om filen har det. */
-  personId?: string;
+  /** IdrottsID (PersonID) och/eller FIS-kod om filen har det. */
+  ids?: string[];
   born?: string;
 }
 
@@ -39,7 +44,9 @@ const COLS = {
   name: ['namn', 'name', 'fullname', 'deltagare', 'åkare'],
   club: ['klubb', 'klubbnamn', 'förening', 'forening', 'föreningsnamn', 'organisation', 'organisationsnamn', 'club', 'clubname', 'team', 'organisationname'],
   cls: ['klass', 'klassnamn', 'tävlingsklass', 'class', 'classname', 'category', 'tävlingsklassnamn'],
-  id: ['fiscode', 'fiskod', 'idrottsid', 'personid', 'licens', 'licensnummer', 'licensnr', 'ssfid', 'competitorid'],
+  id: ['personid', 'idrottsid', 'licens', 'licensnummer', 'licensnr', 'ssfid', 'competitorid'],
+  fis: ['fiscode', 'fiskod'],
+  disc: ['disciplin', 'discipline', 'gren'],
   born: ['född', 'fodd', 'födelsedatum', 'födelseår', 'birthdate', 'dateofbirth', 'birthyear', 'yob', 'born'],
   status: ['status', 'anmälningsstatus', 'entrystatus'],
 } as const;
@@ -66,19 +73,24 @@ export function rowsToTaEntries(rows: unknown[][]): TaFile {
   const idx = headerIndex(cells[h]!);
   const warnings: string[] = [];
   const entries: TaEntry[] = [];
-  let cancelled = 0;
-  cells.slice(h + 1).forEach((r, i) => {
+  let cancelled = 0, otherDisc = 0;
+  const body = cells.slice(h + 1);
+  // Tävlingen kan ha flera discipliner i samma anmälningsfil: ta bara parallellen om den finns.
+  const onlyPsl = idx.disc !== undefined && body.some(r => /parallel/i.test(r[idx.disc!] ?? ''));
+  body.forEach((r, i) => {
     const get = (c: Col) => (idx[c] !== undefined ? r[idx[c]!] ?? '' : '');
     let first = get('first'), last = get('last');
     if (!first && !last && get('name')) [first, last] = splitName(get('name'));
     if (!first && !last) return;
     if (CANCELLED.test(get('status'))) { cancelled++; return; }
-    const id = get('id');
+    if (onlyPsl && !/parallel/i.test(get('disc'))) { otherDisc++; return; }
+    const ids = [get('id'), get('fis')].filter(Boolean);
     entries.push({
       key: `t${h + i + 2}`, firstName: first, lastName: last, club: get('club'), className: get('cls'),
-      ...(id ? { personId: id } : {}), ...(get('born') ? { born: get('born') } : {}),
+      ...(ids.length ? { ids } : {}), ...(get('born') ? { born: get('born') } : {}),
     });
   });
+  if (otherDisc) warnings.push(`${otherDisc} anmälningar gäller andra discipliner än parallellslalom och räknas inte.`);
   if (cancelled) warnings.push(`${cancelled} rader är avanmälda i filen och räknas inte.`);
   if (idx.cls === undefined) warnings.push('Filen saknar klass. Åkarna matchas på namn och klubb.');
   return { entries, warnings };
@@ -133,6 +145,7 @@ export function xmlToRows(xml: string): string[][] {
       return undefined;
     }
     if (parent && /^id$/i.test(last) && /person|competitor|athlete/i.test(parent)) return 'id';
+    if (parent && /^code$/i.test(last) && /fis/i.test(parent)) return 'fis';
     return (Object.keys(COLS) as Col[]).find(c => inCol(c, last));
   };
   const records: Partial<Record<Col, string>>[] = [];
@@ -166,28 +179,36 @@ export function xmlToRows(xml: string): string[][] {
 const inCol = (c: Col, k: string) => (COLS[c] as readonly string[]).includes(norm(k));
 const local = (n: string) => n.replace(/^.*:/, '');
 
-/** Läser .xlsx, .csv/.txt, .xml eller .zip (SSFEntry) från SSF TA. */
+/** Första bladet med anmälda åkare ("Anmälningar"; "Laganmälningar" hoppas över). */
+function fromSheets(sheets: { sheet: string; data: unknown }[]): TaFile {
+  const errors: string[] = [];
+  const ordered = [...sheets].sort((a, b) => Number(/^lag/i.test(a.sheet)) - Number(/^lag/i.test(b.sheet)));
+  for (const s of ordered) {
+    try { const r = rowsToTaEntries(s.data as unknown[][]); if (r.entries.length) return r; } catch (e) { errors.push((e as Error).message); }
+  }
+  throw new Error(errors[0] ?? 'Hittar inga anmälda i filen.');
+}
+
+/** Läser .xls, .xlsx, .csv/.txt, .xml eller .zip (SSFEntry) från SSF TA. */
 export async function importEntryFile(file: File): Promise<TaFile> {
   const lower = file.name.toLowerCase();
   if (lower.endsWith('.zip')) {
     const { unzipSync } = await import('fflate');
     const files = unzipSync(new Uint8Array(await file.arrayBuffer()));
-    const name = Object.keys(files).find(n => /\.(xml|xlsx|csv|txt)$/i.test(n) && !n.startsWith('__MACOSX'));
+    const name = Object.keys(files).find(n => /\.(xml|xlsx|xls|csv|txt)$/i.test(n) && !n.startsWith('__MACOSX'));
     if (!name) throw new Error('Zip-filen innehåller ingen XML-, Excel- eller CSV-fil.');
     const inner = new File([files[name]! as BlobPart], name.split('/').pop()!);
     return importEntryFile(inner);
   }
   if (lower.endsWith('.xlsx')) {
     const { default: readXlsx } = await import('read-excel-file/browser');
-    const sheets = await readXlsx(file);
-    const errors: string[] = [];
-    for (const s of sheets) {
-      try { const r = rowsToTaEntries(s.data as unknown[][]); if (r.entries.length) return r; } catch (e) { errors.push((e as Error).message); }
-    }
-    throw new Error(errors[0] ?? 'Hittar inga anmälda i filen.');
+    return fromSheets(await readXlsx(file));
   }
-  if (lower.endsWith('.xls')) throw new Error('Gamla .xls stöds inte. Spara som .xlsx eller .csv i Excel.');
   const buf = await file.arrayBuffer();
+  if (lower.endsWith('.xls')) {
+    const { readXls } = await import('./xls');
+    return fromSheets(readXls(buf).map(s => ({ sheet: s.sheet, data: s.data })));
+  }
   let text = new TextDecoder('utf-8').decode(buf);
   if (text.includes('�')) text = new TextDecoder('windows-1252').decode(buf);
   if (lower.endsWith('.xml') || /^\s*(﻿)?<\?xml|^\s*</.test(text)) {
@@ -245,8 +266,8 @@ export function matchEntries(entries: readonly SlEntry[], ta: readonly TaEntry[]
     if (c === null) { missing.push(t); continue; }
     const chosen = c ? byId.get(c) : undefined;
     if (chosen && free(chosen)) { take(t, chosen, true, 'Vald för hand'); continue; }
-    const pid = t.personId?.trim();
-    const hit = pid ? entries.find(e => free(e) && e.personId?.trim() === pid) : undefined;
+    const ids = new Set((t.ids ?? []).map(x => x.trim().toLowerCase()));
+    const hit = ids.size ? entries.find(e => free(e) && !!e.personId && ids.has(e.personId.trim().toLowerCase())) : undefined;
     if (hit) take(t, hit, true); else rest.push(t);
   }
   // Säkra först (namn + klubb), sedan osäkra, så att en osäker inte tar en annans plats.
