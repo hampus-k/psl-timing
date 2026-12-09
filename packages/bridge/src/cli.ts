@@ -21,6 +21,7 @@
  *   psl-bridge --display --port COM5 --baud 4800 [--repeat 2000]   skylt (bytes från servern)
  */
 import { parseArgs } from 'node:util';
+import { useAsyncConsole } from './async-console.js';
 import { Bridge } from './bridge.js';
 import { ServerLink } from './link.js';
 import { FdsBinaryProtocol, FdsTimerProtocol } from './protocols.js';
@@ -29,6 +30,9 @@ import { DEFAULT_ALPINE_RULES, DEFAULT_PSL_RULES, describeRules, parseSpan, SimT
 import { runDisplay } from './display.js';
 import { runSniff } from './sniff.js';
 import type { Protocol, Transport } from './types.js';
+
+// Konsolen får inte kunna stoppa programmet (markeringsläge i Windows).
+useAsyncConsole();
 
 const { values } = parseArgs({
   options: {

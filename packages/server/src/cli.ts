@@ -27,6 +27,7 @@ import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { useAsyncConsole } from './async-console.js';
 import { App } from './app.js';
 import { Auth } from './auth.js';
 import { BlobBackup } from './blob.js';
@@ -37,6 +38,9 @@ import { startServer } from './server.js';
 import { Station } from './station.js';
 import { StationHub } from './station-hub.js';
 import { EventStore } from './store.js';
+
+// Konsolen får inte kunna stoppa programmet (markeringsläge i Windows).
+useAsyncConsole();
 
 const VERSION = process.env.PSL_VERSION ?? 'dev';
 
