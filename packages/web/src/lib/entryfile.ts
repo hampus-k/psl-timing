@@ -113,6 +113,7 @@ export function parseSsfEntryXml(text: string, opts: EntryOptions = {}): TaFile 
       entryId, classId: xmlAttr(e, 'Class', 'Id'), fromAge: xmlAttr(e, 'Class', 'FromAge'), toAge: xmlAttr(e, 'Class', 'ToAge'),
       sex: xmlAttr(e, 'Class', 'Sex'), disciplineId: xmlAttr(e, 'Discipline', 'Id'), disciplineCode: xmlAttr(e, 'Discipline', 'Code'),
       discipline: xmlText(e, 'Discipline'), raceCategoryCode: xmlAttr(e, 'RaceCategory', 'Code'), raceCategory: xmlText(e, 'RaceCategory'),
+      fValue: xmlAttr(e, 'FisDiscipline', 'Fvalue'), maxPoints: xmlAttr(e, 'FisDiscipline', 'MaxPoints'), adder: xmlAttr(e, 'FisDiscipline', 'Adder'),
     });
     for (const { attrs: sa, body: s } of xmlElements(e, 'SingleEntry')) {
       n++;
@@ -143,6 +144,7 @@ export function parseSsfEntryXml(text: string, opts: EntryOptions = {}): TaFile 
     season: xmlText(event, 'Season'), seasonCode: xmlAttr(event, 'Season', 'Code'), geographicalScope: xmlText(event, 'GeographicalScope'),
     eventType: xmlText(event, 'EventType'), place, website: xmlText(event, 'Website'), organizerId: xmlAttr(event, 'Organizer', 'Id'), organizer: org,
     raceId: xmlAttr(text, 'RaceHeader', 'Id'), raceName: xmlText(race, 'RaceName'), raceDate: date,
+    fisListNo: attrOf(/<RankingList\b([^>]*\bType="FIS"[^>]*)>/.exec(text)?.[1] ?? '', 'ListNo'),
   });
   return {
     entries, warnings, ...(ev ? { event: ev } : {}),

@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { racePoints, ssfResultXml, ssfTime, type AlpineSetup, type Ride } from '@psl/alpine';
+
+const S = 1_000_000;
+// Tider och racepoäng från en riktig export från SSF Timing (D 13-14, SG, F = 1190). Påhittade namn.
+const times: [string, number, number][] = [['a', 21.87, 13.57], ['b', 23.76, 13.54], ['c', 23.86, 13.59], ['d', 24.17, 13.50], ['e', 26.06, 13.59]];
+
+const setup: AlpineSetup = {
+  name: 'Testcupen', discipline: 'SG', runs: 2, run2: 'reverse', dnfRun2: true, firstBib: 1, gap: 0,
+  ta: { raceId: '3', raceName: 'Testcupen SG', raceDate: '2026-02-15', season: '2026', fisListNo: '17' },
+  classes: [
+    { id: 'd', name: 'D 13-14', resultMode: 'ranked', unrankedSort: 'bib', ta: { entryId: '10', classId: '359', sex: 'L', discipline: 'Super-G', raceCategoryCode: 'Ungdom', fValue: '1190' } },
+    { id: 'u8', name: 'U8 Mix', resultMode: 'unranked', unrankedSort: 'bib' },
+  ],
+  racers: [
+    ...times.map(([id], i) => ({ id, bib: i + 1, firstName: 'F' + id, lastName: 'L' + id, club: 'Nolby Alpina SK', classId: 'd', personId: 'IID' + id, born: '2013-01-01', ta: { sex: 'L', nation: 'SWE', organizationId: '8540' } })),
+    { id: 'f', bib: 6, firstName: 'Ff', lastName: 'Lf', club: 'SSLK', classId: 'd' },
+    { id: 'g', bib: 7, firstName: 'Fg', lastName: 'Lg', club: 'SSLK', classId: 'd' },
+    { id: 'u', bib: 8, firstName: 'Fu', lastName: 'Lu', club: 'SSLK', classId: 'u8' },
+  ],
+};
+const ride = (racerId: string, run: 1 | 2, sec: number | null, extra: Partial<Ride> = {}): Ride =>
+  ({ racerId, run, place: 'done', status: sec === null ? 'DNF' : 'OK', ...(sec === null ? {} : { startUs: 0, finishUs: Math.round(sec * S) }), splits: [], splitIds: [], ...extra } as Ride);
+const rides: Ride[] = [
+  ...times.flatMap(([id, a, b]) => [ride(id, 1, a), ride(id, 2, b)]),
+  ride('f', 1, null),
+  ride('g', 1, 25), ride('g', 2, 14, { dsqReason: 'Port 12' }),
+  ride('u', 1, 40), ride('u', 2, 41),
+];
+
+describe('resultatfil för SSF TA', () => {
+  it('tid och racepoäng som SSF Timing', () => {
+    expect(ssfTime(21_870_000)).toBe('0:21.87');
+    expect(ssfTime(65_049_999)).toBe('1:05.04');
+    expect(racePoints(37.30 * S, 35.44 * S, 1190)).toBe('62.45');
+    expect(racePoints(39.65 * S, 35.44 * S, 1190)).toBe('141.36');
+    expect(racePoints(35.44 * S, 35.44 * S, 1190)).toBe('0.00');
+  });
+
+  it('bygger filen', () => {
+    const f = ssfResultXml(setup, rides, { appVersion: '0.13.28' });
+    expect(f.fileName).toBe('SSFTA_3_2026-02-15.XML');
+    const x = f.xml;
+    expect(x.startsWith('﻿<?xml version="1.0" encoding="utf-8"?>\r\n<SSFResults Version="1.0.8.0.1">')).toBe(true);
+    expect(x).toContain('<Race Id="3" />');
+    expect(x).toContain('<Result Id="10" Final="0">');
+    expect(x).toContain('<EntryClass Id="359">D 13-14</EntryClass>');
+    expect(x).toContain('<Raceheader Sector="AL" Sex="L">');
+    expect(x).toContain('<Category>Ung</Category>');
+    expect(x).toContain('<Day>15</Day>');
+    expect(x).toContain('<Usedfislist>17</Usedfislist>');
+    expect(x).toContain('<Fvalue>1190</Fvalue>');
+    expect([...x.matchAll(/<Racepoints>([^<]*)</g)].map(m => m[1])).toEqual(['0.00', '62.45', '67.49', '74.88', '141.36']);
+    expect([...x.matchAll(/<Totaltime>([^<]*)</g)].map(m => m[1])).toEqual(['0:35.44', '0:37.30', '0:37.45', '0:37.67', '0:39.65']);
+    expect(x).toContain('<Competitor Id="IIDb">');
+    expect(x).toContain('<Organization Id="8540">Nolby Alpina SK</Organization>');
+    expect(x).toMatch(/<AL_notranked Status="DNF">\s*<Run>1<\/Run>\s*<Bib>6<\/Bib>/);
+    expect(x).toMatch(/<AL_notranked Status="DSQ">\s*<Run>2<\/Run>\s*<Bib>7<\/Bib>[\s\S]*?<Gate>12<\/Gate>\s*<Reason>Port 12<\/Reason>/);
+    expect(x).not.toContain('U8 Mix');
+    expect(f.skipped).toEqual([{ cls: 'U8 Mix', reason: expect.stringMatching(/U8/) }]);
+  });
+});

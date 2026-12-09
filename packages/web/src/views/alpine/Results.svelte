@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { DISCIPLINE_NAME, classResults, effectiveStatus, run1Order, run2Order, type Ride, forerunnerName, isForerunner, runTimeUs, type ListId, type ResultRow } from '@psl/alpine';
+  import { DISCIPLINE_NAME, classResults, ssfResultXml, effectiveStatus, run1Order, run2Order, type Ride, forerunnerName, isForerunner, runTimeUs, type ListId, type ResultRow } from '@psl/alpine';
   import type { Connection } from '../../lib/conn.svelte';
   import PrintLogo from '../../components/PrintLogo.svelte';
   import { metaLine, openInfo } from '../../lib/meta';
@@ -44,6 +44,18 @@
     try { await conn.send({ t: 'alpinePublish', list: 'total', kind: 'official' }); } catch { /* conn.error */ }
   }
 
+  /** Resultatfil för uppladdning till SSF TA. */
+  let ssfNote = $state('');
+  function downloadSsf() {
+    if (!a) return;
+    const f = ssfResultXml(a.setup, a.rides, { final: !!official });
+    const url = URL.createObjectURL(new Blob([f.xml], { type: 'application/xml' }));
+    const el = document.createElement('a');
+    el.href = url; el.download = f.fileName; el.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    ssfNote = [`Sparade ${f.fileName}${official ? '' : ' (resultatet är inte officiellt ännu)'}.`, ...f.skipped.map(x => `${x.cls}: ${x.reason}.`)].join(' ');
+  }
+
   const t = (us: number | null) => (us === null ? '' : timeSv(us));
   function statusCell(r: ResultRow): string {
     if (r.status === null) return '';
@@ -77,8 +89,10 @@
         <select bind:value={classId} aria-label="Klass"><option value="">Alla klasser</option>{#each a.setup.classes as c (c.id)}<option value={c.id}>{c.name}</option>{/each}</select>
       {/if}
       <button class="btn small" onclick={() => print()}>Skriv ut / spara som PDF</button>
+      {#if conn.role === 'operator' && a.run > 0}<button class="btn small" onclick={downloadSsf} title="Resultatfil i SSF TA:s format (som SSF Timing exporterar)">Resultatfil för SSF TA</button>{/if}
     </div>
   </div>
+  {#if ssfNote}<p class="note no-print" role="status">{ssfNote}</p>{/if}
   {#if start}
   <h2 class="listname">Startlista{a.setup.runs === 2 ? ` åk ${start}` : ''}</h2>
   {#if !a.setup.racers.some(r => r.bib)}<p class="muted">Startnumren är inte lottade ännu.</p>{/if}

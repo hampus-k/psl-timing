@@ -60,6 +60,8 @@ export interface TaEvent {
   raceId?: string;
   raceName?: string;
   raceDate?: string;
+  /** FIS-punktlistan som gäller (RankingList Type="FIS" ListNo), till resultatfilens Usedfislist. */
+  fisListNo?: string;
 }
 
 /** Klassen i SSF TA (Entry med Class, Discipline, RaceCategory). */
@@ -75,6 +77,10 @@ export interface TaClass {
   discipline?: string;
   raceCategoryCode?: string;
   raceCategory?: string;
+  /** F-värde för racepoäng (RankingDefinitions/FisDiscipline Fvalue), t.ex. 1190 i SG. */
+  fValue?: string;
+  maxPoints?: string;
+  adder?: string;
 }
 
 /** Åkaren i SSF TA (SingleEntry/Person), utöver IdrottsID och födelsedatum. */

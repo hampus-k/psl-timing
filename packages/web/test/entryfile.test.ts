@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { applyEntryFile, classFor, importEntryFile, matchEntries, rowsToTaEntries } from '../src/lib/entryfile.js';
 import { readXls } from '../src/lib/xls.js';
 import { fromEntries } from '../src/lib/alpine.js';
+import { ssfResultXml } from '@psl/alpine';
 
 const ok = { status: 'OK' as const, timeUs: 40e6 };
 const sl = (id: string, firstName: string, lastName: string, club: string, className: string, extra: Partial<SlEntry> = {}): SlEntry =>
@@ -159,11 +160,11 @@ describe('SSF TA:s XML-anmälningsfil', () => {
     expect(r.event).toEqual({
       version: '1.4.0', eventId: '1', eventName: 'Testcupen SL & SG', sector: 'AL', season: '2026', seasonCode: '2026',
       geographicalScope: 'Distrikt', eventType: 'Klubbtävling', place: 'Södra Berget', organizerId: '2', organizer: 'Sundsvalls SLK',
-      raceId: '3', raceName: 'Testcupen SG', raceDate: '2026-02-15',
+      raceId: '3', raceName: 'Testcupen SG', raceDate: '2026-02-15', fisListNo: '17',
     });
     expect(r.entries[0]!.taClass).toEqual({
       entryId: '10', classId: '359', fromAge: '13', toAge: '14', sex: 'L', disciplineId: '4', disciplineCode: 'SG',
-      discipline: 'Super-G', raceCategoryCode: 'Ungdom', raceCategory: 'Ungdom',
+      discipline: 'Super-G', raceCategoryCode: 'Ungdom', raceCategory: 'Ungdom', fValue: '1190', maxPoints: '270', adder: '0',
     });
     expect(r.entries[2]!.taClass?.entryId).toBe('11');
     expect(r.entries[0]!.ta).toEqual({
@@ -180,6 +181,20 @@ describe('SSF TA:s XML-anmälningsfil', () => {
     const list = [sl('1', 'Åsa', 'Ek', 'Nolby Alpina SK', 'D 13-14', { psl: false })];
     const out = applyEntryFile(list, matchEntries(list, r.entries));
     expect(out[0]).toMatchObject({ psl: true, personId: 'IID1000001', born: '2013-06-11', ta: { organizationId: '8540' }, taClass: { classId: '359' } });
+  });
+
+  it('från anmälningsfil till resultatfil för SSF TA', async () => {
+    const r = await importEntryFile(new File([xml()], 'a.xml'), { allDisciplines: true });
+    const { classes, racers } = fromEntries(r.entries);
+    const setup = { name: 'x', discipline: 'SG' as const, runs: 1 as const, run2: 'reverse' as const, dnfRun2: true, firstBib: 1, gap: 0, classes, racers: racers.map((x, i) => ({ ...x, bib: i + 1 })), ...(r.event ? { ta: r.event } : {}) };
+    const rides = setup.racers.map(x => ({ racerId: x.id, run: 1 as const, place: 'done' as const, status: 'OK' as const, startUs: 0, finishUs: 30_000_000 + x.bib * 1_000_000, splits: [], splitIds: [] }));
+    const f = ssfResultXml(setup, rides);
+    expect(f.fileName).toBe('SSFTA_3_2026-02-15.XML');
+    expect(f.xml).toContain('<Result Id="10" Final="0">');
+    expect(f.xml).toContain('<Result Id="11" Final="0">');
+    expect(f.xml).toContain('<Competitor Id="IID1000001">');
+    expect(f.xml).toContain('<Usedfislist>17</Usedfislist>');
+    expect(f.xml).toContain('<Racepoints>38.39</Racepoints>'); // 1190 × (32/31 − 1)
   });
 
   it('läser XML i SSFEntry-zippen', async () => {

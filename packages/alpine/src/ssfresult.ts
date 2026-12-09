@@ -1,0 +1,173 @@
+/**
+ * Resultatfil för uppladdning till SSF TA (SSFResults, samma form som SSF Timing
+ * 2025-2026 exporterar: SSFTA_<raceId>_<ÅÅÅÅ-MM-DD>.XML).
+ *
+ * Formen är avläst från en riktig export från SSF Timing (Hampus 2026-12-09):
+ * ett <Result> per klass (Id = anmälans Entry-id i TA), Raceheader, AL_race med
+ * tomma jury- och banuppgifter, AL_raceinfo och AL_classified med en
+ * AL_ranked per klar åkare. Exemplet hade inga ej klara; AL_notclassified följer
+ * FIS XML (AL_notranked Status=…, Run, Bib, Competitor, Gate, Reason). GISSNING.
+ *
+ * Racepoäng = F × (tid / vinnartid − 1), avrundat till hundradelar. Stämmer med
+ * exemplet (F = 1190 i SG).
+ */
+import { classResults, type ResultRow } from './results.js';
+import type { AlpineClass, AlpineRacer, AlpineSetup, Ride } from './types.js';
+
+export interface SsfResultOptions {
+  /** Version av AlpinTiming, till Dataprocessingby. */
+  appVersion?: string;
+  /** Resultatet är officiellt (Final="1"). GISSNING: exemplet från SSF Timing hade Final="0". */
+  final?: boolean;
+}
+
+export interface SsfResultFile {
+  fileName: string;
+  xml: string;
+  /** Klasser som inte kom med och varför. */
+  skipped: { cls: string; reason: string }[];
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** "0:21.87" – minuter, sekunder och hundradelar (trunkerat), som SSF Timing. */
+export function ssfTime(us: number): string {
+  const cs = Math.floor(us / 10_000);
+  const m = Math.floor(cs / 6000), s = Math.floor(cs / 100) % 60, c = cs % 100;
+  return `${m}:${String(s).padStart(2, '0')}.${String(c).padStart(2, '0')}`;
+}
+
+/** Racepoäng: F × (T / T0 − 1), två decimaler. */
+export function racePoints(timeUs: number, winnerUs: number, f: number): string {
+  if (!(f > 0) || winnerUs <= 0) return '';
+  const p = f * (Math.floor(timeUs / 10_000) / Math.floor(winnerUs / 10_000) - 1);
+  return (Math.round(p * 100 + 1e-9) / 100).toFixed(2);
+}
+
+/** Kategori i Raceheader: "Ung" för ungdom (som i exemplet), annars kategorins kod. */
+const category = (c: AlpineClass) => {
+  const code = c.ta?.raceCategoryCode ?? c.ta?.raceCategory ?? 'Ungdom';
+  return /^ung/i.test(code) ? 'Ung' : code;
+};
+
+function tag(name: string, value: string | undefined, ind: string, attrs = ''): string {
+  return value ? `${ind}<${name}${attrs}>${esc(value)}</${name}>` : `${ind}<${name}${attrs} />`;
+}
+
+function competitor(r: AlpineRacer, ind: string): string[] {
+  const id = r.personId ? ` Id="${esc(r.personId)}"` : '';
+  const org = r.ta?.organizationId ? ` Id="${esc(r.ta.organizationId)}"` : '';
+  return [
+    `${ind}<Competitor${id}>`,
+    tag('Fiscode', r.ta?.fisCode, ind + '    '),
+    tag('Lastname', r.lastName, ind + '    '),
+    tag('Firstname', r.firstName, ind + '    '),
+    `${ind}    <Sex Sex="${esc(r.ta?.sex ?? '')}" />`,
+    tag('Nation', r.ta?.nation ?? 'SWE', ind + '    '),
+    tag('Birthdate', r.born, ind + '    '),
+    tag('Organization', r.club, ind + '    ', org),
+    `${ind}</Competitor>`,
+  ];
+}
+
+const person = (ind: string, el: string, attrs = '') => [
+  `${ind}<${el}${attrs}>`, `${ind}    <Lastname />`, `${ind}    <Firstname />`, `${ind}    <Nation />`, `${ind}</${el}>`,
+];
+
+/** Portnummer ur en DSQ-orsak som "Port 12" eller "port 12, grensla". */
+const gateOf = (reason?: string) => /\bport\s*(\d+)/i.exec(reason ?? '')?.[1] ?? '';
+
+function ranked(row: ResultRow, winnerUs: number, f: number, runs: 1 | 2, ind: string): string[] {
+  const i2 = ind + '    ', i3 = i2 + '    ';
+  const times = [`${i3}<Time Run="1" Status="OK">${ssfTime(row.run1Us!)}</Time>`];
+  if (runs === 2) times.push(`${i3}<Time Run="2" Status="OK">${ssfTime(row.run2Us!)}</Time>`);
+  return [
+    `${ind}<AL_ranked Status="QLF">`,
+    `${i2}<Rank>${row.rank}</Rank>`,
+    `${i2}<Bib>${row.racer.bib}</Bib>`,
+    ...competitor(row.racer, i2),
+    `${i2}<AL_result>`,
+    ...times,
+    `${i3}<Totaltime>${ssfTime(row.timeUs!)}</Totaltime>`,
+    tag('Racepoints', racePoints(row.timeUs!, winnerUs, f), i3),
+    `${i3}<Difference>${ssfTime(row.timeUs! - winnerUs)}</Difference>`,
+    `${i2}</AL_result>`,
+    `${ind}</AL_ranked>`,
+  ];
+}
+
+function notRanked(row: ResultRow, ind: string): string[] {
+  const i2 = ind + '    ';
+  const st = row.status ?? 'DNS';
+  return [
+    `${ind}<AL_notranked Status="${st}">`,
+    `${i2}<Run>${row.statusRun ?? 1}</Run>`,
+    `${i2}<Bib>${row.racer.bib}</Bib>`,
+    ...competitor(row.racer, i2),
+    tag('Gate', st === 'DSQ' ? gateOf(row.dsqReason) : '', i2),
+    tag('Reason', st === 'DSQ' ? row.dsqReason : '', i2),
+    `${ind}</AL_notranked>`,
+  ];
+}
+
+export function ssfResultXml(setup: AlpineSetup, rides: readonly Ride[], opts: SsfResultOptions = {}): SsfResultFile {
+  const ta = setup.ta ?? {};
+  const date = ta.raceDate ?? '';
+  const [y = '', m = '', d = ''] = date.split('-');
+  const skipped: SsfResultFile['skipped'] = [];
+  const out: string[] = ['<?xml version="1.0" encoding="utf-8"?>', '<SSFResults Version="1.0.8.0.1">', `    <Race Id="${esc(ta.raceId ?? '')}" />`];
+  const list = setup.runs === 2 ? 'total' : 1;
+  for (const { cls, rows } of classResults(setup, rides, list)) {
+    if (!rows.length) continue;
+    if (cls.resultMode === 'unranked') { skipped.push({ cls: cls.name, reason: 'utan placering (U8), rapporteras inte' }); continue; }
+    if (!cls.ta?.entryId) { skipped.push({ cls: cls.name, reason: 'saknar anmälans id i SSF TA (läs in XML-anmälningsfilen)' }); continue; }
+    const pending = rows.filter(r => r.status === null);
+    if (pending.length) skipped.push({ cls: cls.name, reason: `${pending.length} åkare har inget resultat ännu och kom inte med` });
+    const done = rows.filter(r => r.status === 'OK' && r.rank !== undefined);
+    const notDone = rows.filter(r => r.status !== null && r.status !== 'OK');
+    const winnerUs = done[0]?.timeUs ?? 0;
+    const f = Number(cls.ta.fValue ?? '');
+    const sex = cls.ta.sex ?? '';
+    const I = '    ', I2 = I + I, I3 = I2 + I, I4 = I3 + I;
+    out.push(
+      `${I}<Result Id="${esc(cls.ta.entryId)}" Final="${opts.final ? 1 : 0}">`,
+      `${I2}<EntryClass Id="${esc(cls.ta.classId ?? '')}">${esc(cls.name)}</EntryClass>`,
+      `${I2}<EntryDiscipline Id="0" Distance="">${esc(cls.ta.discipline ?? setup.discipline)}</EntryDiscipline>`,
+      `${I2}<Raceheader Sector="AL" Sex="${esc(sex)}">`,
+      tag('Season', ta.season ?? y, I3),
+      `${I3}<Codex />`,
+      `${I3}<Nation>SWE</Nation>`,
+      `${I3}<Discipline>${esc(setup.discipline)}</Discipline>`,
+      `${I3}<Category>${esc(category(cls))}</Category>`,
+      `${I3}<Racedate>`, tag('Day', d, I4), tag('Month', m, I4), tag('Year', y, I4), `${I3}</Racedate>`,
+      tag('Eventname', ta.raceName ?? setup.name, I3),
+      `${I3}<Place />`,
+      `${I3}<TD Function="Delegate">`, `${I4}<Tdnumber />`, `${I4}<Tdlastname />`, `${I4}<Tdfirstname />`, `${I4}<Tdnation />`, `${I3}</TD>`,
+      `${I2}</Raceheader>`,
+      `${I2}<AL_race>`,
+      ...['Chiefrace', 'Referee', 'Assistantreferee'].flatMap(fn => [
+        `${I3}<Jury Function="${fn}">`, `${I4}<Jurylastname />`, `${I4}<Juryfirstname />`, `${I4}<Jurynation />`, `${I3}</Jury>`,
+      ]),
+      `${I3}<Course Run="1">`,
+      ...['Homologation', 'Starttime', 'Gates', 'Turninggates', 'Startelev', 'Finishelev', 'Length'].map(t => `${I4}<${t} />`),
+      ...person(I4, 'Coursetter'),
+      ...[1, 2, 3, 4, 5].flatMap(n => person(I4, 'Forerunner', ` Order="${n}"`)),
+      `${I3}</Course>`,
+      `${I3}<AL_raceinfo>`,
+      ...['Snow', 'Weather', 'Temperatureatstart', 'Temperatureatfinish', 'Timingby'].map(t => `${I4}<${t} />`),
+      tag('Dataprocessingby', `AlpinTiming${opts.appVersion ? ' ' + opts.appVersion : ''}`, I4),
+      tag('Usedfislist', ta.fisListNo, I4),
+      `${I4}<Appliedpenalty />`,
+      `${I4}<Calculatedpenalty />`,
+      tag('Fvalue', cls.ta.fValue, I4),
+      `${I4}<Runs>${setup.runs}</Runs>`,
+      `${I3}</AL_raceinfo>`,
+      ...(done.length ? [`${I3}<AL_classified>`, ...done.flatMap(r => ranked(r, winnerUs, f, setup.runs, I4)), `${I3}</AL_classified>`] : [`${I3}<AL_classified />`]),
+      ...(notDone.length ? [`${I3}<AL_notclassified>`, ...notDone.flatMap(r => notRanked(r, I4)), `${I3}</AL_notclassified>`] : [`${I3}<AL_notclassified />`]),
+      `${I2}</AL_race>`,
+      `${I}</Result>`,
+    );
+  }
+  out.push('</SSFResults>', '');
+  return { fileName: `SSFTA_${ta.raceId || 'okand'}_${date || 'datum'}.XML`, xml: '\ufeff' + out.join('\r\n'), skipped };
+}
