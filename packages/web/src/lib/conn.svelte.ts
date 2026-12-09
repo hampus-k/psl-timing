@@ -156,7 +156,9 @@ class Connection {
     const id = this.nextId++;
     try {
       await new Promise<void>((resolve, reject) => {
-        this.pending.set(id, { resolve, reject });
+        // Svarar inte servern låses inte sidan (knapparna väntar annars för evigt).
+        const timer = setTimeout(() => { if (this.pending.delete(id)) reject(new Error('Servern svarade inte. Kontrollera det svarta fönstret och ladda om sidan (F5).')); }, 20_000);
+        this.pending.set(id, { resolve: () => { clearTimeout(timer); resolve(); }, reject: e => { clearTimeout(timer); reject(e); } });
         ws.send(JSON.stringify(make(id)));
       });
       this.error = null;

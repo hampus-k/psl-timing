@@ -1,21 +1,78 @@
 /**
  * Simulerad TBox som talar FDS-Binary. För att prova hela kedjan utan klocka.
  *
- * Varje period: målgång röd (kanal 1) och blå (kanal 4), som standardkanalerna,
- * ca 4–6 s efter förra paret, med en liten differens. Ibland skickas målgångarna
- * i omvänd ordning, och ibland "tappas" en så att bryggan måste hämta den
- * med nedladdning (som en riktig radiolucka).
+ * Reglerna för hur tiderna genereras går att ställa in (SimRules, flaggor till
+ * bryggan och frågor i "Starta klocksimulator …cmd", Hampus 2026-12-09).
  *
- * Alpint läge (Hampus 2026-12-09): en start på kanal 1 ungefär var 8:e s
- * (6–10 s, slumpat), mellantider på kanal 2 och 3 och mål på kanal 4 efter
- * ungefär 10 s (7–13 s), så att ett par åkare är i banan samtidigt.
- * Var elfte åkare kommer inte i mål: tidtagaren måste trycka
- * DNF innan nästa åkare går i mål, annars får fel åkare måltiden.
+ * PSL: varje heat målgång röd och blå bana (standardkanalerna 1 och 4) efter
+ * åktiden, med en liten differens. Var N:e heat kommer målgångarna i omvänd
+ * ordning, och var M:e "tappas" en så att bryggan måste hämta den med
+ * nedladdning (som en riktig radiolucka).
+ *
+ * Alpint: en start på kanal 1 med slumpat startintervall, mellantider på kanal
+ * 2 och 3 jämnt fördelade och mål på kanal 4 efter den slumpade åktiden. Var
+ * N:e åkare kommer inte i mål (DNF): tidtagaren måste trycka DNF innan nästa
+ * åkare går i mål, annars får fel åkare måltiden.
  */
 import { encodeFrame, FrameDecoder, Msg } from '@psl/fds';
 import type { Transport } from './types.js';
 
 interface Stored { seq: number; stampUs: number; channel: number }
+
+/** Ett intervall i sekunder, [min, max]; slumpas jämnt. */
+export type Span = [number, number];
+
+export interface SimRules {
+  mode: 'psl' | 'alpine';
+  /** Tid mellan starter (alpint) eller heat (PSL), s. */
+  interval: Span;
+  /** Åktid, s. */
+  run: Span;
+  /** Alpint: antal mellantider (0–2, kanal 2 och 3). */
+  splits: number;
+  /** Alpint: var N:e åkare kommer inte i mål (0 = aldrig). */
+  dnfEvery: number;
+  /** PSL: största differens mellan banorna, s. */
+  diff: number;
+  /** PSL: var N:e heat kommer målgångarna i omvänd ordning (0 = aldrig). */
+  reverseEvery: number;
+  /** PSL: var N:e heat tappas en målgång (0 = aldrig). */
+  dropEvery: number;
+  /** Antal åkare/heat innan simulatorn slutar (0 = utan slut). */
+  count: number;
+  /** Kanaler. */
+  channels: { start: number; split: [number, number]; finish: number; red: number; blue: number };
+}
+
+export const DEFAULT_ALPINE_RULES: SimRules = {
+  mode: 'alpine', interval: [6, 10], run: [7, 13], splits: 2, dnfEvery: 11, diff: 0, reverseEvery: 0, dropEvery: 0, count: 0,
+  channels: { start: 1, split: [2, 3], finish: 4, red: 1, blue: 4 },
+};
+
+export const DEFAULT_PSL_RULES: SimRules = {
+  mode: 'psl', interval: [10, 10], run: [4, 6], splits: 0, dnfEvery: 0, diff: 0.3, reverseEvery: 3, dropEvery: 5, count: 0,
+  channels: { start: 1, split: [2, 3], finish: 4, red: 1, blue: 4 },
+};
+
+/** "8" → [8, 8], "6-10" → [6, 10]. Decimalkomma går också. */
+export function parseSpan(text: string): Span {
+  const m = /^\s*(\d+(?:[.,]\d+)?)\s*(?:[-–]\s*(\d+(?:[.,]\d+)?))?\s*$/.exec(text);
+  if (!m) throw new Error(`Kan inte tolka "${text}". Skriv t.ex. 8 eller 6-10.`);
+  const a = Number(m[1]!.replace(',', '.')), b = m[2] ? Number(m[2].replace(',', '.')) : a;
+  if (b < a) throw new Error(`${text}: det första talet ska vara minst`);
+  return [a, b];
+}
+
+const pick = ([a, b]: Span) => a + Math.random() * (b - a);
+
+/** Kort beskrivning av reglerna för konsolen. */
+export function describeRules(r: SimRules): string {
+  const span = ([a, b]: Span) => (a === b ? `${a}` : `${a}–${b}`);
+  const every = (n: number, what: string) => (n > 0 ? `, var ${n}:e ${what}` : '');
+  return r.mode === 'alpine'
+    ? `Alpint: start var ${span(r.interval)} s, åktid ${span(r.run)} s, ${r.splits} mellantider${every(r.dnfEvery, 'åkare kommer inte i mål')}${r.count ? `, ${r.count} åkare` : ''}.`
+    : `PSL: heat var ${span(r.interval)} s, åktid ${span(r.run)} s, differens upp till ${r.diff} s${every(r.reverseEvery, 'heat i omvänd ordning')}${every(r.dropEvery, 'heat tappas en målgång')}${r.count ? `, ${r.count} heat` : ''}.`;
+}
 
 export class SimTransport implements Transport {
   readonly description = 'simulerad TBox';
@@ -24,13 +81,18 @@ export class SimTransport implements Transport {
   private seq = 0;
   private stored: Stored[] = [];
   private cycle = 0;
+  private readonly rules: SimRules;
 
-  constructor(private periodMs = 10_000, private mode: 'psl' | 'alpine' = 'psl') {}
+  /** `rules` eller bara läget (då standardreglerna). */
+  constructor(rules: SimRules | 'psl' | 'alpine' = 'psl', private log: (m: string) => void = () => {}) {
+    this.rules = typeof rules === 'string' ? (rules === 'alpine' ? DEFAULT_ALPINE_RULES : DEFAULT_PSL_RULES) : rules;
+  }
 
   async open(): Promise<void> {
     const loop = () => {
-      if (this.mode === 'alpine') this.runAlpine(); else this.runPair();
-      this.timers.push(setTimeout(loop, this.mode === 'alpine' ? 6000 + Math.random() * 4000 : this.periodMs));
+      if (this.rules.count && this.cycle >= this.rules.count) { this.log(this.rules.mode === 'alpine' ? 'Klart: alla åkare har startat.' : 'Klart: alla heat är körda.'); return; }
+      if (this.rules.mode === 'alpine') this.runAlpine(); else this.runPair();
+      this.timers.push(setTimeout(loop, pick(this.rules.interval) * 1000));
     };
     this.timers.push(setTimeout(loop, 1000));
   }
@@ -61,19 +123,22 @@ export class SimTransport implements Transport {
   }
 
   private runPair(): void {
+    const r = this.rules;
     this.cycle++;
-    const runMs = 4000 + Math.random() * 2000;
-    const diffMs = (Math.random() - 0.5) * 600;
-    const reverse = this.cycle % 3 === 0;
-    const drop = this.cycle % 5 === 0;
+    const runMs = pick(r.run) * 1000;
+    const diffMs = (Math.random() * 2 - 1) * r.diff * 1000;
+    const reverse = r.reverseEvery > 0 && this.cycle % r.reverseEvery === 0;
+    const drop = r.dropEvery > 0 && this.cycle % r.dropEvery === 0;
+    const n = this.cycle;
     this.timers.push(setTimeout(() => {
       const base = this.nowUs();
-      const red = this.stamp(1, base + Math.round(Math.min(0, diffMs) * -1000));
-      const blue = this.stamp(4, base + Math.round(Math.max(0, diffMs) * 1000));
+      const red = this.stamp(r.channels.red, base + Math.round(Math.min(0, diffMs) * -1000));
+      const blue = this.stamp(r.channels.blue, base + Math.round(Math.max(0, diffMs) * 1000));
       const [a, b] = red.stampUs <= blue.stampUs ? [red, blue] : [blue, red];
       const order = reverse ? [b, a] : [a, b];
       // Den senare stämpeln skickas efter sin egen tid, den tidigare direkt.
       this.emit(order[0]!, Msg.NEW_TIME);
+      this.log(`Heat ${n}: mål röd och blå, differens ${(Math.abs(diffMs) / 1000).toFixed(2)} s${reverse ? ', omvänd ordning' : ''}${drop ? ', en målgång tappas' : ''}`);
       this.timers.push(setTimeout(() => {
         if (!drop) this.emit(order[1]!, Msg.NEW_TIME);
         // Tappad målgång: nästa impuls avslöjar luckan.
@@ -82,17 +147,21 @@ export class SimTransport implements Transport {
   }
 
   private runAlpine(): void {
+    const r = this.rules;
     this.cycle++;
+    const n = this.cycle;
     const start = this.nowUs();
-    this.emit(this.stamp(1, start), Msg.NEW_TIME);
-    if (this.cycle % 11 === 0) return; // DNF: inga fler impulser
-    const runMs = 7000 + Math.random() * 6000;
+    this.emit(this.stamp(r.channels.start, start), Msg.NEW_TIME);
+    const dnf = r.dnfEvery > 0 && n % r.dnfEvery === 0;
+    const runMs = pick(r.run) * 1000;
+    this.log(`Åkare ${n}: start${dnf ? ', kommer inte i mål' : `, åktid ${(runMs / 1000).toFixed(2)} s`}`);
+    if (dnf) return; // DNF: inga fler impulser
     const at = (frac: number, channel: number) => this.timers.push(setTimeout(() => {
       this.emit(this.stamp(channel, start + Math.round(runMs * frac * 1000)), Msg.NEW_TIME);
     }, runMs * frac));
-    at(0.35, 2);
-    at(0.7, 3);
-    at(1, 4);
+    const k = Math.max(0, Math.min(2, r.splits));
+    for (let i = 0; i < k; i++) at((i + 1) / (k + 1), r.channels.split[i]!);
+    at(1, r.channels.finish);
   }
 
   private emit(s: Stored, id: number): void {

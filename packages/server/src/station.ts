@@ -100,7 +100,16 @@ export class Station {
   get skewMs(): number | null { return this.deltaMs === null ? null : -this.deltaMs; }
 
   async start(): Promise<void> {
-    await new Promise<void>(res => this.http.listen(this.opt.localPort ?? 0, '127.0.0.1', () => res()));
+    // Fast lokal port (8080 från startskriptet) så att en fristående klocksimulator
+    // hittar stationen; är porten upptagen tas en ledig.
+    await new Promise<void>((res, rej) => {
+      const listen = (port: number) => this.http.listen(port, '127.0.0.1', () => res());
+      this.http.once('error', (e: NodeJS.ErrnoException) => {
+        if (e.code === 'EADDRINUSE' && this.opt.localPort) { this.log(`Port ${this.opt.localPort} är upptagen; klocksimulatorn hittar inte stationen.`); listen(0); }
+        else rej(e);
+      });
+      listen(this.opt.localPort ?? 0);
+    });
     this.port = (this.http.address() as { port: number }).port;
     const localUrl = `ws://127.0.0.1:${this.port}/ws`;
     if (this.opt.bridgeScript) {
