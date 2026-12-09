@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AlpineRace, classResults, defaultResultMode, drawBibs, hideUnrankedTimes, run1Order, run2Order,
+  AlpineRace, classResults, emptyAlpineSetup, defaultResultMode, drawBibs, hideUnrankedTimes, run1Order, run2Order,
   type AlpineSetup, type AlpineRacer,
 } from '@psl/alpine';
 
@@ -175,11 +175,11 @@ describe('köer', () => {
     const race = new AlpineRace(setup());
     race.startRun(1);
     imp(race, 1, 100);
-    expect(race.act({ a: 'back', racerId: 'a' })).toBeNull();
+    race.act({ a: 'back', racerId: 'a' });
     expect(race.queue[0]).toBe('a');
     expect(race.unpaired).toHaveLength(1);
     const id = race.unpaired[0]!.id;
-    expect(race.act({ a: 'assign', impulseId: id, racerId: 'a', pos: 'start' })).toBeNull();
+    race.act({ a: 'assign', impulseId: id, racerId: 'a', pos: 'start' });
     expect(race.course).toEqual(['a']);
     expect(race.unpaired).toHaveLength(0);
   });
@@ -192,18 +192,18 @@ describe('köer', () => {
     const early = race.unpaired[0]!.id;
     imp(race, 4, 140);
     expect(race.ride(1, 'a')!.status).toBe('OK');
-    expect(race.act({ a: 'assign', impulseId: early, racerId: 'a', pos: 'finish' })).toBeNull();
+    race.act({ a: 'assign', impulseId: early, racerId: 'a', pos: 'finish' });
     expect(race.ride(1, 'a')!.finishUs).toBe(102 * S);
     expect(race.unpaired.map(u => u.stampUs)).toEqual([140 * S]);
-    expect(race.act({ a: 'discard', impulseId: race.unpaired[0]!.id })).toBeNull();
+    race.act({ a: 'discard', impulseId: race.unpaired[0]!.id });
     expect(race.unpaired).toEqual([]);
     imp(race, 1, 200); imp(race, 1, 201); imp(race, 1, 202); imp(race, 1, 203); imp(race, 1, 204); // 4 till startkön, sedan oparad
     imp(race, 9, 205); imp(race, 4, 50);
     expect(race.unpaired.map(u => u.channel).sort()).toEqual([1, 4, 9]);
-    expect(race.act({ a: 'discardAll', side: 'finish' })).toBeNull();
+    race.act({ a: 'discardAll', side: 'finish' });
     expect(race.unpaired.map(u => u.channel)).toEqual([1]);
-    expect(race.act({ a: 'discardAll', side: 'start' })).toBeNull();
-    expect(race.act({ a: 'discardAll', side: 'start' })).toMatch(/Inga/);
+    race.act({ a: 'discardAll', side: 'start' });
+    expect(() => race.act({ a: 'discardAll', side: 'start' })).toThrow(/Inga/);
   });
 
   it('DNF sätts bara av tidtagaren och kan ångras', () => {
@@ -211,10 +211,10 @@ describe('köer', () => {
     race.startRun(1);
     imp(race, 1, 100);
     imp(race, 1, 120);
-    expect(race.act({ a: 'dnf', racerId: 'a' })).toBeNull();
+    race.act({ a: 'dnf', racerId: 'a' });
     imp(race, 4, 150); // går till b, inte a
     expect(race.ride(1, 'b')!.status).toBe('OK');
-    expect(race.act({ a: 'clear', racerId: 'a' })).toBeNull();
+    race.act({ a: 'clear', racerId: 'a' });
     expect(race.course).toEqual(['a']);
   });
 
@@ -223,16 +223,16 @@ describe('köer', () => {
     race.startRun(1);
     imp(race, 1, 100); imp(race, 1, 110);
     imp(race, 4, 140); imp(race, 4, 145);
-    expect(race.act({ a: 'swap', racerA: 'a', racerB: 'b' })).toBeNull();
+    race.act({ a: 'swap', racerA: 'a', racerB: 'b' });
     expect(race.ride(1, 'a')!.finishUs).toBe(145 * S);
-    expect(race.act({ a: 'dsq', racerId: 'a', reason: '' })).toMatch(/orsak/);
-    expect(race.act({ a: 'dsq', racerId: 'a', reason: 'Port 12' })).toBeNull();
-    expect(race.act({ a: 'move', racerId: 'e', to: 0 })).toBeNull();
+    expect(() => race.act({ a: 'dsq', racerId: 'a', reason: '' })).toThrow(/orsak/);
+    race.act({ a: 'dsq', racerId: 'a', reason: 'Port 12' });
+    race.act({ a: 'move', racerId: 'e', to: 0 });
     expect(race.queue).toEqual(['e', 'c', 'd']);
-    expect(race.act({ a: 'move', racerId: 'e', to: race.queue.length })).toBeNull();
+    race.act({ a: 'move', racerId: 'e', to: race.queue.length });
     expect(race.queue).toEqual(['c', 'd', 'e']);
-    expect(race.act({ a: 'move', racerId: 'e', to: 0 })).toBeNull();
-    expect(race.act({ a: 'rerun', racerId: 'b' })).toBeNull();
+    race.act({ a: 'move', racerId: 'e', to: 0 });
+    race.act({ a: 'rerun', racerId: 'b' });
     expect(race.queue).toEqual(['e', 'c', 'd', 'b']);
     expect(race.ride(1, 'b')!.finishUs).toBeUndefined();
   });
@@ -240,16 +240,16 @@ describe('köer', () => {
   it('åk 2 kräver tom startkö och bana', () => {
     const race = new AlpineRace(setup());
     race.startRun(1);
-    expect(race.startRun(2)).toMatch(/inte klart/);
+    expect(() => race.startRun(2)).toThrow(/inte klart/);
     for (const id of ['a', 'b', 'c', 'd', 'e']) race.act({ a: 'dns', racerId: id });
-    expect(race.startRun(2)).toBeNull();
+    race.startRun(2);
     expect(race.queue).toEqual([]);
   });
 
   it('handinskriven tid', () => {
     const race = new AlpineRace(setup());
     race.startRun(1);
-    expect(race.act({ a: 'manual', racerId: 'c', runUs: 33.456 * S })).toBeNull();
+    race.act({ a: 'manual', racerId: 'c', runUs: 33.456 * S });
     expect(race.ride(1, 'c')!.status).toBe('OK');
     expect(race.queue).not.toContain('c');
   });
@@ -306,5 +306,16 @@ describe('resultat', () => {
     expect(defaultResultMode('D 11-12')).toBe('ranked');
     expect(defaultResultMode('Herrar')).toBe('ranked');
     expect(defaultResultMode('U10')).toBe('ranked');
+  });
+});
+
+describe('kontroller i paketet', () => {
+  it('configure och setChannels kastar vid fel', () => {
+    const race = new AlpineRace(emptyAlpineSetup());
+    const bad = { ...emptyAlpineSetup(), classes: [{ id: 'a', name: 'A', resultMode: 'ranked' as const, unrankedSort: 'bib' as const }], racers: [
+      { id: 'x', bib: 1, firstName: 'A', lastName: 'A', club: '', classId: 'a' }, { id: 'y', bib: 1, firstName: 'B', lastName: 'B', club: '', classId: 'a' }] };
+    expect(() => race.configure(bad)).toThrow(/Startnummer 1 finns två gånger/);
+    expect(() => race.setChannels({ start: 1, inter: [0, 0], finish: 1 })).toThrow(/samma kanal/);
+    expect(() => race.startRun(1)).toThrow(/Inga åkare/);
   });
 });

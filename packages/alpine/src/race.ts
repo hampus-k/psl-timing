@@ -15,6 +15,7 @@
  */
 import type { RacerId } from '@psl/core';
 import { run1Order, run2Order } from './draw.js';
+import { checkAlpineChannels, checkAlpineSetup } from './validate.js';
 import type { AlpineAction, AlpineChannels, AlpineSetup, Position, Publication, Ride, RunNo, Unpaired } from './types.js';
 import { DEFAULT_ALPINE_CHANNELS, DEFAULT_MIN_FINISH_S } from './types.js';
 
@@ -81,17 +82,19 @@ export class AlpineRace {
   }
 
   /** Byt anmälningar, klasser och inställningar. Bara före åk 1. */
-  configure(setup: AlpineSetup): string | null {
-    if (this.run !== 0) return 'Tävlingen har startat. Anmälningarna kan inte bytas.';
+  configure(setup: AlpineSetup): void {
+    checkAlpineSetup(setup);
+    if (this.run !== 0) throw new Error('Tävlingen har startat. Anmälningarna kan inte bytas.');
     this.setup = setup;
-    return null;
+    return;
   }
 
+  setChannels(ch: AlpineChannels): void { this.channels = checkAlpineChannels(ch); }
+
   /** Lagra lottade startnummer (från drawBibs). */
-  setDrawn(setup: AlpineSetup, seed: number): string | null {
-    const err = this.configure(setup);
-    if (!err) this.drawSeed = seed;
-    return err;
+  setDrawn(setup: AlpineSetup, seed: number): void {
+    this.configure(setup);
+    this.drawSeed = seed;
   }
 
   get racerById(): Map<RacerId, AlpineSetup['racers'][number]> {
@@ -109,16 +112,16 @@ export class AlpineRace {
   }
 
   /** Starta åk 1 eller åk 2. Åk 2 kräver att åk 1 är klart (tom startkö och tom bana). */
-  startRun(run: RunNo): string | null {
+  startRun(run: RunNo): void {
     if (run === 1) {
-      if (this.run !== 0) return 'Åk 1 har redan startat.';
-      if (!this.setup.racers.some(r => !r.struck)) return 'Inga åkare.';
-      if (this.setup.racers.some(r => !r.struck && !r.bib)) return 'Alla åkare har inte startnummer.';
+      if (this.run !== 0) throw new Error('Åk 1 har redan startat.');
+      if (!this.setup.racers.some(r => !r.struck)) throw new Error('Inga åkare.');
+      if (this.setup.racers.some(r => !r.struck && !r.bib)) throw new Error('Alla åkare har inte startnummer.');
       this.queue = run1Order(this.setup);
     } else {
-      if (this.setup.runs < 2) return 'Tävlingen har bara ett åk.';
-      if (this.run !== 1) return this.run === 2 ? 'Åk 2 har redan startat.' : 'Åk 1 har inte startat.';
-      if (this.queue.length || this.course.length) return 'Åk 1 är inte klart: startkön och banan måste vara tomma.';
+      if (this.setup.runs < 2) throw new Error('Tävlingen har bara ett åk.');
+      if (this.run !== 1) throw new Error(this.run === 2 ? 'Åk 2 har redan startat.' : 'Åk 1 har inte startat.');
+      if (this.queue.length || this.course.length) throw new Error('Åk 1 är inte klart: startkön och banan måste vara tomma.');
       this.queue = run2Order(this.setup, this.ridesOf(1));
     }
     this.run = run;
@@ -127,7 +130,7 @@ export class AlpineRace {
     for (const id of this.queue) {
       this.rides.set(key(run, id), { racerId: id, run, place: 'start', status: null, splits: Array(inter).fill(null), splitIds: Array(inter).fill(null) });
     }
-    return null;
+    return;
   }
 
   /**
@@ -261,106 +264,106 @@ export class AlpineRace {
     return this.run === this.setup.runs && !this.queue.some(id => !isForerunner(id)) && !this.course.some(id => !isForerunner(id));
   }
 
-  act(x: AlpineAction): string | null {
-    const err = this.doAct(x);
+  /** Utför en åtgärd; kastar Error med en text till tidtagaren om den inte går. */
+  act(x: AlpineAction): void {
+    this.doAct(x);
     // En ändring som kan påverka resultatet gör en officiell lista inofficiell igen.
-    if (!err && !NO_RESULT_CHANGE.has(x.a)) this.publications = [];
-    return err;
+    if (!NO_RESULT_CHANGE.has(x.a)) this.publications = [];
   }
 
-  private doAct(x: AlpineAction): string | null {
+  private doAct(x: AlpineAction): void {
     const run = this.run;
-    if (x.a === 'lock') { this.locked = { ...this.locked, [x.gate]: x.on }; return null; }
-    if (run === 0 && x.a !== 'discard' && x.a !== 'discardAll') return 'Åk 1 har inte startat.';
+    if (x.a === 'lock') { this.locked = { ...this.locked, [x.gate]: x.on }; return; }
+    if (run === 0 && x.a !== 'discard' && x.a !== 'discardAll') throw new Error('Åk 1 har inte startat.');
     const cur = (id: RacerId, r?: RunNo) => this.ride(r ?? (run as RunNo), id);
     switch (x.a) {
-      case 'forerunnerMode': this.forerunnerMode = x.on; return null;
+      case 'forerunnerMode': this.forerunnerMode = x.on; return;
       case 'forerunner': {
         const id = this.newForerunner(run as RunNo).racerId;
         let at = 0;
         while (at < this.queue.length && isForerunner(this.queue[at]!)) at++;
         this.queue.splice(at, 0, id);
-        return null;
+        return;
       }
       case 'dns': {
         const r = cur(x.racerId);
-        if (!r || r.place !== 'start') return 'Åkaren står inte i startkön.';
+        if (!r || r.place !== 'start') throw new Error('Åkaren står inte i startkön.');
         if (isForerunner(x.racerId)) {
           // En föråkare som inte åker tas bort helt.
           this.rides.delete(key(r.run, r.racerId));
           this.queue = this.queue.filter(id => id !== r.racerId);
-          return null;
+          return;
         }
         this.finish(r, null, 'DNS');
-        return null;
+        return;
       }
       case 'dnf': {
         const r = cur(x.racerId);
-        if (!r || r.place !== 'course') return 'Åkaren är inte i banan.';
+        if (!r || r.place !== 'course') throw new Error('Åkaren är inte i banan.');
         this.finish(r, null, 'DNF');
-        return null;
+        return;
       }
       case 'dsq': {
         const r = cur(x.racerId, x.run);
-        if (!r || r.place === 'start') return 'Åkaren har inte startat.';
-        if (!x.reason.trim()) return 'Ange port eller orsak.';
+        if (!r || r.place === 'start') throw new Error('Åkaren har inte startat.');
+        if (!x.reason.trim()) throw new Error('Ange port eller orsak.');
         r.dsqReason = x.reason.trim();
         // I banan: åkaren ligger kvar och får sin måltid; DSQ gäller ändå.
-        return null;
+        return;
       }
       case 'clear': {
         const r = cur(x.racerId, x.run);
-        if (!r || r.place !== 'done') return 'Åket är inte klart.';
-        if (r.dsqReason !== undefined) { delete r.dsqReason; return null; }
+        if (!r || r.place !== 'done') throw new Error('Åket är inte klart.');
+        if (r.dsqReason !== undefined) { delete r.dsqReason; return; }
         if (r.status === 'DNS') {
-          if (r.run !== run) return 'Åket är redan avslutat.';
+          if (r.run !== run) throw new Error('Åket är redan avslutat.');
           r.place = 'start'; r.status = null;
           this.done = this.done.filter(d => !(d.run === r.run && d.racerId === r.racerId));
           this.queue.unshift(r.racerId);
-          return null;
+          return;
         }
         if (r.status === 'DNF') {
-          if (r.startUs === undefined || r.run !== run) return 'Ange åktiden för hand i stället.';
+          if (r.startUs === undefined || r.run !== run) throw new Error('Ange åktiden för hand i stället.');
           r.place = 'course'; r.status = null;
           this.done = this.done.filter(d => !(d.run === r.run && d.racerId === r.racerId));
           this.course.push(r.racerId);
           this.sortCourse();
-          return null;
+          return;
         }
-        return 'Åket har ingen DNS, DNF eller DSQ.';
+        throw new Error('Åket har ingen DNS, DNF eller DSQ.');
       }
       case 'back': {
         const r = cur(x.racerId);
-        if (!r || r.place !== 'course') return 'Åkaren är inte i banan.';
+        if (!r || r.place !== 'course') throw new Error('Åkaren är inte i banan.');
         this.stripTimes(r, true);
         r.place = 'start';
         this.course = this.course.filter(id => id !== r.racerId);
         this.queue.unshift(r.racerId);
-        return null;
+        return;
       }
       case 'assign': return this.assign(x.impulseId, x.racerId, x.pos);
       case 'discardAll': {
         const isStart = (u: Unpaired) => u.channel === this.channels.start;
         const keep = this.unpaired.filter(u => (x.side === 'start' ? !isStart(u) : isStart(u)));
-        if (keep.length === this.unpaired.length) return 'Inga oparade tider att radera.';
+        if (keep.length === this.unpaired.length) throw new Error('Inga oparade tider att radera.');
         this.unpaired = keep;
-        return null;
+        return;
       }
       case 'discard': {
-        if (!this.take(x.impulseId)) return 'Tiden finns inte bland de oparade.';
-        return null;
+        if (!this.take(x.impulseId)) throw new Error('Tiden finns inte bland de oparade.');
+        return;
       }
       case 'manual': {
         const r = cur(x.racerId);
-        if (!r) return 'Åkaren finns inte i åket.';
-        if (!(x.runUs > 0)) return 'Ogiltig åktid.';
+        if (!r) throw new Error('Åkaren finns inte i åket.');
+        if (!(x.runUs > 0)) throw new Error('Ogiltig åktid.');
         r.manualUs = x.runUs;
         if (r.place !== 'done' || r.status !== 'OK') this.finish(r, null, 'OK');
-        return null;
+        return;
       }
       case 'rerun': {
         const r = cur(x.racerId);
-        if (!r || r.place === 'start') return 'Åkaren har inte startat.';
+        if (!r || r.place === 'start') throw new Error('Åkaren har inte startat.');
         // Tiderna från det avbrutna åket gäller inte och läggs inte tillbaka bland de oparade.
         this.stripTimes(r, false);
         delete r.dsqReason;
@@ -368,42 +371,42 @@ export class AlpineRace {
         this.course = this.course.filter(id => id !== r.racerId);
         this.done = this.done.filter(d => !(d.run === r.run && d.racerId === r.racerId));
         this.queue.push(r.racerId);
-        return null;
+        return;
       }
       case 'move': {
         const from = this.queue.indexOf(x.racerId);
-        if (from < 0) return 'Åkaren står inte i startkön.';
+        if (from < 0) throw new Error('Åkaren står inte i startkön.');
         this.queue.splice(from, 1);
         this.queue.splice(Math.max(0, Math.min(x.to, this.queue.length)), 0, x.racerId);
-        return null;
+        return;
       }
       case 'swap': {
         const a = cur(x.racerA), b = cur(x.racerB);
-        if (!a || !b) return 'Åkarna finns inte i åket.';
+        if (!a || !b) throw new Error('Åkarna finns inte i åket.');
         if (a.place === 'course' && b.place === 'course') {
           swapField(a, b, 'startUs');
           swapField(a, b, 'startId');
           [a.splits, b.splits] = [b.splits, a.splits];
           [a.splitIds, b.splitIds] = [b.splitIds, a.splitIds];
           this.sortCourse();
-          return null;
+          return;
         }
-        if (a.finishUs === undefined || b.finishUs === undefined) return 'Båda måste ha måltid eller båda vara i banan.';
+        if (a.finishUs === undefined || b.finishUs === undefined) throw new Error('Båda måste ha måltid eller båda vara i banan.');
         swapField(a, b, 'finishUs');
         swapField(a, b, 'finishId');
-        return null;
+        return;
       }
     }
   }
 
-  private assign(impulseId: string, racerId: RacerId, pos: Position): string | null {
+  private assign(impulseId: string, racerId: RacerId, pos: Position): void {
     const run = this.run as RunNo;
     const r = this.ride(run, racerId);
-    if (!r) return 'Åkaren finns inte i åket.';
+    if (!r) throw new Error('Åkaren finns inte i åket.');
     const u = this.unpaired.find(x => x.id === impulseId);
-    if (!u) return 'Tiden finns inte bland de oparade.';
+    if (!u) throw new Error('Tiden finns inte bland de oparade.');
     if (pos === 'start') {
-      if (r.place === 'done' && r.status !== 'OK') return 'Åket är avslutat.';
+      if (r.place === 'done' && r.status !== 'OK') throw new Error('Åket är avslutat.');
       const i = this.take(impulseId)!;
       if (r.place === 'start') {
         this.queue = this.queue.filter(id => id !== racerId);
@@ -414,11 +417,11 @@ export class AlpineRace {
         r.startId = i.id;
         if (r.place === 'course') this.sortCourse();
       }
-      return null;
+      return;
     }
     if (pos === 'finish') {
-      if (r.place === 'start') return 'Åkaren har inte startat.';
-      if (r.startUs !== undefined && u.stampUs <= r.startUs) return 'Måltiden är före starttiden.';
+      if (r.place === 'start') throw new Error('Åkaren har inte startat.');
+      if (r.startUs !== undefined && u.stampUs <= r.startUs) throw new Error('Måltiden är före starttiden.');
       const i = this.take(impulseId)!;
       if (r.place === 'done') {
         this.release(r.finishId);
@@ -428,16 +431,16 @@ export class AlpineRace {
       } else {
         this.finish(r, i);
       }
-      return null;
+      return;
     }
     const k = pos;
-    if (k < 0 || k >= r.splits.length) return 'Okänd mellantid.';
-    if (r.place === 'start') return 'Åkaren har inte startat.';
+    if (k < 0 || k >= r.splits.length) throw new Error('Okänd mellantid.');
+    if (r.place === 'start') throw new Error('Åkaren har inte startat.');
     const i = this.take(impulseId)!;
     this.release(r.splitIds[k]);
     r.splits[k] = i.stampUs;
     r.splitIds[k] = i.id;
-    return null;
+    return;
   }
 
   publish(p: Publication): void {
