@@ -48,7 +48,7 @@
   let ssfNote = $state('');
   function downloadSsf() {
     if (!a) return;
-    const f = ssfResultXml(a.setup, a.rides, { final: !!official });
+    const f = ssfResultXml(a.setup, a.rides);
     const url = URL.createObjectURL(new Blob([f.xml], { type: 'application/xml' }));
     const el = document.createElement('a');
     el.href = url; el.download = f.fileName; el.click();

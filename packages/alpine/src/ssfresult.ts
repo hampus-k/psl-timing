@@ -5,20 +5,23 @@
  * Formen är avläst från en riktig export från SSF Timing (Hampus 2026-12-09):
  * ett <Result> per klass (Id = anmälans Entry-id i TA), Raceheader, AL_race med
  * tomma jury- och banuppgifter, AL_raceinfo och AL_classified med en
- * AL_ranked per klar åkare. Exemplet hade inga ej klara; AL_notclassified följer
- * FIS XML (AL_notranked Status=…, Run, Bib, Competitor, Gate, Reason). GISSNING.
+ * AL_ranked per klar åkare. Ej klara (andra exemplet, med DNF och DSQ):
+ * AL_notranked Status=DNF/DSQ/DNS med Run (åket), Bib, Competitor, för DSQ
+ * Gate med orsaken som text ("Port 5", utelämnas utan orsak), och AL_result med
+ * varje åkt åk: "0:26.06" (Status OK) eller statusen som text. Final är alltid "0"
+ * (Hampus 2026-12-09).
  *
  * Racepoäng = F × (tid / vinnartid − 1), avrundat till hundradelar. Stämmer med
  * exemplet (F = 1190 i SG).
  */
 import { classResults, type ResultRow } from './results.js';
+import { effectiveStatus } from './draw.js';
+import { runTimeUs } from './race.js';
 import type { AlpineClass, AlpineRacer, AlpineSetup, Ride } from './types.js';
 
 export interface SsfResultOptions {
   /** Version av AlpinTiming, till Dataprocessingby. */
   appVersion?: string;
-  /** Resultatet är officiellt (Final="1"). GISSNING: exemplet från SSF Timing hade Final="0". */
-  final?: boolean;
 }
 
 export interface SsfResultFile {
@@ -74,8 +77,6 @@ const person = (ind: string, el: string, attrs = '') => [
   `${ind}<${el}${attrs}>`, `${ind}    <Lastname />`, `${ind}    <Firstname />`, `${ind}    <Nation />`, `${ind}</${el}>`,
 ];
 
-/** Portnummer ur en DSQ-orsak som "Port 12" eller "port 12, grensla". */
-const gateOf = (reason?: string) => /\bport\s*(\d+)/i.exec(reason ?? '')?.[1] ?? '';
 
 function ranked(row: ResultRow, winnerUs: number, f: number, runs: 1 | 2, ind: string): string[] {
   const i2 = ind + '    ', i3 = i2 + '    ';
@@ -96,16 +97,24 @@ function ranked(row: ResultRow, winnerUs: number, f: number, runs: 1 | 2, ind: s
   ];
 }
 
-function notRanked(row: ResultRow, ind: string): string[] {
-  const i2 = ind + '    ';
+function notRanked(row: ResultRow, byRun: Map<string, Ride>, runs: 1 | 2, ind: string): string[] {
+  const i2 = ind + '    ', i3 = i2 + '    ';
   const st = row.status ?? 'DNS';
+  const times: string[] = [];
+  for (const n of runs === 2 ? [1, 2] as const : [1] as const) {
+    const r = byRun.get(`${n}:${row.racer.id}`);
+    const s = effectiveStatus(r);
+    if (!r || s === null) continue; // åket inte åkt (t.ex. fick inte starta åk 2)
+    const us = s === 'OK' ? runTimeUs(r) : null;
+    times.push(s === 'OK' && us !== null ? `${i3}<Time Run="${n}" Status="OK">${ssfTime(us)}</Time>` : `${i3}<Time Run="${n}" Status="${s}">${s}</Time>`);
+  }
   return [
     `${ind}<AL_notranked Status="${st}">`,
     `${i2}<Run>${row.statusRun ?? 1}</Run>`,
     `${i2}<Bib>${row.racer.bib}</Bib>`,
     ...competitor(row.racer, i2),
-    tag('Gate', st === 'DSQ' ? gateOf(row.dsqReason) : '', i2),
-    tag('Reason', st === 'DSQ' ? row.dsqReason : '', i2),
+    ...(st === 'DSQ' && row.dsqReason ? [`${i2}<Gate>${esc(row.dsqReason)}</Gate>`] : []),
+    ...(times.length ? [`${i2}<AL_result>`, ...times, `${i2}</AL_result>`] : []),
     `${ind}</AL_notranked>`,
   ];
 }
@@ -117,6 +126,7 @@ export function ssfResultXml(setup: AlpineSetup, rides: readonly Ride[], opts: S
   const skipped: SsfResultFile['skipped'] = [];
   const out: string[] = ['<?xml version="1.0" encoding="utf-8"?>', '<SSFResults Version="1.0.8.0.1">', `    <Race Id="${esc(ta.raceId ?? '')}" />`];
   const list = setup.runs === 2 ? 'total' : 1;
+  const byRun = new Map(rides.map(r => [`${r.run}:${r.racerId}`, r]));
   for (const { cls, rows } of classResults(setup, rides, list)) {
     if (!rows.length) continue;
     if (cls.resultMode === 'unranked') { skipped.push({ cls: cls.name, reason: 'utan placering (U8), rapporteras inte' }); continue; }
@@ -124,13 +134,14 @@ export function ssfResultXml(setup: AlpineSetup, rides: readonly Ride[], opts: S
     const pending = rows.filter(r => r.status === null);
     if (pending.length) skipped.push({ cls: cls.name, reason: `${pending.length} åkare har inget resultat ännu och kom inte med` });
     const done = rows.filter(r => r.status === 'OK' && r.rank !== undefined);
-    const notDone = rows.filter(r => r.status !== null && r.status !== 'OK');
+    // Som i exemplet från SSF Timing: åket där det tog slut, sedan startnummer.
+    const notDone = rows.filter(r => r.status !== null && r.status !== 'OK').sort((a, b) => (a.statusRun ?? 1) - (b.statusRun ?? 1) || a.racer.bib - b.racer.bib);
     const winnerUs = done[0]?.timeUs ?? 0;
     const f = Number(cls.ta.fValue ?? '');
     const sex = cls.ta.sex ?? '';
     const I = '    ', I2 = I + I, I3 = I2 + I, I4 = I3 + I;
     out.push(
-      `${I}<Result Id="${esc(cls.ta.entryId)}" Final="${opts.final ? 1 : 0}">`,
+      `${I}<Result Id="${esc(cls.ta.entryId)}" Final="0">`,
       `${I2}<EntryClass Id="${esc(cls.ta.classId ?? '')}">${esc(cls.name)}</EntryClass>`,
       `${I2}<EntryDiscipline Id="0" Distance="">${esc(cls.ta.discipline ?? setup.discipline)}</EntryDiscipline>`,
       `${I2}<Raceheader Sector="AL" Sex="${esc(sex)}">`,
@@ -163,7 +174,7 @@ export function ssfResultXml(setup: AlpineSetup, rides: readonly Ride[], opts: S
       `${I4}<Runs>${setup.runs}</Runs>`,
       `${I3}</AL_raceinfo>`,
       ...(done.length ? [`${I3}<AL_classified>`, ...done.flatMap(r => ranked(r, winnerUs, f, setup.runs, I4)), `${I3}</AL_classified>`] : [`${I3}<AL_classified />`]),
-      ...(notDone.length ? [`${I3}<AL_notclassified>`, ...notDone.flatMap(r => notRanked(r, I4)), `${I3}</AL_notclassified>`] : [`${I3}<AL_notclassified />`]),
+      ...(notDone.length ? [`${I3}<AL_notclassified>`, ...notDone.flatMap(r => notRanked(r, byRun, setup.runs, I4)), `${I3}</AL_notclassified>`] : [`${I3}<AL_notclassified />`]),
       `${I2}</AL_race>`,
       `${I}</Result>`,
     );

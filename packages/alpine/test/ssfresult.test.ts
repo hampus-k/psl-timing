@@ -35,6 +35,8 @@ describe('resultatfil för SSF TA', () => {
     expect(racePoints(37.30 * S, 35.44 * S, 1190)).toBe('62.45');
     expect(racePoints(39.65 * S, 35.44 * S, 1190)).toBe('141.36');
     expect(racePoints(35.44 * S, 35.44 * S, 1190)).toBe('0.00');
+    expect(racePoints(41.26 * S, 40.76 * S, 1190)).toBe('14.60'); // avrundat, inte trunkerat (SSF Timing)
+    expect(racePoints(40.99 * S, 40.76 * S, 1190)).toBe('6.71');
   });
 
   it('bygger filen', () => {
@@ -54,8 +56,11 @@ describe('resultatfil för SSF TA', () => {
     expect([...x.matchAll(/<Totaltime>([^<]*)</g)].map(m => m[1])).toEqual(['0:35.44', '0:37.30', '0:37.45', '0:37.67', '0:39.65']);
     expect(x).toContain('<Competitor Id="IIDb">');
     expect(x).toContain('<Organization Id="8540">Nolby Alpina SK</Organization>');
-    expect(x).toMatch(/<AL_notranked Status="DNF">\s*<Run>1<\/Run>\s*<Bib>6<\/Bib>/);
-    expect(x).toMatch(/<AL_notranked Status="DSQ">\s*<Run>2<\/Run>\s*<Bib>7<\/Bib>[\s\S]*?<Gate>12<\/Gate>\s*<Reason>Port 12<\/Reason>/);
+    // Som i exemplet med DNF och DSQ från SSF Timing.
+    expect(x).toMatch(/<AL_notranked Status="DNF">\s*<Run>1<\/Run>\s*<Bib>6<\/Bib>\s*<Competitor>[\s\S]*?<\/Competitor>\s*<AL_result>\s*<Time Run="1" Status="DNF">DNF<\/Time>\s*<\/AL_result>\s*<\/AL_notranked>/);
+    expect(x).toMatch(/<AL_notranked Status="DSQ">\s*<Run>2<\/Run>\s*<Bib>7<\/Bib>\s*<Competitor>[\s\S]*?<\/Competitor>\s*<Gate>Port 12<\/Gate>\s*<AL_result>\s*<Time Run="1" Status="OK">0:25.00<\/Time>\s*<Time Run="2" Status="DSQ">DSQ<\/Time>\s*<\/AL_result>/);
+    expect(x).not.toContain('<Reason');
+    expect(x).not.toContain('Final="1"');
     expect(x).not.toContain('U8 Mix');
     expect(f.skipped).toEqual([{ cls: 'U8 Mix', reason: expect.stringMatching(/U8/) }]);
   });
