@@ -11,6 +11,10 @@
  * varje åkt åk: "0:26.06" (Status OK) eller statusen som text. Final är alltid "0"
  * (Hampus 2026-12-09).
  *
+ * Tredje exemplet (GS i ett åk med U8 "Mix 0-8"): klasserna i namnordning, även
+ * tomma klasser, tomt <Time Run="2"> i ett åk, U8 med Rank 0 och "OK" i stället
+ * för tider, DNS finns inte med, Gate = portnumret, felstavat <Forrunner Order="5">.
+ *
  * Racepoäng = F × (tid / vinnartid − 1), avrundat till hundradelar. Stämmer med
  * exemplet (F = 1190 i SG).
  */
@@ -80,8 +84,11 @@ const person = (ind: string, el: string, attrs = '') => [
 
 function ranked(row: ResultRow, winnerUs: number, f: number, runs: 1 | 2, ind: string): string[] {
   const i2 = ind + '    ', i3 = i2 + '    ';
-  const times = [`${i3}<Time Run="1" Status="OK">${ssfTime(row.run1Us!)}</Time>`];
-  if (runs === 2) times.push(`${i3}<Time Run="2" Status="OK">${ssfTime(row.run2Us!)}</Time>`);
+  const times = [
+    `${i3}<Time Run="1" Status="OK">${ssfTime(row.run1Us!)}</Time>`,
+    // Tävling i ett åk: SSF Timing skriver ändå ett tomt åk 2.
+    runs === 2 ? `${i3}<Time Run="2" Status="OK">${ssfTime(row.run2Us!)}</Time>` : `${i3}<Time Run="2" Status="OK" />`,
+  ];
   return [
     `${ind}<AL_ranked Status="QLF">`,
     `${i2}<Rank>${row.rank}</Rank>`,
@@ -95,6 +102,36 @@ function ranked(row: ResultRow, winnerUs: number, f: number, runs: 1 | 2, ind: s
     `${i2}</AL_result>`,
     `${ind}</AL_ranked>`,
   ];
+}
+
+/**
+ * Klass utan placering (U8, tredje exemplet "Mix 0-8"): Rank 0, tiderna ersatta
+ * med "OK", ingen Difference. SSF Timing räknar racepoäng mot den första i
+ * listan (därav negativa värden); vi gör likadant med listans ordning.
+ */
+function unrankedOk(row: ResultRow, firstUs: number, f: number, ind: string): string[] {
+  const i2 = ind + '    ', i3 = i2 + '    ';
+  return [
+    `${ind}<AL_ranked Status="QLF">`,
+    `${i2}<Rank>0</Rank>`,
+    `${i2}<Bib>${row.racer.bib}</Bib>`,
+    ...competitor(row.racer, i2),
+    `${i2}<AL_result>`,
+    `${i3}<Time Run="1" Status="OK">OK</Time>`,
+    `${i3}<Time Run="2" Status="OK">OK</Time>`,
+    `${i3}<Totaltime>OK</Totaltime>`,
+    tag('Racepoints', row.timeUs != null ? racePointsSigned(row.timeUs, firstUs, f) : '', i3),
+    `${i3}<Difference />`,
+    `${i2}</AL_result>`,
+    `${ind}</AL_ranked>`,
+  ];
+}
+
+/** Som racePoints men tillåter negativa värden (U8 mot första i listan). */
+function racePointsSigned(timeUs: number, refUs: number, f: number): string {
+  if (!(f > 0) || refUs <= 0) return '';
+  const p = f * (Math.floor(timeUs / 10_000) / Math.floor(refUs / 10_000) - 1);
+  return (Math.round(p * 100 + (p >= 0 ? 1e-9 : -1e-9)) / 100).toFixed(2);
 }
 
 function notRanked(row: ResultRow, byRun: Map<string, Ride>, runs: 1 | 2, ind: string): string[] {
@@ -127,15 +164,21 @@ export function ssfResultXml(setup: AlpineSetup, rides: readonly Ride[], opts: S
   const out: string[] = ['<?xml version="1.0" encoding="utf-8"?>', '<SSFResults Version="1.0.8.0.1">', `    <Race Id="${esc(ta.raceId ?? '')}" />`];
   const list = setup.runs === 2 ? 'total' : 1;
   const byRun = new Map(rides.map(r => [`${r.run}:${r.racerId}`, r]));
-  for (const { cls, rows } of classResults(setup, rides, list)) {
-    if (!rows.length) continue;
-    if (cls.resultMode === 'unranked') { skipped.push({ cls: cls.name, reason: 'utan placering (U8), rapporteras inte' }); continue; }
-    if (!cls.ta?.entryId) { skipped.push({ cls: cls.name, reason: 'saknar anmälans id i SSF TA (läs in XML-anmälningsfilen)' }); continue; }
+  // Klasserna i namnordning, som SSF Timing ("D 11-12" … "D 9-10", "H …", "Mix 0-8").
+  const classes = classResults(setup, rides, list).sort((a, b) => (a.cls.name < b.cls.name ? -1 : a.cls.name > b.cls.name ? 1 : 0));
+  for (const { cls, rows } of classes) {
+    if (!cls.ta?.entryId) {
+      if (rows.length) skipped.push({ cls: cls.name, reason: 'saknar anmälans id i SSF TA (läs in XML-anmälningsfilen)' });
+      continue;
+    }
+    // Klass utan åkare kommer ändå med (tom), som i SSF Timings export.
+    const unranked = cls.resultMode === 'unranked';
     const pending = rows.filter(r => r.status === null);
     if (pending.length) skipped.push({ cls: cls.name, reason: `${pending.length} åkare har inget resultat ännu och kom inte med` });
-    const done = rows.filter(r => r.status === 'OK' && r.rank !== undefined);
-    // Som i exemplet från SSF Timing: åket där det tog slut, sedan startnummer.
-    const notDone = rows.filter(r => r.status !== null && r.status !== 'OK').sort((a, b) => (a.statusRun ?? 1) - (b.statusRun ?? 1) || a.racer.bib - b.racer.bib);
+    const done = rows.filter(r => r.status === 'OK' && (unranked || r.rank !== undefined));
+    // Som i exemplen från SSF Timing: åket där det tog slut, sedan startnummer.
+    // DNS (startade inte) finns inte med i SSF Timings export.
+    const notDone = rows.filter(r => r.status !== null && r.status !== 'OK' && r.status !== 'DNS').sort((a, b) => (a.statusRun ?? 1) - (b.statusRun ?? 1) || a.racer.bib - b.racer.bib);
     const winnerUs = done[0]?.timeUs ?? 0;
     const f = Number(cls.ta.fValue ?? '');
     const sex = cls.ta.sex ?? '';
@@ -163,6 +206,8 @@ export function ssfResultXml(setup: AlpineSetup, rides: readonly Ride[], opts: S
       ...['Homologation', 'Starttime', 'Gates', 'Turninggates', 'Startelev', 'Finishelev', 'Length'].map(t => `${I4}<${t} />`),
       ...person(I4, 'Coursetter'),
       ...[1, 2, 3, 4, 5].flatMap(n => person(I4, 'Forerunner', ` Order="${n}"`)),
+      // Felstavat dubblett-element som finns i alla SSF Timings exporter.
+      ...person(I4, 'Forrunner', ' Order="5"'),
       `${I3}</Course>`,
       `${I3}<AL_raceinfo>`,
       ...['Snow', 'Weather', 'Temperatureatstart', 'Temperatureatfinish', 'Timingby'].map(t => `${I4}<${t} />`),
@@ -173,7 +218,7 @@ export function ssfResultXml(setup: AlpineSetup, rides: readonly Ride[], opts: S
       tag('Fvalue', cls.ta.fValue, I4),
       `${I4}<Runs>${setup.runs}</Runs>`,
       `${I3}</AL_raceinfo>`,
-      ...(done.length ? [`${I3}<AL_classified>`, ...done.flatMap(r => ranked(r, winnerUs, f, setup.runs, I4)), `${I3}</AL_classified>`] : [`${I3}<AL_classified />`]),
+      ...(done.length ? [`${I3}<AL_classified>`, ...done.flatMap(r => unranked ? unrankedOk(r, done[0]!.timeUs ?? 0, f, I4) : ranked(r, winnerUs, f, setup.runs, I4)), `${I3}</AL_classified>`] : [`${I3}<AL_classified />`]),
       ...(notDone.length ? [`${I3}<AL_notclassified>`, ...notDone.flatMap(r => notRanked(r, byRun, setup.runs, I4)), `${I3}</AL_notclassified>`] : [`${I3}<AL_notclassified />`]),
       `${I2}</AL_race>`,
       `${I}</Result>`,
