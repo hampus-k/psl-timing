@@ -5,7 +5,7 @@
  * Impulser från klockan loggas som händelser, precis som operatörens knapptryck.
  * Det gör att en omstart av servern återskapar exakt samma läge, även mitt i ett åk.
  */
-import type { Racer, Status } from '@psl/core';
+import type { Racer, Status, TaClass, TaEvent } from '@psl/core';
 import type { AlpineAction, AlpineChannels, AlpineSetup, ListKind, RunNo } from '@psl/alpine';
 import type { ClassRanking, Lane, PlanConfig, RankRule } from '@psl/psl';
 
@@ -46,6 +46,8 @@ export interface ClassSetup {
   id: string;
   name: string;
   racers: Racer[];
+  /** Klassen i SSF TA, från anmälningsfilen (för en framtida resultatfil). */
+  ta?: TaClass;
 }
 
 export type CompetitionEvent =
@@ -61,6 +63,8 @@ export type CompetitionEvent =
       racers?: Racer[];
       /** Ny tävling även om den gamla har börjat (historiken finns kvar i loggen). */
       fresh?: boolean;
+      /** Tävlingen i SSF TA, från anmälningsfilen (för en framtida resultatfil). */
+      ta?: TaEvent;
     }
   | { t: 'channels'; channels: ChannelMap }
   /** Tidsschemat: första start, startintervall, pauser. Behålls vid återgång, som kanalerna. */

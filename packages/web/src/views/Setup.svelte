@@ -5,7 +5,8 @@
   import type { ClassSetup } from '@psl/server';
   import type { Connection } from '../lib/conn.svelte';
   import { importFile, parseRunTime } from '../lib/import';
-  import { applyEntryFile, classFor, importEntryFile, matchEntries, type TaEntry } from '../lib/entryfile';
+  import RacerInfo from '../components/RacerInfo.svelte';
+  import { applyEntryFile, classFor, importEntryFile, matchEntries, withTa, type TaEntry, type TaFile } from '../lib/entryfile';
   import { classesInSeveralFiles, manualEntry, sharedNumbers, startlistToEntries, type ManualInput } from '../lib/roster';
   import { heatName } from '../lib/classes';
   import ClassOrder from '../components/ClassOrder.svelte';
@@ -24,7 +25,7 @@
   let files = $state<{ prefix: string; name: string; kind: 'sl' | 'startlist'; count: number }[]>([]);
   let entries = $state<SlEntry[]>([]);
   /** Anmälningsfilen från SSF TA. Bara de som står i den får köra parallellen. */
-  let taFile = $state<{ name: string; entries: TaEntry[] } | null>(null);
+  let taFile = $state<{ name: string; entries: TaEntry[]; event?: TaFile['event'] } | null>(null);
   /** Adminens egna val i matchningen: anmälans nyckel → åkarens id, null = finns inte i resultatlistan. */
   let taChoices = $state<Record<string, string | null>>({});
   const taResult = $derived(taFile ? matchEntries(entries, taFile.entries, taChoices) : null);
@@ -101,7 +102,7 @@
     done = '';
     try {
       const r = await importEntryFile(f);
-      taFile = { name: f.name, entries: r.entries };
+      taFile = { name: f.name, entries: r.entries, ...(r.event ? { event: r.event } : {}) };
       taChoices = {};
       entries = applyEntryFile(entries, matchEntries(entries, r.entries));
       warnings = r.warnings.map(w => `${f.name}: ${w}`);
@@ -118,11 +119,17 @@
   /** Para ihop en anmäld med en viss åkare i resultatlistan. */
   function chooseTa(key: string, id: string) { taChoices = { ...taChoices, [key]: id }; patch(id, e => ({ ...e, psl: true })); }
   function addFromTa(t: TaEntry) {
-    const e = manualEntry(`m${++manSeq}-${Date.now().toString(36)}`, { firstName: t.firstName, lastName: t.lastName, club: t.club, className: classFor(t, entryClasses) });
+    const e = withTa(manualEntry(`m${++manSeq}-${Date.now().toString(36)}`, { firstName: t.firstName, lastName: t.lastName, club: t.club, className: classFor(t, entryClasses) }), $state.snapshot(t) as TaEntry);
     entries = [...entries, e];
     taChoices = { ...taChoices, [t.key]: e.id };
   }
   const entryById = $derived(new Map(entries.map(e => [e.id, e])));
+  /** Åkaren vars alla uppgifter visas (klick på namnet). */
+  let infoId = $state('');
+  const entryExtra = (e: SlEntry): [string, string][] => [
+    ['Startnummer i SL-filen', e.manual ? '' : String(e.slBib ?? e.bib)], ['Från fil', e.source ?? (e.manual ? 'För hand' : '')],
+    ['Anmäld PSL', e.psl ? 'Ja' : 'Nej'], ...(e.struck ? [['Status', 'Struken'] as [string, string]] : []),
+  ];
   const who = (id: string) => { const e = entryById.get(id); return e ? `${e.firstName} ${e.lastName}, ${e.club}, ${e.className}${e.manual ? '' : ` (startnr ${e.bib})`}` : id; };
 
   function removeFile(prefix: string) {
@@ -163,7 +170,19 @@
     const best: Record<string, number | null> = {};
     for (const r of c.ranked) if (r.prequal) best[r.id] = parseRunTime(prequalText[r.id]) ?? null;
     const final = applyPrequal(c, best);
-    return { id: c.className, name: c.className, racers: final.map(r => ({ id: r.id, bib: r.bib, rank: r.rank, firstName: r.firstName, lastName: r.lastName, club: r.club })) };
+    // SSF TA:s uppgifter om åkaren och klassen följer med in i tävlingen (för en framtida resultatfil).
+    const src = new Map(entries.map(e => [e.id, e]));
+    const taClass = final.map(r => src.get(r.id)?.taClass).find(Boolean);
+    return {
+      id: c.className, name: c.className, ...(taClass ? { ta: taClass } : {}),
+      racers: final.map(r => {
+        const e = src.get(r.id);
+        return {
+          id: r.id, bib: r.bib, rank: r.rank, firstName: r.firstName, lastName: r.lastName, club: r.club,
+          ...(e?.personId ? { personId: e.personId } : {}), ...(e?.born ? { born: e.born } : {}), ...(e?.ta ? { ta: e.ta } : {}),
+        };
+      }),
+    };
   }));
   const tooFew = $derived(rankings.filter(c => c.ranked.length < 2 && c.ranked.length + c.excluded.length > 0 && c.ranked.length > 0).map(c => `${c.className}: bara en åkare, ingen stege.`));
 
@@ -266,6 +285,7 @@
         classes: $state.snapshot(classSetups), order: $state.snapshot(order),
         rankingPrint: { rule, rankings: $state.snapshot(rankingsInOrder) as ClassRanking[], prequalText: $state.snapshot(prequalText) },
         ...(started ? { fresh: true } : {}),
+        ...(taFile?.event ? { ta: $state.snapshot(taFile.event) } : {}),
       });
       fresh = false;
       done = `Klart: ${ladders.length === 1 ? 'stegen' : `${ladders.length} stegar`} med ${ladders.reduce((n, l) => n + Object.keys(l.bracket.racers).length, 0)} åkare, ${schedule.length} heat.`;
@@ -391,11 +411,12 @@
                     <td><input type="checkbox" checked={e.psl} onchange={() => togglePsl(e.id)} aria-label="{e.firstName} {e.lastName} anmäld till PSL" /></td>
                     <td><input type="checkbox" checked={e.struck ?? false} onchange={() => toggleStruck(e.id)} aria-label="{e.firstName} {e.lastName} struken" /></td>
                     <td class="tabular">{e.manual ? '–' : e.bib}</td>
-                    <td>{e.firstName} {e.lastName}</td><td>{e.club}</td>
+                    <td><button class="linkish" aria-expanded={infoId === e.id} title="Visa alla uppgifter" onclick={() => (infoId = infoId === e.id ? '' : e.id)}>{e.firstName} {e.lastName}</button></td><td>{e.club}</td>
                     <td class="tabular">{runText(e, e.run1)}</td>
                     <td class="tabular">{runText(e, e.run2)}</td>
                     <td>{#if e.manual}<span class="tag">För hand</span> <button class="link" onclick={() => removeEntry(e.id)}>Ta bort</button>{:else}<span class="tag">{e.source}</span>{/if}</td>
                   </tr>
+                  {#if infoId === e.id}<tr class="inforow"><td colspan="8"><RacerInfo racer={{ ...e, bib: 0 }} className={e.className} cls={e.taClass} extra={entryExtra(e)} /></td></tr>{/if}
                 {/each}
               </tbody>
             </table>
@@ -433,7 +454,7 @@
                   <tr class:pq={r.prequal}>
                     <td class="tabular">{r.rank}</td>
                     <td><input type="checkbox" checked={r.psl} onchange={() => togglePsl(r.id)} aria-label="{r.firstName} {r.lastName} kör PSL" /></td>
-                    <td class="tabular"><strong>{r.bib || '–'}</strong></td><td class="tabular">{r.slBib ?? '–'}</td><td>{r.firstName} {r.lastName}{#if r.manual} <span class="tag">för hand</span>{/if}</td><td>{r.club}</td>
+                    <td class="tabular"><strong>{r.bib || '–'}</strong></td><td class="tabular">{r.slBib ?? '–'}</td><td><button class="linkish" aria-expanded={infoId === r.id} title="Visa alla uppgifter" onclick={() => (infoId = infoId === r.id ? '' : r.id)}>{r.firstName} {r.lastName}</button>{#if r.manual} <span class="tag">för hand</span>{/if}</td><td>{r.club}</td>
                     {#if rule === 'msr'}
                       <td class="tabular">{runText(r, r.run1)}</td>
                       <td class="tabular">{runText(r, r.run2)}</td>
@@ -441,6 +462,7 @@
                     <td>{r.basis}</td>
                     {#if c.prequalSlots}<td>{#if r.prequal}<input class="pqin" bind:value={prequalText[r.id]} placeholder="ss,hh" inputmode="decimal" />{/if}</td>{/if}
                   </tr>
+                  {#if infoId === r.id}{@const src = entryById.get(r.id) ?? r}<tr class="inforow"><td colspan={7 + (rule === 'msr' ? 2 : 0) + (c.prequalSlots ? 1 : 0)}><RacerInfo racer={{ ...src, bib: r.bib }} className={c.className} cls={src.taClass} extra={[...entryExtra(src), ['Rank', String(r.rank)], ['Grund', r.basis]]} /></td></tr>{/if}
                 {/each}
                 {#each c.excluded as x (x.entry.id)}
                   <tr class="out">
@@ -555,4 +577,6 @@
   .ok { color: var(--green); font-weight: 600; }
   .check { flex-direction: row; align-items: center; font-weight: 400; }
   .check input { min-height: 0; width: 20px; height: 20px; }
+  .linkish { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; }
+  .inforow td { padding-top: 0; }
 </style>

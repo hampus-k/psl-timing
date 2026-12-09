@@ -170,8 +170,23 @@ function checkAlpineChannels(ch: AlpineChannels): AlpineChannels {
  * placering (U8) tas bort. Operatörerna får hela läget.
  */
 export function publicSnapshot(s: Snapshot): Snapshot {
-  if (!s.alpine) return s;
-  return { ...s, alpine: { ...s.alpine, rides: hideUnrankedTimes(s.alpine.setup, s.alpine.rides), unpaired: [] } };
+  const out = s.alpine ? { ...s, alpine: { ...s.alpine, rides: hideUnrankedTimes(s.alpine.setup, s.alpine.rides), unpaired: [] } } : s;
+  return withoutPersonal(out);
+}
+
+/**
+ * Uppgifter från SSF TA som inte ska ut till läsare utan inloggning: IdrottsID,
+ * födelsedatum och övriga TA-uppgifter (personuppgifter om barn). Operatören får allt.
+ */
+const PERSONAL = new Set(['personId', 'born', 'ta', 'taClass']);
+export function withoutPersonal<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(withoutPersonal) as T;
+  if (v && typeof v === 'object') {
+    const o: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v)) if (!PERSONAL.has(k)) o[k] = withoutPersonal(x);
+    return o as T;
+  }
+  return v;
 }
 
 /** Identitet för en impuls: unik per klocka och löpnummer. */

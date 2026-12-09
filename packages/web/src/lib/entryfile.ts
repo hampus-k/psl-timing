@@ -379,8 +379,23 @@ export function matchEntries(entries: readonly SlEntry[], ta: readonly TaEntry[]
  * matchats mot anmälningsfilen. Handinlagda åkare lämnas som de är.
  */
 export function applyEntryFile(entries: readonly SlEntry[], result: TaMatchResult): SlEntry[] {
-  const inFile = new Set(result.matched.map(m => m.entryId));
-  return entries.map(e => (e.manual ? e : { ...e, psl: inFile.has(e.id) }));
+  const taOf = new Map(result.matched.map(m => [m.entryId, m.ta]));
+  return entries.map(e => {
+    const t = taOf.get(e.id);
+    const out = e.manual ? e : { ...e, psl: !!t };
+    return t ? withTa(out, t) : out;
+  });
+}
+
+/** Lägg SSF TA:s uppgifter om åkaren på posten i listan (IdrottsID, födelsedatum m.m.). */
+export function withTa(e: SlEntry, t: TaEntry): SlEntry {
+  return {
+    ...e,
+    ...(t.personId && !e.personId ? { personId: t.personId } : {}),
+    ...(t.born ? { born: t.born } : {}),
+    ...(t.ta ? { ta: t.ta } : {}),
+    ...(t.taClass ? { taClass: t.taClass } : {}),
+  };
 }
 
 /** Klassen i resultatlistan som motsvarar anmälans klass ("D13-14" ≈ "D 13-14"), annars anmälans. */

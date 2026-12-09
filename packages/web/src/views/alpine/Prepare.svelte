@@ -5,6 +5,7 @@
   import { importEntryFile, type TaEntry, type TaFile } from '../../lib/entryfile';
   import { disciplineOf, fromEntries, fullName } from '../../lib/alpine';
   import { openInfo } from '../../lib/meta';
+  import RacerInfo from '../../components/RacerInfo.svelte';
 
   let { conn }: { conn: Connection } = $props();
   const a = $derived(conn.state?.alpine ?? null);
@@ -81,6 +82,8 @@
 
   // ── Åkare ──
   let filter = $state('');
+  /** Åkaren vars alla uppgifter visas (klick på namnet). */
+  let infoId = $state('');
   const classOrder = $derived(new Map((draft?.classes ?? []).map((c, i) => [c.id, i])));
   const shown = $derived((draft?.racers ?? [])
     .filter(r => !filter || `${r.bib} ${fullName(r)} ${r.club}`.toLowerCase().includes(filter.toLowerCase()))
@@ -157,6 +160,22 @@
           <label class="check"><input type="checkbox" checked={draft.dnfRun2} disabled={started} onchange={e => edit(d => (d.dnfRun2 = e.currentTarget.checked))} /> DNF och DSQ i åk 1 får åka åk 2</label>
         {/if}
       </div>
+      {#if draft.ta}
+        {@const t = draft.ta}
+        <details class="tainfo">
+          <summary>Uppgifter från SSF TA</summary>
+          <dl>
+            {#each ([
+              ['Tävling (race)', [t.raceName, t.raceId ? `id ${t.raceId}` : ''].filter(Boolean).join(', ')],
+              ['Tävlingsdag', t.raceDate],
+              ['Evenemang', [t.eventName, t.eventId ? `id ${t.eventId}` : ''].filter(Boolean).join(', ')],
+              ['Arrangör', [t.organizer, t.organizerId ? `id ${t.organizerId}` : ''].filter(Boolean).join(', ')],
+              ['Plats', t.place], ['Säsong', t.season], ['Typ', t.eventType], ['Omfattning', t.geographicalScope],
+              ['Gren', t.sector], ['Webbplats', t.website], ['Filformat', t.version ? `SSFEntry ${t.version}` : ''],
+            ] as [string, string | undefined][]).filter(([, v]) => v) as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}
+          </dl>
+        </details>
+      {/if}
     </section>
 
     <section class="card">
@@ -264,10 +283,11 @@
           <thead><tr><th>Startnr</th><th>Namn</th><th>Klubb</th><th>Klass</th><th></th></tr></thead>
           <tbody>
             {#each shown as r (r.id)}
+              {@const cls = draft.classes.find(c => c.id === r.classId)}
               <tr class:struck={r.struck}>
                 <td><input class="bib" type="number" min="0" value={r.bib || ''} disabled={started} onchange={e => setBib(r.id, e.currentTarget.value)} aria-label="Startnummer" /></td>
-                <td>{fullName(r)}</td><td>{r.club}</td>
-                <td>{draft.classes.find(c => c.id === r.classId)?.name ?? '?'}</td>
+                <td><button class="linkish" aria-expanded={infoId === r.id} title="Visa alla uppgifter" onclick={() => (infoId = infoId === r.id ? '' : r.id)}>{fullName(r)}</button></td><td>{r.club}</td>
+                <td>{cls?.name ?? '?'}</td>
                 <td class="acts">{#if !started}
                   {#if r.bib}
                     {#if r.struck}<span class="tagx">Struken</span> <button class="btn small" onclick={() => strike(r.id, false)}>Ångra</button>
@@ -275,6 +295,9 @@
                   {:else}<button class="btn small" onclick={() => removeRacer(r.id)}>Ta bort</button>{/if}
                 {:else if r.struck}<span class="tagx">Struken</span>{/if}</td>
               </tr>
+              {#if infoId === r.id}
+                <tr class="inforow"><td colspan="5"><RacerInfo racer={r} className={cls?.name ?? ''} cls={cls?.ta} extra={r.struck ? [['Status', 'Struken']] : []} /></td></tr>
+              {/if}
             {:else}
               <tr><td colspan="5" class="muted">Inga åkare.</td></tr>
             {/each}
@@ -332,4 +355,10 @@
   .ok { color: var(--green); font-weight: 600; }
   .ask { margin-top: 8px; padding: 10px 12px; background: var(--warn-bg); border: 1px solid var(--warn); border-radius: 8px; }
   .mt { margin-top: 14px; }
+  .linkish { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; }
+  .inforow td { padding-top: 0; }
+  .tainfo { margin-top: 10px; }
+  .tainfo dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 8px 0 0; }
+  .tainfo dt { color: var(--muted); }
+  .tainfo dd { margin: 0; }
 </style>

@@ -122,6 +122,9 @@ describe('Alpin tävling på servern', () => {
     app.dispatch(time(1, 100)); app.dispatch(time(4, 130)); // U8 (startnummer 1)
     app.dispatch(time(9, 140)); // okänd kanal → oparad
     const pub = publicSnapshot(app.comp.snapshot()).alpine!;
+    // Personuppgifter från SSF TA går inte ut till läsare utan inloggning.
+    expect(JSON.stringify(pub)).not.toMatch(/personId|IID1|organizationId|"ta"/);
+    expect(app.comp.snapshot().alpine!.setup.racers.find(r => r.id === 'b')!.personId).toBe('IID1');
     const a = pub.rides.find(r => r.racerId === 'a')!;
     expect(a.finishUs).toBeUndefined();
     expect(a.hidden).toBe(true);

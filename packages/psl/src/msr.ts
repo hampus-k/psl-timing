@@ -20,6 +20,7 @@
  */
 import { ladderSizeFor } from './bracket.js';
 import { formatSeconds } from '@psl/core';
+import type { TaClass, TaPerson } from '@psl/core';
 
 export type SlStatus = 'OK' | 'DNF' | 'DSQ' | 'DNS' | 'DNQ';
 
@@ -48,6 +49,10 @@ export interface SlEntry {
   psl: boolean;
   /** Struken före start (t.ex. sjuk eller skadad). Räknas inte med i rankingen. */
   struck?: boolean;
+  /** Från SSF TA:s anmälningsfil (för en framtida resultatfil). */
+  born?: string;
+  ta?: TaPerson;
+  taClass?: TaClass;
 }
 
 export type RankBasis = 'åk 1' | 'åk 2' | 'lottning' | 'startnummer';

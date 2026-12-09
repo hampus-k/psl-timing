@@ -175,6 +175,13 @@ describe('SSF TA:s XML-anmälningsfil', () => {
     expect(racers[0]).toMatchObject({ id: 'IID1000001', personId: 'IID1000001', born: '2013-06-11', ta: { organizationId: '8540', nation: 'SWE' } });
   });
 
+  it('PSL: TA-uppgifterna följer med till posten i resultatlistan', async () => {
+    const r = await importEntryFile(new File([xml()], 'a.xml'), { allDisciplines: true });
+    const list = [sl('1', 'Åsa', 'Ek', 'Nolby Alpina SK', 'D 13-14', { psl: false })];
+    const out = applyEntryFile(list, matchEntries(list, r.entries));
+    expect(out[0]).toMatchObject({ psl: true, personId: 'IID1000001', born: '2013-06-11', ta: { organizationId: '8540' }, taClass: { classId: '359' } });
+  });
+
   it('läser XML i SSFEntry-zippen', async () => {
     const { zipSync } = await import('fflate');
     const zip = zipSync({ 'SSFEntry_3_20260209.xml': new Uint8Array(xml()) });

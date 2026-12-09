@@ -197,8 +197,13 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
   app.onChange(() => {
     const full = app.comp.snapshot();
     const fullMsg = JSON.stringify({ type: 'state', state: full });
-    const pubMsg = full.alpine ? JSON.stringify({ type: 'state', state: publicSnapshot(full) }) : fullMsg;
-    for (const c of clients) if (c.ws.readyState === c.ws.OPEN && c.role !== 'station') c.ws.send(c.role === 'operator' ? fullMsg : pubMsg);
+    // Läsare utan inloggning får läget utan personuppgifter (och utan U8-tider); byggs bara om någon sådan är ansluten.
+    let pubMsg: string | null = null;
+    for (const c of clients) {
+      if (c.ws.readyState !== c.ws.OPEN || c.role === 'station') continue;
+      if (c.role === 'operator') c.ws.send(fullMsg);
+      else c.ws.send(pubMsg ??= JSON.stringify({ type: 'state', state: publicSnapshot(full) }));
+    }
   });
   opt.library?.onChange(() => {
     broadcast({ type: 'library', view: opt.library!.view() });

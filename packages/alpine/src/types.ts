@@ -4,7 +4,8 @@
  *
  * Alla tider är heltal i µs, som i resten av AlpinTiming.
  */
-import type { Racer, RacerId } from '@psl/core';
+import type { Racer, RacerId, TaClass, TaEvent } from '@psl/core';
+export type { TaClass, TaEvent, TaPerson } from '@psl/core';
 
 export type Discipline = 'SL' | 'GS' | 'SG' | 'DH';
 
@@ -19,62 +20,6 @@ export type RunNo = 1 | 2;
  */
 export type ResultMode = 'ranked' | 'unranked';
 
-// ---------------------------------------------------------------------------
-// Uppgifter från SSF TA (anmälningsfilen i XML, SSFEntry 1.4.0). Sparas oförändrade
-// så att en resultatfil för uppladdning till SSF TA kan byggas senare
-// (Hampus 2026-12-09). Alla fält är valfria: Excel-exporten har färre.
-
-/** Tävlingen (EventHeader + RaceHeader). */
-export interface TaEvent {
-  /** SSFEntry-versionen filen följde, t.ex. "1.4.0". */
-  version?: string;
-  eventId?: string;
-  eventName?: string;
-  /** Gren, "AL" för alpint. */
-  sector?: string;
-  season?: string;
-  seasonCode?: string;
-  geographicalScope?: string;
-  eventType?: string;
-  place?: string;
-  website?: string;
-  organizerId?: string;
-  organizer?: string;
-  raceId?: string;
-  raceName?: string;
-  raceDate?: string;
-}
-
-/** Klassen i SSF TA (Entry med Class, Discipline, RaceCategory). */
-export interface TaClass {
-  entryId?: string;
-  classId?: string;
-  fromAge?: string;
-  toAge?: string;
-  /** Kön för klassen: "L" (dam), "M" (herr) eller tomt för mix. */
-  sex?: string;
-  disciplineId?: string;
-  disciplineCode?: string;
-  discipline?: string;
-  raceCategoryCode?: string;
-  raceCategory?: string;
-}
-
-/** Åkaren i SSF TA (SingleEntry/Person), utöver IdrottsID och födelsedatum. */
-export interface TaPerson {
-  sex?: string;
-  nation?: string;
-  organizationId?: string;
-  districtId?: string;
-  district?: string;
-  createDate?: string;
-  modifyDate?: string;
-  /** FIS-kod och namn hos FIS, om åkaren har det (finns i PSL-filen från MSR). */
-  fisCode?: string;
-  fisFirstname?: string;
-  fisLastname?: string;
-}
-
 export interface AlpineClass {
   id: string;
   name: string;
@@ -87,14 +32,8 @@ export interface AlpineClass {
 
 export interface AlpineRacer extends Racer {
   classId: string;
-  /** IdrottsID från SSF TA. */
-  personId?: string;
-  /** Födelsedatum eller -år, som i anmälningsfilen. */
-  born?: string;
   /** Struken före start (efter lottningen): behåller numret men startar inte och står inte i resultatet. */
   struck?: boolean;
-  /** Från SSF TA:s anmälningsfil. */
-  ta?: TaPerson;
 }
 
 /** Startordning i åk 2 (§ 621.4). */
