@@ -136,6 +136,7 @@
       <div class="foreband" role="status">
         <strong>FÖRÅK PÅ</strong>
         <span>Varje startimpuls blir en föråkare. Nästa start: <strong>{nextForerunner}</strong>. Startkön väntar.</span>
+        <span class="forelocks">{@render lockBtn('start')}{@render lockBtn('finish')}</span>
         <button class="btn" onclick={() => send({ a: 'forerunnerMode', on: false })}>Slå av föråk</button>
       </div>
     {/if}
@@ -186,11 +187,12 @@
 
     <div class="cols">
       {@render unpairedCol('start')}
-      <section class="col" class:waiting={a.forerunnerMode}>
+      <section class="col">
         <div class="chead"><h2>Startkö</h2><span class="hbtns">{@render lockBtn('start')}</span></div>
         {#if a.locked.start}<div class="lockednote">Startgrinden är spärrad. Startimpulser blir oparade och åkaren står kvar.</div>{/if}
         <p class="muted small">Nästa startimpuls går till den översta.</p>
-        <ol class="list">
+        <!-- Bara kön tonas ner i föråksläget; spärrknappen ska gå att nå (Hampus 2026-12-09). -->
+        <ol class="list" class:waiting={a.forerunnerMode}>
           {#each showAll ? a.queue : a.queue.slice(0, 12) as id, i (id)}
             <li class="q" class:first={i === 0} in:slideIn={{ key: id }} out:slideOut={{ key: id }} animate:flip={{ duration: 250 }} class:dragging={dragId === id} class:over={overIdx === i && dragId !== id}
               class:below={overIdx === i && dragFrom < i}
@@ -312,7 +314,9 @@
   @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(91, 33, 182, .5); } 50% { box-shadow: 0 0 0 8px rgba(91, 33, 182, 0); } }
   @media (prefers-reduced-motion: reduce) { .foreband { animation: none; } }
   .foreon { border: 2px solid #5b21b6; color: #5b21b6; }
-  .col.waiting { opacity: .45; }
+  .list.waiting { opacity: .45; }
+  .forelocks { display: flex; gap: 6px; margin-left: auto; }
+  .forelocks + .btn { margin-left: 0; }
   .hbtns { display: flex; gap: 6px; }
   .chead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .lock.on { background: var(--red); color: #fff; border-color: var(--red); }
