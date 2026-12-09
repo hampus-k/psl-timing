@@ -96,8 +96,10 @@
     if (await send({ a: 'assign', impulseId: pairFor, racerId: pairRacer, pos })) pairFor = null;
   }
 
-  const unpStart = $derived((a?.unpaired ?? []).filter(u => u.channel === a?.channels.start));
-  const unpFinish = $derived((a?.unpaired ?? []).filter(u => u.channel !== a?.channels.start));
+  // Senaste tiden överst (Hampus 2026-12-09).
+  const newestFirst = <T extends { stampUs: number }>(l: T[]) => l.slice().sort((x, y) => y.stampUs - x.stampUs);
+  const unpStart = $derived(newestFirst((a?.unpaired ?? []).filter(u => u.channel === a?.channels.start)));
+  const unpFinish = $derived(newestFirst((a?.unpaired ?? []).filter(u => u.channel !== a?.channels.start)));
   const nextForerunner = $derived.by(() => {
     const used = new Set((a?.rides ?? []).filter(r => r.run === run && isForerunner(r.racerId)).map(r => r.racerId));
     let n = 0;
