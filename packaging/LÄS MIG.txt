@@ -44,3 +44,12 @@ den här datorn bara klockan och skylten:
 4. Välj klocka, port och skylt på webbplatsen under Klocka och skylt.
 Tiderna sparas först på den här datorn och skickas sedan. Går internet
 ner skickas de när det är tillbaka; inget försvinner.
+
+Klocksimulator (för att öva utan klocka)
+----------------------------------------
+"Starta klocksimulator alpint.cmd" och "Starta klocksimulator PSL.cmd" startar
+en låtsasklocka som skickar tider till AlpinTiming eller tidtagarstationen på
+den här datorn. Starta AlpinTiming (eller tidtagarstationen) först och välj
+"Ingen klocka" under Klocka och skylt. Skriptet frågar efter reglerna, t.ex.
+tid mellan starter och åktid ("8" eller "6-10" = slumpat mellan); tryck Enter
+för förvalet. Stäng fönstret för att stoppa simulatorn.

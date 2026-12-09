@@ -203,7 +203,7 @@ async function runStation(): Promise<void> {
   if (!url || !key) { console.error('Både adress och nyckel behövs.'); process.exit(2); }
   writeFileSync(cfgPath, JSON.stringify({ url, key }, null, 2));
 
-  const st = new Station({ cloudUrl: url, key, dataDir, bridgeScript: findBridge() ?? null, version: VERSION });
+  const st = new Station({ cloudUrl: url, key, dataDir, bridgeScript: findBridge() ?? null, version: VERSION, localPort: Number(values.port ?? '8080') });
   await st.start();
   console.log(`\nTidtagarstationen kör. Klocka och skylt ställs in på ${url} under Klocka och skylt.`);
   console.log('Stäng det här fönstret för att avsluta.\n');
