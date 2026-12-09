@@ -9,7 +9,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import type { ChannelMap } from './events.js';
 
-export type ClockProtocol = 'none' | 'fds-binary' | 'fds-timer' | 'sim';
+export type ClockProtocol = 'none' | 'fds-binary' | 'fds-timer' | 'sim' | 'sim-alpine';
 
 export interface ClockConfig {
   protocol: ClockProtocol;
@@ -61,7 +61,7 @@ export class BridgeManager {
       if (existsSync(this.settingsPath)) {
         const c = { ...DEFAULT, ...(JSON.parse(readFileSync(this.settingsPath, 'utf8')) as { clock?: ClockConfig }).clock };
         // Bluetooth stöds inte längre (0.8.2); en sparad BLE-inställning blir "ingen klocka".
-        return (['none', 'fds-binary', 'fds-timer', 'sim'] as string[]).includes(c.protocol) ? c : { ...DEFAULT };
+        return (['none', 'fds-binary', 'fds-timer', 'sim', 'sim-alpine'] as string[]).includes(c.protocol) ? c : { ...DEFAULT };
       }
     } catch (err) { this.log(`Kunde inte läsa ${this.settingsPath}: ${(err as Error).message}`); }
     return { ...DEFAULT };
@@ -76,6 +76,7 @@ export class BridgeManager {
     switch (c.protocol) {
       case 'none': return null;
       case 'sim': return [...base, '--protocol', 'sim'];
+      case 'sim-alpine': return [...base, '--protocol', 'sim-alpine'];
       case 'fds-binary':
       case 'fds-timer':
         if (!c.port) return null;

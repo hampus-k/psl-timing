@@ -9,11 +9,17 @@
   import Equipment from './views/Equipment.svelte';
   import Schedule from './views/Schedule.svelte';
   import Login from './views/Login.svelte';
+  import AlpinePrepare from './views/alpine/Prepare.svelte';
+  import AlpineTimingView from './views/alpine/Timing.svelte';
+  import AlpineResults from './views/alpine/Results.svelte';
+  import AlpineSpeaker from './views/alpine/Speaker.svelte';
+  import AlpineJury from './views/alpine/Jury.svelte';
 
   const routes = {
     tavlingar: { title: 'Tävlingar', view: Competitions, operator: true },
     '': { title: 'Tidtagning', view: Timing, operator: true },
     start: { title: 'Startlista', view: Setup, operator: true },
+    diskning: { title: 'Diskning', view: AlpineJury, operator: true },
     utrustning: { title: 'Klocka och skylt', view: Equipment, operator: true },
     schema: { title: 'Tidsschema', view: Schedule, operator: false },
     speaker: { title: 'Speaker', view: Speaker, operator: false },
@@ -47,7 +53,16 @@
     landed = true;
     if (!conn.library.open && route === '') location.hash = '#/tavlingar';
   });
-  const r = $derived(routes[route]);
+  /** Alpin tävling: egna vyer för förberedelse, tidtagning, speaker och resultat; inget tidsschema. */
+  const alpine = $derived(conn.state?.form === 'alpine');
+  const ALPINE: Partial<Record<Route, { title: string; view: typeof Timing }>> = {
+    '': { title: 'Tidtagning', view: AlpineTimingView },
+    start: { title: 'Förbered', view: AlpinePrepare },
+    speaker: { title: 'Speaker', view: AlpineSpeaker },
+    live: { title: 'Resultat', view: AlpineResults },
+  };
+  const menu = $derived(visible.filter(([k]) => !(alpine && k === 'schema') && !(!alpine && k === 'diskning')).map(([k, x]) => [k, alpine ? ALPINE[k as Route] ?? x : x] as const));
+  const r = $derived(alpine ? ALPINE[route] ?? routes[route] : routes[route]);
   const bridgeOk = $derived(conn.bridge?.connected ?? false);
 </script>
 
@@ -57,7 +72,7 @@
     <span class="comp">{conn.state?.name || 'Ingen tävling'}</span>
   </div>
   <nav aria-label="Vyer">
-    {#each visible as [key, x]}
+    {#each menu as [key, x]}
       <a href={`#/${key}`} aria-current={route === key ? 'page' : undefined}>{x.title}</a>
     {/each}
   </nav>

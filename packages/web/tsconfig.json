@@ -9,7 +9,7 @@
     "skipLibCheck": true,
     "noEmit": true,
     "types": ["svelte", "node", "vite/client"],
-    "paths": { "@psl/core": ["../core/src/index.ts"], "@psl/psl": ["../psl/src/index.ts"], "@psl/server": ["../server/src/index.ts"] }
+    "paths": { "@psl/core": ["../core/src/index.ts"], "@psl/psl": ["../psl/src/index.ts"], "@psl/alpine": ["../alpine/src/index.ts"], "@psl/server": ["../server/src/index.ts"] }
   },
   "include": ["src/**/*.ts", "src/**/*.svelte"]
 }

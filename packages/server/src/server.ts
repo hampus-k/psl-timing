@@ -17,6 +17,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { App } from './app.js';
+import { publicSnapshot } from './competition.js';
 import { COOKIE, parseCookies, sameKey, sessionCookie, type Auth, type Session, type UserRole } from './auth.js';
 import type { ClockControl, DisplayControl, StationHub, StationMessage } from './station-hub.js';
 import type { Library } from './library.js';
@@ -92,7 +93,7 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
     }
     if (url.pathname === '/api/state') {
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-      res.end(JSON.stringify(app.comp.snapshot()));
+      res.end(JSON.stringify(publicSnapshot(app.comp.snapshot())));
       return;
     }
     if (!root) { res.writeHead(404).end('Webbklienten är inte byggd'); return; }
@@ -188,7 +189,22 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
   };
   const toOperators = (m: ServerMessage) => { for (const c of clients) if (c.role === 'operator') send(c, m); };
 
-  app.onChange(() => broadcast({ type: 'state', state: app.comp.snapshot() }));
+  // Operatörerna får hela läget; övriga får det publika (utan dolda U8-tider).
+  const stateFor = (c: Client): ServerMessage => {
+    const s = app.comp.snapshot();
+    return { type: 'state', state: c.role === 'operator' ? s : publicSnapshot(s) };
+  };
+  app.onChange(() => {
+    const full = app.comp.snapshot();
+    const fullMsg = JSON.stringify({ type: 'state', state: full });
+    // Läsare utan inloggning får läget utan personuppgifter (och utan U8-tider); byggs bara om någon sådan är ansluten.
+    let pubMsg: string | null = null;
+    for (const c of clients) {
+      if (c.ws.readyState !== c.ws.OPEN || c.role === 'station') continue;
+      if (c.role === 'operator') c.ws.send(fullMsg);
+      else c.ws.send(pubMsg ??= JSON.stringify({ type: 'state', state: publicSnapshot(full) }));
+    }
+  });
   opt.library?.onChange(() => {
     broadcast({ type: 'library', view: opt.library!.view() });
     // Stationsnyckeln hör till den öppna tävlingen: byts tävlingen kopplas stationen bort.
@@ -256,7 +272,7 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
     const token = auth && sameOrigin(req) ? parseCookies(req.headers.cookie)[COOKIE] : undefined;
     const c: Client = { ws, role: 'viewer', local, session: token ? auth!.verify(token) : null, token };
     clients.add(c);
-    send(c, { type: 'state', state: app.comp.snapshot() });
+    send(c, stateFor(c));
     send(c, { type: 'bridge', status: bridge });
     send(c, { type: 'clock-config', config: opt.bridgeManager?.config ?? null });
     send(c, { type: 'library', view: opt.library?.view() ?? null });
@@ -298,6 +314,7 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
           else if (m.role === 'operator' && mayOperate(c)) c.role = 'operator';
           send(c, { type: 'access', role: c.role, local, cloud: !!auth, user: c.role === 'operator' ? c.session : null });
           if (c.role === 'operator') {
+            send(c, stateFor(c));
             if (opt.station) send(c, stationStatus());
             send(c, { type: 'clock-config', config: opt.bridgeManager?.config ?? null });
             send(c, { type: 'display-config', config: opt.displayManager?.config ?? null });

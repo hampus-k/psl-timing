@@ -5,6 +5,12 @@
  * ca 4–6 s efter förra paret, med en liten differens. Ibland skickas målgångarna
  * i omvänd ordning, och ibland "tappas" en så att bryggan måste hämta den
  * med nedladdning (som en riktig radiolucka).
+ *
+ * Alpint läge (Hampus 2026-12-09): en start på kanal 1 ungefär var 8:e s
+ * (6–10 s, slumpat), mellantider på kanal 2 och 3 och mål på kanal 4 efter
+ * ungefär 10 s (7–13 s), så att ett par åkare är i banan samtidigt.
+ * Var elfte åkare kommer inte i mål: tidtagaren måste trycka
+ * DNF innan nästa åkare går i mål, annars får fel åkare måltiden.
  */
 import { encodeFrame, FrameDecoder, Msg } from '@psl/fds';
 import type { Transport } from './types.js';
@@ -19,10 +25,13 @@ export class SimTransport implements Transport {
   private stored: Stored[] = [];
   private cycle = 0;
 
-  constructor(private periodMs = 10_000) {}
+  constructor(private periodMs = 10_000, private mode: 'psl' | 'alpine' = 'psl') {}
 
   async open(): Promise<void> {
-    const loop = () => { this.runPair(); this.timers.push(setTimeout(loop, this.periodMs)); };
+    const loop = () => {
+      if (this.mode === 'alpine') this.runAlpine(); else this.runPair();
+      this.timers.push(setTimeout(loop, this.mode === 'alpine' ? 6000 + Math.random() * 4000 : this.periodMs));
+    };
     this.timers.push(setTimeout(loop, 1000));
   }
 
@@ -70,6 +79,20 @@ export class SimTransport implements Transport {
         // Tappad målgång: nästa impuls avslöjar luckan.
       }, Math.abs(diffMs) + 20));
     }, runMs));
+  }
+
+  private runAlpine(): void {
+    this.cycle++;
+    const start = this.nowUs();
+    this.emit(this.stamp(1, start), Msg.NEW_TIME);
+    if (this.cycle % 11 === 0) return; // DNF: inga fler impulser
+    const runMs = 7000 + Math.random() * 6000;
+    const at = (frac: number, channel: number) => this.timers.push(setTimeout(() => {
+      this.emit(this.stamp(channel, start + Math.round(runMs * frac * 1000)), Msg.NEW_TIME);
+    }, runMs * frac));
+    at(0.35, 2);
+    at(0.7, 3);
+    at(1, 4);
   }
 
   private emit(s: Stored, id: number): void {

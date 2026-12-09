@@ -5,7 +5,8 @@
  *   psl-bridge --list
  *   psl-bridge --protocol fds-binary --port COM3
  *   psl-bridge --protocol fds-timer --port COM4 --baud 9600
- *   psl-bridge --protocol sim [--period 10000]     simulerad klocka för test
+ *   psl-bridge --protocol sim [--period 10000]     simulerad klocka för test (parallell)
+ *   psl-bridge --protocol sim-alpine   simulerad klocka, alpint (start 1, mellantid 2 och 3, mål 4; start var ~8:e s, åktid ~10 s)
  *   psl-bridge --sniff --port COM9 --baud 4800 [--out avlyssning.txt]   avlyssna en port
  *   psl-bridge --display --port COM5 --baud 4800 [--repeat 2000]   skylt (bytes från servern)
  */
@@ -65,11 +66,12 @@ switch (values.protocol) {
     make = () => new SerialTransport(values.port!, Number(values.baud));
     break;
   case 'sim':
+  case 'sim-alpine':
     protocol = new FdsBinaryProtocol();
-    make = () => new SimTransport(Number(values.period));
+    make = () => new SimTransport(Number(values.period), values.protocol === 'sim-alpine' ? 'alpine' : 'psl');
     break;
   default:
-    console.error(`Okänt protokoll ${values.protocol}. Välj fds-binary, fds-timer eller sim.`);
+    console.error(`Okänt protokoll ${values.protocol}. Välj fds-binary, fds-timer, sim eller sim-alpine.`);
     process.exit(2);
 }
 

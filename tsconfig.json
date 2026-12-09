@@ -8,6 +8,9 @@
       "path": "packages/psl"
     },
     {
+      "path": "packages/alpine"
+    },
+    {
       "path": "packages/fds"
     },
     {

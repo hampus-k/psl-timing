@@ -8,13 +8,16 @@ export interface BibSeries {
   error?: string;
 }
 
-/** Tolka "2-99, 121-188, 200". Tom text = inga serier (alla nummer tillåtna). */
+/** Övre gräns för en öppen serie som "201-". */
+export const OPEN_BIB_END = 99_999;
+
+/** Tolka "2-99, 121-188, 200, 301-" (sista utan slut = öppen). Tom text = inga serier (alla nummer tillåtna). */
 export function parseBibSeries(text: string): BibSeries {
   const ranges: [number, number][] = [];
   for (const part of text.split(/[,;\s]+/).map(s => s.trim()).filter(Boolean)) {
-    const m = /^(\d+)(?:[-–](\d+))?$/.exec(part);
+    const m = /^(\d+)(?:[-–](\d*))?$/.exec(part);
     if (!m) return { ranges, error: `Kan inte tolka "${part}". Skriv t.ex. 2-99, 121-188.` };
-    const a = Number(m[1]), b = Number(m[2] ?? m[1]);
+    const a = Number(m[1]), b = m[2] === undefined ? a : m[2] === '' ? OPEN_BIB_END : Number(m[2]);
     if (a < 1 || b < a) return { ranges, error: `Serien ${part} är ogiltig.` };
     ranges.push([a, b]);
   }
