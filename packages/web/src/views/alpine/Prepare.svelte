@@ -58,7 +58,9 @@
     const { classes, racers } = fromEntries(picked, draft.classes);
     // Tävlingens officiella namn från filen används automatiskt; det går att ändra i fältet Namn.
     const official = file?.competitionName;
-    edit(d => { d.classes = classes; d.racers = racers; if (pickDisc) d.discipline = pickDisc; if (official) d.name = official; });
+    // Tävlingens uppgifter i SSF TA sparas för en framtida resultatfil.
+    const ev = file?.event ? $state.snapshot(file.event) : undefined;
+    edit(d => { d.classes = classes; d.racers = racers; if (pickDisc) d.discipline = pickDisc; if (official) d.name = official; if (ev) d.ta = ev; else delete d.ta; });
     // XML-filen har också tävlingsdag, plats och arrangör: in i tävlingens uppgifter (ändras under Tävlingar).
     const info = openInfo(conn.library);
     if (info && file && (file.raceDate || file.place || file.organizer)) {

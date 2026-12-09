@@ -19,12 +19,66 @@ export type RunNo = 1 | 2;
  */
 export type ResultMode = 'ranked' | 'unranked';
 
+// ---------------------------------------------------------------------------
+// Uppgifter från SSF TA (anmälningsfilen i XML, SSFEntry 1.4.0). Sparas oförändrade
+// så att en resultatfil för uppladdning till SSF TA kan byggas senare
+// (Hampus 2026-12-09). Alla fält är valfria: Excel-exporten har färre.
+
+/** Tävlingen (EventHeader + RaceHeader). */
+export interface TaEvent {
+  /** SSFEntry-versionen filen följde, t.ex. "1.4.0". */
+  version?: string;
+  eventId?: string;
+  eventName?: string;
+  /** Gren, "AL" för alpint. */
+  sector?: string;
+  season?: string;
+  seasonCode?: string;
+  geographicalScope?: string;
+  eventType?: string;
+  place?: string;
+  website?: string;
+  organizerId?: string;
+  organizer?: string;
+  raceId?: string;
+  raceName?: string;
+  raceDate?: string;
+}
+
+/** Klassen i SSF TA (Entry med Class, Discipline, RaceCategory). */
+export interface TaClass {
+  entryId?: string;
+  classId?: string;
+  fromAge?: string;
+  toAge?: string;
+  /** Kön för klassen: "L" (dam), "M" (herr) eller tomt för mix. */
+  sex?: string;
+  disciplineId?: string;
+  disciplineCode?: string;
+  discipline?: string;
+  raceCategoryCode?: string;
+  raceCategory?: string;
+}
+
+/** Åkaren i SSF TA (SingleEntry/Person), utöver IdrottsID och födelsedatum. */
+export interface TaPerson {
+  sex?: string;
+  nation?: string;
+  organizationId?: string;
+  districtId?: string;
+  district?: string;
+  createDate?: string;
+  modifyDate?: string;
+}
+
 export interface AlpineClass {
   id: string;
   name: string;
   resultMode: ResultMode;
   /** Sortering när klassen är utan placering. */
   unrankedSort: 'bib' | 'name';
+  /** Från SSF TA:s anmälningsfil. */
+  ta?: TaClass;
 }
 
 export interface AlpineRacer extends Racer {
@@ -35,6 +89,8 @@ export interface AlpineRacer extends Racer {
   born?: string;
   /** Struken före start (efter lottningen): behåller numret men startar inte och står inte i resultatet. */
   struck?: boolean;
+  /** Från SSF TA:s anmälningsfil. */
+  ta?: TaPerson;
 }
 
 /** Startordning i åk 2 (§ 621.4). */
@@ -53,6 +109,8 @@ export interface AlpineSetup {
   /** Första startnummer och antal vakanta nummer mellan klasserna. */
   firstBib: number;
   gap: number;
+  /** Tävlingen i SSF TA, från anmälningsfilen. */
+  ta?: TaEvent;
 }
 
 /** Klockans kanaler. Mellantid 0 = används inte. */

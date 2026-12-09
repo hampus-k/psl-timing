@@ -12,6 +12,7 @@
  * ungdomstävlingar).
  */
 import type { SlEntry } from '@psl/psl';
+import type { TaClass, TaEvent, TaPerson } from '@psl/alpine';
 import { parseCsv } from './import';
 
 export interface TaEntry {
@@ -28,6 +29,10 @@ export interface TaEntry {
   discipline?: string;
   /** Kön enligt filen (L/M, D/H …). */
   gender?: string;
+  /** Övriga uppgifter om åkaren i SSF TA (för en framtida resultatfil). */
+  ta?: TaPerson;
+  /** Klassen i SSF TA (bara XML). */
+  taClass?: TaClass;
 }
 
 export interface EntryOptions {
@@ -44,6 +49,14 @@ export interface TaFile {
   raceDate?: string;
   place?: string;
   organizer?: string;
+  /** Från XML-filen: alla uppgifter om tävlingen i SSF TA. */
+  event?: TaEvent;
+}
+
+/** Tar bort tomma fält, så att bara det filen hade sparas. */
+function compact<T extends object>(o: T): T | undefined {
+  const out = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '')) as T;
+  return Object.keys(out).length ? out : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -71,8 +84,14 @@ function xmlAttr(xml: string, tag: string, attr: string): string {
   const a = m && new RegExp(`\\b${attr}\\s*=\\s*"([^"]*)"`).exec(m[1]!);
   return a ? unescapeXml(a[1]!).trim() : '';
 }
-function xmlBlocks(xml: string, tag: string): string[] {
-  return [...xml.matchAll(new RegExp(`<(?:\\w+:)?${tag}\\b[^>]*>([\\s\\S]*?)</(?:\\w+:)?${tag}>`, 'g'))].map(m => m[1]!);
+/** Elementen med namnet: attributtexten och innehållet. */
+function xmlElements(xml: string, tag: string): { attrs: string; body: string }[] {
+  return [...xml.matchAll(new RegExp(`<(?:\\w+:)?${tag}\\b([^>]*)>([\\s\\S]*?)</(?:\\w+:)?${tag}>`, 'g'))].map(m => ({ attrs: m[1]!, body: m[2]! }));
+}
+const xmlBlocks = (xml: string, tag: string) => xmlElements(xml, tag).map(e => e.body);
+function attrOf(attrs: string, attr: string): string {
+  const a = new RegExp(`\\b${attr}\\s*=\\s*"([^"]*)"`).exec(attrs);
+  return a ? unescapeXml(a[1]!).trim() : '';
 }
 
 /** Läser SSF TA:s XML-anmälningsfil. */
@@ -82,30 +101,50 @@ export function parseSsfEntryXml(text: string, opts: EntryOptions = {}): TaFile 
   const event = xmlBlocks(text, 'EventHeader')[0] ?? '';
   const entries: TaEntry[] = [];
   const warnings: string[] = [];
-  const all = xmlBlocks(text, 'Entry');
+  const elems = xmlElements(text, 'Entry');
+  const all = elems.map(e => e.body);
   const onlyPsl = !opts.allDisciplines && all.some(e => /parallel/i.test(xmlText(e, 'Discipline')));
   let otherDisc = 0, n = 0;
-  for (const e of all) {
+  for (const { attrs, body: e } of elems) {
     const cls = xmlText(e, 'Class');
     const disc = xmlText(e, 'Discipline') || xmlAttr(e, 'Discipline', 'Code');
-    for (const s of xmlBlocks(e, 'SingleEntry')) {
+    const entryId = attrOf(attrs, 'Id');
+    const taClass = compact<TaClass>({
+      entryId, classId: xmlAttr(e, 'Class', 'Id'), fromAge: xmlAttr(e, 'Class', 'FromAge'), toAge: xmlAttr(e, 'Class', 'ToAge'),
+      sex: xmlAttr(e, 'Class', 'Sex'), disciplineId: xmlAttr(e, 'Discipline', 'Id'), disciplineCode: xmlAttr(e, 'Discipline', 'Code'),
+      discipline: xmlText(e, 'Discipline'), raceCategoryCode: xmlAttr(e, 'RaceCategory', 'Code'), raceCategory: xmlText(e, 'RaceCategory'),
+    });
+    for (const { attrs: sa, body: s } of xmlElements(e, 'SingleEntry')) {
       n++;
       if (onlyPsl && !/parallel/i.test(disc)) { otherDisc++; continue; }
       const p = xmlBlocks(s, 'Person')[0] ?? s;
       const id = xmlAttr(s, 'Person', 'Id');
       const born = xmlText(p, 'BirthDate'), gender = xmlText(p, 'Sex');
+      const ta = compact<TaPerson>({
+        sex: gender, nation: xmlText(p, 'Nation'), organizationId: xmlAttr(p, 'Organization', 'Id'),
+        districtId: xmlAttr(p, 'District', 'Id'), district: xmlText(p, 'District'),
+        createDate: attrOf(sa, 'CreateDate'), modifyDate: attrOf(sa, 'ModifyDate'),
+      });
       entries.push({
         key: `x${n}`, firstName: xmlText(p, 'Firstname'), lastName: xmlText(p, 'Lastname'),
         club: xmlText(p, 'Organization'), className: cls,
         ...(id ? { personId: id } : {}), ...(born ? { born } : {}), ...(disc ? { discipline: disc } : {}), ...(gender ? { gender } : {}),
+        ...(ta ? { ta } : {}), ...(taClass ? { taClass } : {}),
       });
     }
   }
   if (otherDisc) warnings.push(`${otherDisc} anmälningar gäller andra discipliner än parallellslalom och räknas inte.`);
   const name = xmlText(race, 'RaceName') || xmlText(event, 'EventName');
   const date = xmlText(race, 'RaceDate'), place = xmlText(event, 'Place'), org = xmlText(event, 'Organizer');
+  const ev = compact<TaEvent>({
+    version: xmlAttr(text, 'SSFEntry', 'Version'),
+    eventId: xmlAttr(text, 'EventHeader', 'Id'), eventName: xmlText(event, 'EventName'), sector: xmlText(event, 'Sector'),
+    season: xmlText(event, 'Season'), seasonCode: xmlAttr(event, 'Season', 'Code'), geographicalScope: xmlText(event, 'GeographicalScope'),
+    eventType: xmlText(event, 'EventType'), place, website: xmlText(event, 'Website'), organizerId: xmlAttr(event, 'Organizer', 'Id'), organizer: org,
+    raceId: xmlAttr(text, 'RaceHeader', 'Id'), raceName: xmlText(race, 'RaceName'), raceDate: date,
+  });
   return {
-    entries, warnings,
+    entries, warnings, ...(ev ? { event: ev } : {}),
     ...(name ? { competitionName: name } : {}), ...(date ? { raceDate: date } : {}),
     ...(place ? { place } : {}), ...(org ? { organizer: org } : {}),
   };
@@ -161,6 +200,7 @@ const COLS = {
   born: ['född', 'fodd', 'födelsedatum', 'födelseår', 'birthdate', 'dateofbirth', 'birthyear', 'yob', 'born'],
   status: ['status', 'anmälningsstatus', 'entrystatus'],
   gender: ['kön', 'kon', 'gender', 'sex'],
+  nation: ['nation', 'land', 'nationality', 'country'],
 } as const;
 type Col = keyof typeof COLS;
 
@@ -197,10 +237,12 @@ export function rowsToTaEntries(rows: unknown[][], opts: EntryOptions = {}): TaF
     if (CANCELLED.test(get('status'))) { cancelled++; return; }
     if (onlyPsl && !/parallel/i.test(get('disc'))) { otherDisc++; return; }
     const id = get('id');
+    const ta = compact<TaPerson>({ sex: get('gender'), nation: get('nation') });
     entries.push({
       key: `t${h + i + 2}`, firstName: first, lastName: last, club: get('club'), className: get('cls'),
       ...(id ? { personId: id } : {}), ...(get('born') ? { born: get('born') } : {}),
       ...(get('disc') ? { discipline: get('disc') } : {}), ...(get('gender') ? { gender: get('gender') } : {}),
+      ...(ta ? { ta } : {}),
     });
   });
   if (otherDisc) warnings.push(`${otherDisc} anmälningar gäller andra discipliner än parallellslalom och räknas inte.`);

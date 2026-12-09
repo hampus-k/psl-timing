@@ -18,11 +18,12 @@ const setup: AlpineSetup = {
   name: 'Klubbslalom', discipline: 'SL', runs: 2, run2: 'reverse', dnfRun2: true, firstBib: 1, gap: 0,
   classes: [
     { id: 'u8', name: 'U8 Mix', resultMode: 'unranked', unrankedSort: 'bib' },
-    { id: 'd10', name: 'D 9-10', resultMode: 'ranked', unrankedSort: 'bib' },
+    { id: 'd10', name: 'D 9-10', resultMode: 'ranked', unrankedSort: 'bib', ta: { entryId: '10', classId: '359', disciplineCode: 'SL' } },
   ],
+  ta: { eventId: '1', raceId: '3', raceName: 'Klubbslalom', raceDate: '2026-02-15' },
   racers: [
     { id: 'a', bib: 0, firstName: 'Ada', lastName: 'Ek', club: 'SSLK', classId: 'u8' },
-    { id: 'b', bib: 0, firstName: 'Bo', lastName: 'Al', club: 'SSLK', classId: 'd10' },
+    { id: 'b', bib: 0, firstName: 'Bo', lastName: 'Al', club: 'SSLK', classId: 'd10', personId: 'IID1', ta: { organizationId: '8535', nation: 'SWE' } },
     { id: 'c', bib: 0, firstName: 'Cia', lastName: 'Ax', club: 'SSLK', classId: 'd10' },
   ],
 };
@@ -62,6 +63,10 @@ describe('Alpin tävling på servern', () => {
     const lib2 = new Library(dir, app2);
     const after = app2.comp.snapshot();
     expect({ ...after.alpine, }).toEqual({ ...before.alpine });
+    // SSF TA:s uppgifter finns kvar efter lottning och omstart (för en framtida resultatfil).
+    expect(after.alpine!.setup.ta).toEqual(setup.ta);
+    expect(after.alpine!.setup.classes[1]!.ta).toEqual(setup.classes[1]!.ta);
+    expect(after.alpine!.setup.racers.find(r => r.id === 'b')!.ta).toEqual({ organizationId: '8535', nation: 'SWE' });
     lib2.closeAll();
   });
 

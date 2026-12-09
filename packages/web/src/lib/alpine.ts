@@ -1,5 +1,5 @@
 /** Hjälp för de alpina vyerna. */
-import type { AlpineClass, AlpineRacer, AlpineView, Discipline, Ride, RunNo } from '@psl/alpine';
+import type { AlpineClass, AlpineRacer, AlpineView, Discipline, Ride, RunNo, TaClass } from '@psl/alpine';
 import { defaultResultMode } from '@psl/alpine';
 import type { TaEntry } from './entryfile';
 import { fold } from './entryfile';
@@ -37,7 +37,16 @@ const classId = (name: string) => 'k-' + fold(name).replace(/\s+/g, '-');
 export function fromEntries(entries: readonly TaEntry[], keep: readonly AlpineClass[] = []): { classes: AlpineClass[]; racers: AlpineRacer[] } {
   const names = defaultClassOrder([...new Set(entries.map(e => e.className.trim() || 'Utan klass'))]);
   const old = new Map(keep.map(c => [c.name, c]));
-  const classes = names.map(n => old.get(n) ?? { id: classId(n), name: n, resultMode: defaultResultMode(n), unrankedSort: 'bib' as const });
+  // Klassens uppgifter i SSF TA följer med (första anmälan i klassen som har dem).
+  const taOf = new Map<string, TaClass>();
+  for (const e of entries) { const n = e.className.trim() || 'Utan klass'; if (e.taClass && !taOf.has(n)) taOf.set(n, e.taClass); }
+  const classes = names.map((n): AlpineClass => {
+    const c = old.get(n) ?? { id: classId(n), name: n, resultMode: defaultResultMode(n), unrankedSort: 'bib' as const };
+    const ta = taOf.get(n);
+    if (ta) return { ...c, ta };
+    const { ta: _old, ...rest } = c;
+    return rest;
+  });
   const ids = new Set<string>();
   const racers = entries.map((e, i) => {
     let id = e.personId?.trim() || `r${i + 1}`;
@@ -47,6 +56,7 @@ export function fromEntries(entries: readonly TaEntry[], keep: readonly AlpineCl
       id, bib: 0, firstName: e.firstName, lastName: e.lastName, club: e.club,
       classId: classId(e.className.trim() || 'Utan klass'),
       ...(e.personId ? { personId: e.personId } : {}), ...(e.born ? { born: e.born } : {}),
+      ...(e.ta ? { ta: e.ta } : {}),
     };
   });
   return { classes, racers };

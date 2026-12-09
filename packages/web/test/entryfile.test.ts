@@ -4,6 +4,7 @@ import { parseCsv } from '../src/lib/import.js';
 import { readFileSync } from 'node:fs';
 import { applyEntryFile, classFor, importEntryFile, matchEntries, rowsToTaEntries } from '../src/lib/entryfile.js';
 import { readXls } from '../src/lib/xls.js';
+import { fromEntries } from '../src/lib/alpine.js';
 
 const ok = { status: 'OK' as const, timeUs: 40e6 };
 const sl = (id: string, firstName: string, lastName: string, club: string, className: string, extra: Partial<SlEntry> = {}): SlEntry =>
@@ -153,6 +154,27 @@ describe('SSF TA:s XML-anmälningsfil', () => {
       ['Cid', 'Rask', 'Härnösands AK', 'H 13-14', 'Super-G', 'IID1000003', '2013-03-04', 'M'],
     ]);
   });
+  it('sparar SSF TA:s uppgifter om tävlingen, klassen och åkaren', async () => {
+    const r = await importEntryFile(new File([xml()], 'a.xml'), { allDisciplines: true });
+    expect(r.event).toEqual({
+      version: '1.4.0', eventId: '1', eventName: 'Testcupen SL & SG', sector: 'AL', season: '2026', seasonCode: '2026',
+      geographicalScope: 'Distrikt', eventType: 'Klubbtävling', place: 'Södra Berget', organizerId: '2', organizer: 'Sundsvalls SLK',
+      raceId: '3', raceName: 'Testcupen SG', raceDate: '2026-02-15',
+    });
+    expect(r.entries[0]!.taClass).toEqual({
+      entryId: '10', classId: '359', fromAge: '13', toAge: '14', sex: 'L', disciplineId: '4', disciplineCode: 'SG',
+      discipline: 'Super-G', raceCategoryCode: 'Ungdom', raceCategory: 'Ungdom',
+    });
+    expect(r.entries[2]!.taClass?.entryId).toBe('11');
+    expect(r.entries[0]!.ta).toEqual({
+      sex: 'L', nation: 'SWE', organizationId: '8540', districtId: '542', district: 'Medelpads Skidförbund',
+      createDate: '2025-12-25 21:01:54', modifyDate: '2025-12-25 21:01:54',
+    });
+    const { classes, racers } = fromEntries(r.entries);
+    expect(classes.map(c => [c.name, c.ta?.classId, c.ta?.entryId])).toEqual([['D 13-14', '359', '10'], ['H 13-14', '360', '11']]);
+    expect(racers[0]).toMatchObject({ id: 'IID1000001', personId: 'IID1000001', born: '2013-06-11', ta: { organizationId: '8540', nation: 'SWE' } });
+  });
+
   it('läser XML i SSFEntry-zippen', async () => {
     const { zipSync } = await import('fflate');
     const zip = zipSync({ 'SSFEntry_3_20260209.xml': new Uint8Array(xml()) });
