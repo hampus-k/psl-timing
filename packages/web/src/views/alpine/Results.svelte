@@ -3,7 +3,8 @@
   import type { Connection } from '../../lib/conn.svelte';
   import PrintLogo from '../../components/PrintLogo.svelte';
   import { metaLine, openInfo } from '../../lib/meta';
-  import { fullName, rideOf, timeSv } from '../../lib/alpine';
+  import { timeSv } from '@psl/core';
+  import { fullName, rideOf } from '../../lib/alpine';
 
   let { conn }: { conn: Connection } = $props();
   const a = $derived(conn.state?.alpine ?? null);

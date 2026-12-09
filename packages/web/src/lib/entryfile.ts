@@ -12,7 +12,7 @@
  * ungdomstävlingar).
  */
 import type { SlEntry } from '@psl/psl';
-import type { TaClass, TaEvent, TaPerson } from '@psl/alpine';
+import type { TaClass, TaEvent, TaPerson } from '@psl/core';
 import { parseCsv } from './import';
 
 export interface TaEntry {

@@ -72,7 +72,12 @@ class Connection {
 
   private onMessage(m: ServerMessage): void {
     switch (m.type) {
-      case 'state': this.state = m.state; break;
+      case 'state': {
+        // Oförändrade alpina inställningar skickas inte; behåll de vi har.
+        if (m.sameSetup && m.state.alpine && this.state?.alpine) m.state.alpine.setup = this.state.alpine.setup;
+        this.state = m.state;
+        break;
+      }
       case 'bridge': this.bridge = m.status; break;
       case 'clock-config': this.clock = m.config; break;
       case 'library': this.library = m.view; break;

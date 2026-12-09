@@ -107,7 +107,7 @@ export function rowsToRacers(rows: unknown[][], nameOrder: 'last-first' | 'first
 }
 
 /** "00:00:43.83", "43.83", "1:23.45", Excel-tal (dygn) eller Date → µs. 0 och tomt → undefined. */
-export function parseRunTime(v: unknown): number | undefined {
+export function parseCellRunTime(v: unknown): number | undefined {
   if (v === null || v === undefined || v === '') return undefined;
   let us: number;
   if (v instanceof Date) us = (v.getUTCHours() * 3600 + v.getUTCMinutes() * 60 + v.getUTCSeconds()) * 1e6 + v.getUTCMilliseconds() * 1000;
@@ -144,7 +144,7 @@ export function rowsToSl(rows: unknown[][], idPrefix = ''): { entries: SlEntry[]
   for (const r of rows.slice(1)) {
     const bib = Number(String(r[c.bib] ?? '').trim());
     if (!Number.isInteger(bib) || bib <= 0) continue;
-    const t1 = parseRunTime(r[c.t1]), t2 = parseRunTime(r[c.t2]);
+    const t1 = parseCellRunTime(r[c.t1]), t2 = parseCellRunTime(r[c.t2]);
     const run = (t: number | undefined, st: unknown) => {
       const s = status(st, t);
       return s === 'OK' && t ? { status: s, timeUs: t } : { status: s === 'OK' ? 'DNF' as const : s };

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ClassRanking, RankRule, SlEntry, SlRun } from '@psl/psl';
   import { formatSeconds } from '@psl/core';
-  import { parseRunTime } from '../lib/import';
+  import { parseCellRunTime } from '../lib/import';
   import PrintLogo from './PrintLogo.svelte';
 
   $effect(() => {
@@ -22,7 +22,7 @@
 
   const printed = new Date().toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' });
   const t = (e: SlEntry, r: SlRun) => (r.status === 'OK' && r.timeUs ? formatSeconds(r.timeUs, 2).replace('.', ',') : e.manual ? '–' : r.status);
-  const pq = (id: string) => parseRunTime(prequalText[id]);
+  const pq = (id: string) => parseCellRunTime(prequalText[id]);
   const prequalResult = (c: ClassRanking) => {
     const cont = c.ranked.filter(r => r.prequal);
     const timed = cont.filter(r => pq(r.id) !== undefined).sort((a, b) => pq(a.id)! - pq(b.id)! || a.rank - b.rank);

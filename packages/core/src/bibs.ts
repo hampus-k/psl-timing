@@ -28,8 +28,6 @@ export function parseBibSeries(text: string): BibSeries {
   return { ranges };
 }
 
-export const inSeries = (s: BibSeries, bib: number) => !s.ranges.length || s.ranges.some(([a, b]) => bib >= a && bib <= b);
-
 export const seriesSize = (s: BibSeries) => s.ranges.reduce((n, [a, b]) => n + b - a + 1, 0);
 
 /** Lägsta lediga nummer i serierna (eller efter högsta använda om inga serier). null om slut. */

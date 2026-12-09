@@ -74,21 +74,3 @@ export function statusText(r: Ride | undefined): string {
   if (r.dsqReason !== undefined) return `DSQ ${r.dsqReason}`;
   return r.status && r.status !== 'OK' ? r.status : '';
 }
-
-/** "2,34" – sekunder med decimalkomma och given precision, trunkerat. Över en minut: "1.02,34". */
-export function timeSv(us: number, decimals: 2 | 3 = 2): string {
-  const unit = 10 ** (6 - decimals);
-  const t = Math.floor(us / unit);
-  const frac = String(t % 10 ** decimals).padStart(decimals, '0');
-  const s = Math.floor(t / 10 ** decimals);
-  if (s < 60) return `${s},${frac}`;
-  return `${Math.floor(s / 60)}.${String(s % 60).padStart(2, '0')},${frac}`;
-}
-
-/** Tolka en handskriven åktid: "45,12", "45.12" eller "1.02,34" / "1:02.34". */
-export function parseRunTime(text: string): number | null {
-  const m = /^\s*(?:(\d+)[:.](?=\d{2}[,.]))?(\d{1,3})[,.](\d{1,3})\s*$/.exec(text);
-  if (!m) return null;
-  const min = Number(m[1] ?? 0), s = Number(m[2]), frac = m[3]!.padEnd(3, '0');
-  return ((min * 60 + s) * 1000 + Number(frac)) * 1000;
-}
