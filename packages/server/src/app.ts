@@ -17,7 +17,8 @@ import { EventStore } from './store.js';
 interface Entry { id: number; at: number; event: CompetitionEvent; revokedBy: number | null }
 
 /** Händelser som aldrig återkallas: klocktider (de blir oparade) och kanalinställningen. */
-const keep = (e: CompetitionEvent) => e.t === 'impulse' || e.t === 'channels' || e.t === 'plan';
+/** Händelser som en återgång inte återkallar: klocktider (de blir oparade) och inställningar. */
+const keep = (e: CompetitionEvent) => e.t === 'impulse' || e.t === 'channels' || e.t === 'alpineChannels' || e.t === 'plan';
 const meta = (e: CompetitionEvent) => e.t === 'rollback' || e.t === 'restore';
 
 export class App {
@@ -76,10 +77,11 @@ export class App {
   private rebuild(): void {
     const comp = new Competition();
     comp.setForm(this.info.form);
+    const detached = this.detachedTest();
     for (const x of this.entries) {
       if (x.revokedBy !== null || meta(x.event)) continue;
       comp.eventId = x.id; comp.eventAt = x.at;
-      try { comp.apply(x.event); }
+      try { comp.apply(x.event, { detached: detached(x) }); }
       catch (err) {
         // Ska inte hända; loggas men stoppar inte uppstarten.
         console.error(`Händelse ${x.id} (${x.event.t}) kunde inte spelas upp: ${(err as Error).message}`);
@@ -92,13 +94,32 @@ export class App {
     this.comp = comp;
   }
 
+  /**
+   * Händelser som en återgång tar bort verkan av. I en alpin tävling kopplar
+   * klocktiderna åkare, så de räknas också (de blir oparade, se detached).
+   */
+  private undone(e: CompetitionEvent): boolean {
+    return !meta(e) && (!keep(e) || (this.info.form === 'alpine' && e.t === 'impulse'));
+  }
+
+  /**
+   * Alpint: en klocktid mellan en gällande återgångs punkt och återgången
+   * kopplas inte automatiskt. Returnerar testet för de återgångar som gäller nu.
+   */
+  private detachedTest(): (x: Entry) => boolean {
+    if (this.info.form !== 'alpine') return () => false;
+    const ranges = this.entries.flatMap(r => r.event.t === 'rollback' && r.revokedBy === null ? [[r.event.toEventId, r.id] as const] : []);
+    return x => x.event.t === 'impulse' && ranges.some(([from, to]) => from < x.id && x.id < to);
+  }
+
   private rollbackViews(): RollbackView[] {
+    const detached = this.detachedTest();
     return this.entries.filter(x => x.event.t === 'rollback').map(x => {
       const ev = x.event as Extract<CompetitionEvent, { t: 'rollback' }>;
-      const later = this.entries.some(y => y.id > x.id && y.revokedBy === null && !keep(y.event) && !(meta(y.event) && y.event.t === 'restore'));
+      const later = this.entries.some(y => y.id > x.id && y.revokedBy === null && (this.undone(y.event) || y.event.t === 'rollback'));
       return {
         eventId: x.id, at: x.at, toEventId: ev.toEventId,
-        revoked: this.entries.filter(y => y.revokedBy === x.id).length,
+        revoked: this.entries.filter(y => y.revokedBy === x.id || (detached(y) && y.id > ev.toEventId && y.id < x.id)).length,
         revokedHeats: this.entries.filter(y => y.revokedBy === x.id && y.event.t === 'confirm').length,
         canRestore: x.revokedBy === null && !later,
       };
@@ -109,10 +130,7 @@ export class App {
   dispatch(event: CompetitionEvent): boolean {
     if (!this.store) throw new Error('Ingen tävling är öppen. Skapa eller öppna en under Tävlingar.');
     if (this.comp.readonly) throw new Error('Tävlingen är avslutad. Öppna den för ändring under Tävlingar.');
-    if (meta(event)) {
-      if (this.comp.alpine) throw new Error('Återgång finns inte för alpina tävlingar. Rätta med handgreppen i tidtagningen.');
-      return this.dispatchMeta(event);
-    }
+    if (meta(event)) return this.dispatchMeta(event);
     const before = this.comp.version;
     const at = Date.now();
     this.comp.eventId = (this.entries.at(-1)?.id ?? 0) + 1; this.comp.eventAt = at;
@@ -135,7 +153,7 @@ export class App {
     if (this.comp.timerBusy()) throw new Error('Backa aktuellt åk till start först');
     if (event.t === 'rollback') {
       if (!this.comp.history.some(p => p.eventId === event.toEventId)) throw new Error('Den punkten finns inte i tävlingen');
-      if (!this.entries.some(x => x.id > event.toEventId && x.revokedBy === null && !keep(x.event) && !meta(x.event))) throw new Error('Tävlingen står redan på den punkten');
+      if (!this.entries.some(x => x.id > event.toEventId && x.revokedBy === null && this.undone(x.event))) throw new Error('Tävlingen står redan på den punkten');
     } else {
       const rb = this.comp.rollbacks.find(r => r.eventId === event.rollbackEventId);
       if (!rb?.canRestore) throw new Error('Återgången kan inte ångras: något har hänt i tävlingen efter den');

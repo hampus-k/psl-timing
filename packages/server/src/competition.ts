@@ -12,7 +12,7 @@
  * `apply` till loggen.
  */
 import type { CompetitionForm } from '@psl/core';
-import { AlpineRace, drawBibs, emptyAlpineSetup, hideUnrankedTimes, DEFAULT_ALPINE_CHANNELS, type AlpineView } from '@psl/alpine';
+import { AlpineRace, drawBibs, isForerunner, emptyAlpineSetup, hideUnrankedTimes, DEFAULT_ALPINE_CHANNELS, type AlpineView } from '@psl/alpine';
 import { DEFAULT_PLAN, formatClock, parseClock, type PlanConfig } from '@psl/psl';
 import type { ClockTime, CompetitionEvent } from './events.js';
 import { OffsetEstimator } from './offset.js';
@@ -129,15 +129,28 @@ export class Competition {
     this.alpine = form === 'alpine' ? new AlpineRace(emptyAlpineSetup(), { ...DEFAULT_ALPINE_CHANNELS, inter: [...DEFAULT_ALPINE_CHANNELS.inter] }) : null;
   }
 
-  /** Punkter att gå tillbaka till (bara PSL). */
-  get history(): Checkpoint[] { return this.psl?.history ?? EMPTY_PSL.history; }
+  /** Punkter att gå tillbaka till i en alpin tävling. */
+  private alpinePoints: Checkpoint[] = [];
+
+  /** Punkter att gå tillbaka till, äldst först. */
+  get history(): Checkpoint[] { return this.psl?.history ?? this.alpinePoints; }
 
   /** Pågår ett åk (tidtagning redo eller tider inne)? */
   timerBusy(): boolean { return this.psl?.timerBusy() ?? false; }
 
-  apply(e: CompetitionEvent): void {
+  /**
+   * `detached`: en klocktid efter en punkt som tävlingen gått tillbaka till.
+   * I en alpin tävling läggs den bland de oparade i stället för att kopplas.
+   */
+  apply(e: CompetitionEvent, opts: { detached?: boolean } = {}): void {
     if (e.t === 'plan') this.plan = checkPlan(e.plan);
-    else if (e.t === 'impulse') this.impulse(e.time);
+    else if (this.alpine && (e.t === 'impulse' || e.t.startsWith('alpine'))) {
+      const done = new Set(this.alpine.done.map(d => `${d.run}:${d.racerId}`));
+      if (e.t === 'impulse') this.impulse(e.time, opts.detached ?? false);
+      else this.applyAlpine(e as AlpineEvent);
+      this.alpinePoint(e, done);
+    }
+    else if (e.t === 'impulse') this.impulse(e.time, false);
     else if (e.t.startsWith('alpine')) this.applyAlpine(e as AlpineEvent);
     else {
       if (this.alpine) throw new Error('Händelsen gäller inte alpina tävlingar');
@@ -180,7 +193,20 @@ export class Competition {
     }
   }
 
-  private impulse(t: ClockTime): void {
+  /** Ny punkt att gå tillbaka till: efter lottningen, när ett åk startar och när en åkare blir klar. */
+  private alpinePoint(e: CompetitionEvent, doneBefore: Set<string>): void {
+    const r = this.alpine!;
+    let p: Checkpoint['alpine'] | null = null;
+    if (e.t === 'alpineDraw') p = { run: 0, racerId: null };
+    else if (e.t === 'alpineRun') p = { run: e.run, racerId: null };
+    else {
+      const d = r.done.filter(x => !isForerunner(x.racerId) && !doneBefore.has(`${x.run}:${x.racerId}`)).at(-1);
+      if (d) p = { run: d.run, racerId: d.racerId };
+    }
+    if (p) this.alpinePoints.push({ eventId: this.eventId, at: this.eventAt, finished: null, alpine: p });
+  }
+
+  private impulse(t: ClockTime, detached: boolean): void {
     const key = impulseKey(t.source, t.seq, t.stampUs);
     this.lastImpulseDuplicate = this.seen.has(key);
     if (this.lastImpulseDuplicate) return; // dubblett (omsändning eller nedladdning)
@@ -188,7 +214,7 @@ export class Competition {
     this.offset.add(t.stampUs, t.receivedAtMs * 1000);
     if (this.alpine) {
       // En mellantid som inte passar någon struntas i och loggas inte (som en dubblett).
-      if (!this.alpine.impulse({ id: key, channel: t.channel, stampUs: t.stampUs, manual: t.manual })) { this.seen.delete(key); this.lastImpulseDuplicate = true; }
+      if (!this.alpine.impulse({ id: key, channel: t.channel, stampUs: t.stampUs, manual: t.manual }, detached)) { this.seen.delete(key); this.lastImpulseDuplicate = true; }
       return;
     }
     this.psl?.impulse(t, key);
@@ -197,6 +223,7 @@ export class Competition {
   snapshot(): Snapshot {
     return {
       ...(this.psl?.view() ?? EMPTY_PSL),
+      history: this.history,
       name: this.name, plan: this.plan, competitionId: this.competitionId, readonly: this.readonly, rollbacks: this.rollbacks,
       clockOffsetUs: this.offset.offsetUs,
       version: this.version,

@@ -11,6 +11,7 @@
  * tidsschema, dubbletter av klocktider, version) ligger i Competition.
  */
 import type { RacerId } from '@psl/core';
+import type { RunNo } from '@psl/alpine';
 import { type Bracket, type Heat, type Lane, type LaneResult, type RankingRow, type RunRecord, type RunView, type Impulse, type ScheduledRun, type ClassLadder, buildSchedule, createBracket, confirmRun, defaultClassOrder, getHeat, lanesFor, ranking, roundName, swapLanes, undoRun, rerunRun, JuryRequiredError, RunTimer, NO_RACER } from '@psl/psl';
 import type { ChannelMap, ClassSetup, ClockTime, CompetitionEvent, RankingPrintData } from './events.js';
 
@@ -45,6 +46,11 @@ export interface Checkpoint {
   finished: Finished | null;
   /** Heatet kördes om eller ångrades senare. */
   voided?: boolean;
+  /**
+   * Alpin tävling: åkaren som blev klar (mål eller status) i åket, eller
+   * racerId null = lottningen (run 0) eller åket startat.
+   */
+  alpine?: { run: 0 | RunNo; racerId: RacerId | null };
 }
 
 export interface UnpairedView {

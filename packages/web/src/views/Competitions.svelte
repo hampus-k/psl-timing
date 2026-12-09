@@ -5,7 +5,9 @@
   import { bracketOf, multiClass } from '../lib/classes';
   import { longDate } from '../lib/meta';
   import Accounts from '../components/Accounts.svelte';
-  import { FORM_LABEL, formOf, type CompetitionForm } from '@psl/core';
+  import { FORM_LABEL, formOf, timeSv, type CompetitionForm } from '@psl/core';
+  import { runTimeUs } from '@psl/alpine';
+  import { fullName, rideOf, statusText } from '../lib/alpine';
 
   let { conn }: { conn: Connection } = $props();
   const lib = $derived(conn.library);
@@ -43,8 +45,18 @@
   const lastPoint = $derived(st?.history.at(-1)?.eventId ?? null);
   let target = $state<number | null>(null);
   const time = (ms: number) => new Date(ms).toLocaleTimeString('sv-SE');
-  const after = (p: Checkpoint) => (st?.history ?? []).filter(x => x.eventId > p.eventId && x.finished && !x.voided).length;
+  const alpine = $derived(st?.alpine ?? null);
+  /** Antal heat (PSL) eller klara åkare (alpint) efter punkten. */
+  const after = (p: Checkpoint) => (st?.history ?? []).filter(x => x.eventId > p.eventId && (x.finished || x.alpine?.racerId) && !x.voided).length;
   function pointText(p: Checkpoint): string {
+    if (p.alpine) {
+      const { run, racerId } = p.alpine;
+      if (run === 0) return 'Lottningen (före åk 1)';
+      if (!racerId) return `Åk ${run} startat`;
+      const r = alpine?.setup.racers.find(x => x.id === racerId);
+      const cls = alpine?.setup.classes.find(c => c.id === r?.classId);
+      return `Åk ${run} · ${r ? `${r.bib} ${fullName(r)}` : racerId}${cls ? ` · ${cls.name}` : ''}`;
+    }
     const f = p.finished;
     if (!f) return 'Före första heatet (stegarna skapade)';
     return `Heat ${f.heatNo} · ${multiClass(st) ? `${f.className} · ` : ''}${f.heatLabel} · åk ${f.runIndex + 1}`;
@@ -55,6 +67,14 @@
     if (!me.racerId) return 'Ensamåk';
     const r = resultText(me.result, other.result);
     return `${racerName(bracketOf(st, f.classId), me.racerId, 'short')} ${r.text === '—' ? '' : r.text}`;
+  }
+  /** Alpint: åkarens tid eller status i åket vid punkten (som den är nu). */
+  function alpineResult(p: Checkpoint): string {
+    const a = p.alpine;
+    if (!a?.racerId || a.run === 0) return '';
+    const ride = rideOf(alpine, a.run, a.racerId);
+    const t = runTimeUs(ride);
+    return statusText(ride) || (t !== null ? timeSv(t) : '');
   }
   async function rollback(p: Checkpoint) {
     try { await conn.send({ t: 'rollback', toEventId: p.eventId }); target = null; } catch { /* conn.error visas */ }
@@ -125,26 +145,38 @@
     {#if open && open.status === 'aktiv' && points.length}
       <section class="card">
         <h2>Gå tillbaka till en känd punkt</h2>
-        <p class="muted">Om något blev fel utan att det märktes: välj det senaste heatet där allt var rätt. Tävlingen blir som den var direkt efter det heatet. Inget raderas: heaten efter punkten återkallas men finns kvar i loggen, och deras klocktider läggs bland oparade tider så att de kan tilldelas igen. En säkerhetskopia sparas efter varje heat.</p>
+        {#if alpine}
+          <p class="muted">Om något blev fel utan att det märktes: välj den senaste åkaren där allt var rätt. Tävlingen blir som den var direkt efter att åkaren gick i mål eller fick status. Inget raderas: det som hände efter punkten återkallas men finns kvar i loggen, och klocktiderna efter punkten läggs bland oparade tider så att de kan tilldelas igen.</p>
+        {:else}
+          <p class="muted">Om något blev fel utan att det märktes: välj det senaste heatet där allt var rätt. Tävlingen blir som den var direkt efter det heatet. Inget raderas: heaten efter punkten återkallas men finns kvar i loggen, och deras klocktider läggs bland oparade tider så att de kan tilldelas igen. En säkerhetskopia sparas efter varje heat.</p>
+        {/if}
         {#each (st?.rollbacks ?? []).filter(r => r.canRestore) as rb (rb.eventId)}
-          <div class="ask">Tävlingen gick tillbaka kl. {time(rb.at)} ({rb.revokedHeats} heat återkallade).
+          <div class="ask">Tävlingen gick tillbaka kl. {time(rb.at)} ({alpine ? `${rb.revoked} händelser` : `${rb.revokedHeats} heat`} återkallade).
             <button class="btn small" onclick={() => restore(rb.eventId)}>Ångra återgången</button></div>
         {/each}
         <div class="scroll">
           <table>
-            <thead><tr><th>Punkt</th><th>Röd</th><th>Blå</th><th>Bekräftat</th><th></th></tr></thead>
+            <thead><tr><th>Punkt</th>{#if alpine}<th>Tid</th>{:else}<th>Röd</th><th>Blå</th>{/if}<th>{alpine ? 'Klockan' : 'Bekräftat'}</th><th></th></tr></thead>
             <tbody>
               {#each points as p (p.eventId)}
                 <tr class:voided={p.voided} class:now={p.eventId === lastPoint}>
                   <td>{pointText(p)}{#if p.voided} <span class="muted">(omkört)</span>{/if}</td>
-                  <td>{p.finished ? sideText(p, 'red') : ''}</td>
-                  <td>{p.finished ? sideText(p, 'blue') : ''}</td>
+                  {#if alpine}
+                    <td class="tabular">{alpineResult(p)}</td>
+                  {:else}
+                    <td>{p.finished ? sideText(p, 'red') : ''}</td>
+                    <td>{p.finished ? sideText(p, 'blue') : ''}</td>
+                  {/if}
                   <td class="tabular">{time(p.at)}</td>
                   <td>{#if p.eventId === lastPoint}<span class="muted">Senaste</span>{:else}<button class="btn small" onclick={() => (target = p.eventId)}>Gå tillbaka hit</button>{/if}</td>
                 </tr>
                 {#if target === p.eventId}
-                  <tr><td colspan="5"><div class="ask">
-                    <strong>Gå tillbaka till: {pointText(p)}?</strong> {after(p)} heat efter punkten återkallas och nästa heat ställs på start. Det går att ångra så länge inget nytt heat har körts.
+                  <tr><td colspan={alpine ? 4 : 5}><div class="ask">
+                    {#if alpine}
+                      <strong>Gå tillbaka till: {pointText(p)}?</strong> {after(p)} åkare blev klara efter punkten. Alla åkare får tillbaka läget de hade vid punkten (i startkön, i banan eller i mål), och klocktiderna efter punkten blir oparade. Det går att ångra så länge inga nya tider eller handgrepp har kommit.
+                    {:else}
+                      <strong>Gå tillbaka till: {pointText(p)}?</strong> {after(p)} heat efter punkten återkallas och nästa heat ställs på start. Det går att ångra så länge inget nytt heat har körts.
+                    {/if}
                     <div class="row">
                       <button class="btn primary small" onclick={() => rollback(p)}>Gå tillbaka hit</button>
                       <button class="btn small" onclick={() => (target = null)}>Avbryt</button>
