@@ -136,9 +136,17 @@ export class AlpineRace {
    * Ta emot en impuls. Returnerar false om den struntas i: en mellantid som
    * inte passar någon i banan (Hampus 2026-12-08: okopplade mellantider
    * behöver inte sparas). Den ska då inte heller skrivas till loggen.
+   * `detached`: tiden kom efter en punkt som tävlingen gått tillbaka till och
+   * hamnar bland de oparade, så att den kan tilldelas igen.
    */
-  impulse(i: AlpineImpulse): boolean {
+  impulse(i: AlpineImpulse, detached = false): boolean {
     if (this.impulses.has(i.id)) return true;
+    if (detached) {
+      // Efter en återgång: tiden kopplas inte automatiskt utan läggs bland de oparade.
+      this.impulses.set(i.id, i);
+      this.unpaired.push({ id: i.id, channel: i.channel, stampUs: i.stampUs, manual: i.manual });
+      return true;
+    }
     const k0 = i.channel > 0 ? this.channels.inter.indexOf(i.channel) : -1;
     if (k0 >= 0 && i.channel !== this.channels.start && i.channel !== this.channels.finish && !this.splitTaker(i, k0)) return false;
     this.impulses.set(i.id, i);

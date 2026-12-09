@@ -80,7 +80,7 @@ describe('Alpin tävling på servern', () => {
     const n = app.store!.count();
     expect(() => app.dispatch({ t: 'alpineAct', act: { a: 'dnf', racerId: 'a' } })).toThrow(/banan/);
     expect(() => app.dispatch({ t: 'alpineSetup', setup })).toThrow(/startat/);
-    expect(() => app.dispatch({ t: 'rollback', toEventId: 1 })).toThrow(/Återgång/);
+    expect(() => app.dispatch({ t: 'rollback', toEventId: 1 })).toThrow(/punkten finns inte/);
     expect(app.store!.count()).toBe(n);
     // En mellantid utan någon i banan loggas inte och blir inte oparad.
     expect(app.dispatch(time(2, 50))).toBe(false);
@@ -132,6 +132,42 @@ describe('Alpin tävling på servern', () => {
     expect(pub.unpaired).toEqual([]);
     expect(app.comp.snapshot().alpine!.rides.find(r => r.racerId === 'a')!.finishUs).toBeDefined();
     lib.closeAll();
+  });
+
+  it('går tillbaka till en punkt: senare klocktider blir oparade, och återgången kan ångras', () => {
+    const { app, lib } = open();
+    app.dispatch({ t: 'alpineSetup', setup });
+    app.dispatch({ t: 'alpineDraw', seed: 1234 });
+    app.dispatch({ t: 'alpineRun', run: 1 });
+    const q = app.comp.snapshot().alpine!.queue;
+    for (const [ch, s] of [[1, 100], [4, 130], [1, 140], [4, 170], [1, 180]] as const) app.dispatch(time(ch, s));
+    const s1 = app.comp.snapshot();
+    // Lottning, åk 1 startat, två åkare i mål.
+    expect(s1.history.map(p => p.alpine)).toEqual([
+      { run: 0, racerId: null }, { run: 1, racerId: null }, { run: 1, racerId: q[0] }, { run: 1, racerId: q[1] },
+    ]);
+    expect(() => app.dispatch({ t: 'rollback', toEventId: s1.history.at(-1)!.eventId + 10 })).toThrow(/punkten finns inte/);
+    const point = s1.history[2]!;
+    app.dispatch({ t: 'rollback', toEventId: point.eventId });
+    const s2 = app.comp.snapshot();
+    expect(s2.history).toHaveLength(3);
+    expect(s2.alpine!.course).toEqual([]);
+    expect(s2.alpine!.queue.slice(0, 2)).toEqual([q[1], q[2]]);
+    // Klocktiderna efter punkten (start, mål, start) ligger bland de oparade.
+    expect(s2.alpine!.unpaired.map(u => u.channel)).toEqual([1, 4, 1]);
+    expect(s2.rollbacks).toMatchObject([{ toEventId: point.eventId, revoked: 3, canRestore: true }]);
+    // Samma läge efter omstart.
+    const before = app.comp.snapshot().alpine;
+    lib.closeAll();
+    const app2 = new App(null);
+    const lib2 = new Library(dir, app2);
+    expect(app2.comp.snapshot().alpine).toEqual(before);
+    // Ångra återgången: allt kopplas som förut.
+    app2.dispatch({ t: 'restore', rollbackEventId: app2.comp.snapshot().rollbacks[0]!.eventId });
+    expect(app2.comp.snapshot().alpine!.unpaired).toEqual([]);
+    expect(app2.comp.snapshot().alpine!.course).toEqual([q[2]]);
+    expect(app2.comp.snapshot().history).toHaveLength(4);
+    lib2.closeAll();
   });
 
   it('inställningarna skickas bara när de ändrats; klienten behåller sina', async () => {
