@@ -26,6 +26,8 @@ export interface AlpineClass {
   resultMode: ResultMode;
   /** Sortering när klassen är utan placering. */
   unrankedSort: 'bib' | 'name';
+  /** Eget första startnummer vid lottningen. Saknas = fortsätt efter förra klassen (Hampus 2026-12-09). */
+  firstBib?: number;
   /** Från SSF TA:s anmälningsfil. */
   ta?: TaClass;
 }

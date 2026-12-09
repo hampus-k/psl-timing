@@ -240,7 +240,7 @@
         <p class="muted">Inga klasser ännu. Läs in anmälningsfilen eller lägg till en klass.</p>
       {:else}
         <table>
-          <thead><tr><th></th><th>Klass</th><th>Åkare</th><th>Resultat</th><th>Lista utan placering sorteras på</th></tr></thead>
+          <thead><tr><th></th><th>Klass</th><th>Åkare</th><th title="Tomt = fortsätt efter förra klassen">Första nr</th><th>Resultat</th><th>Lista utan placering sorteras på</th></tr></thead>
           <tbody>
             {#each draft.classes as c, i (c.id)}
               <tr>
@@ -250,6 +250,8 @@
                 </td>
                 <td><strong>{c.name}</strong></td>
                 <td class="tabular">{count(c.id)}</td>
+                <td><input class="bib" type="number" min="1" placeholder="auto" value={c.firstBib ?? ''} disabled={started} aria-label="Första startnummer för {c.name}"
+                  onchange={e => { const v = Number(e.currentTarget.value); setClass(c.id, x => { if (v >= 1) x.firstBib = Math.floor(v); else delete x.firstBib; }); }} /></td>
                 <td><select value={c.resultMode} onchange={e => setClass(c.id, x => (x.resultMode = e.currentTarget.value as 'ranked' | 'unranked'))} disabled={started}>
                   <option value="ranked">Med placering</option><option value="unranked">Utan placering, tider dolda</option></select></td>
                 <td>{#if c.resultMode === 'unranked'}<select value={c.unrankedSort} onchange={e => setClass(c.id, x => (x.unrankedSort = e.currentTarget.value as 'bib' | 'name'))} disabled={started}>
@@ -285,7 +287,7 @@
         <div class="ask">Lotta om? Alla startnummer ändras. <button class="btn small primary" onclick={() => { askDraw = false; draw(); }}>Lotta om</button> <button class="btn small" onclick={() => (askDraw = false)}>Avbryt</button></div>
       {/if}
       {#if drawn}<p><a href="#/live">Visa och skriv ut startlistan</a></p>{/if}
-      <p class="muted small">Lottningen sker inom varje klass. Numren delas ut i klassernas ordning ur serierna, t.ex. 1-99, 105-150, 201- (sista utan slut).  Vakanta nummer hoppas över mellan klasserna. Startnummer kan också ändras för hand i listan nedan.</p>
+      <p class="muted small">Lottningen sker inom varje klass. Numren delas ut i klassernas ordning ur serierna, t.ex. 1-99, 105-150, 201- (sista utan slut). En klass som inte får plats i serien börjar på nästa serie. Vill du att en klass ska börja på ett visst nummer anger du det under Första nr i klasslistan. Vakanta nummer hoppas över mellan klasserna. Startnummer kan också ändras för hand i listan nedan.</p>
     </section>
 
     <section class="card">

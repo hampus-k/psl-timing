@@ -33,37 +33,101 @@ export function shuffle<T>(items: readonly T[], rnd: () => number): T[] {
 /**
  * Lotta startnummer: åkarna lottas inom varje klass och numren delas ut i
  * klassordning ur nummerlappsserierna (`bibSeries`, annars från `firstBib`),
- * med `gap` vakanta nummer mellan klasserna. Tar serierna slut fortsätter
- * numren efter den sista serien.
+ * med `gap` vakanta nummer mellan klasserna (Hampus 2026-12-09):
+ * - En klass med eget första nummer (`AlpineClass.firstBib`) börjar där, och
+ *   klasserna efter den fortsätter därifrån.
+ * - Annars: får klassen inte plats i den serie vi står i börjar den på nästa serie.
+ * - Tar serierna slut fortsätter numren efter den sista serien.
  * Åkare i klasser som inte finns i `classes` får nummer sist.
  */
 export function drawBibs(setup: AlpineSetup, seed: number): AlpineRacer[] {
   const rnd = mulberry32(seed);
-  const out: AlpineRacer[] = [];
-  const next = bibSource(setup);
   const known = new Set(setup.classes.map(c => c.id));
-  const groups = setup.classes.map(c => setup.racers.filter(r => r.classId === c.id));
+  const groups: { first?: number | undefined; racers: AlpineRacer[] }[] = setup.classes.map(c => ({ first: c.firstBib, racers: setup.racers.filter(r => r.classId === c.id) }));
   const rest = setup.racers.filter(r => !known.has(r.classId));
-  if (rest.length) groups.push(rest);
-  for (const g of groups) {
-    if (!g.length) continue;
-    // Sortera först så att lottningen inte beror på importens ordning.
-    const sorted = g.slice().sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-    for (const r of shuffle(sorted, rnd)) out.push({ ...r, bib: next() });
-    for (let i = 0; i < setup.gap; i++) next();
+  if (rest.length) groups.push({ racers: rest });
+  // Lotta alla klasser först, i klassordning, så att fröet ger samma ordning som förut.
+  // Sortera före lottningen så att den inte beror på importens ordning.
+  const drawn = groups.map(g => ({ first: g.first, racers: shuffle(g.racers.slice().sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0), rnd) }));
+  const alloc = new BibAllocator(setup);
+  const bibs = new Map<string, number>();
+  // Klasser med eget första nummer först, så att de andra inte tar deras nummer.
+  for (const g of drawn) if (g.first && g.racers.length) {
+    alloc.startAt(g.first);
+    for (const r of g.racers) bibs.set(r.id, alloc.take());
   }
-  return out;
+  alloc.restart();
+  for (const g of drawn) {
+    if (!g.racers.length) continue;
+    if (g.first) { alloc.continueAfter(Math.max(...g.racers.map(r => bibs.get(r.id)!))); }
+    else {
+      alloc.fit(g.racers.length);
+      for (const r of g.racers) bibs.set(r.id, alloc.take());
+    }
+    alloc.skip(setup.gap);
+  }
+  return drawn.flatMap(g => g.racers.map(r => ({ ...r, bib: bibs.get(r.id)! })));
 }
 
-/** Nästa nummer ur serierna, i tur och ordning. */
+/** Delar ut nummer ur serierna och håller reda på använda nummer. */
+export class BibAllocator {
+  private readonly ranges: [number, number][];
+  private readonly used = new Set<number>();
+  private cur: number;
+  /** Utanför serierna: räkna rakt uppåt (eget första nummer utanför serierna). */
+  private free = false;
+
+  constructor(setup: Pick<AlpineSetup, 'firstBib' | 'bibSeries'>) {
+    const s = parseBibSeries(setup.bibSeries ?? '');
+    this.ranges = !s.error && s.ranges.length ? s.ranges : [[setup.firstBib, OPEN_BIB_END]];
+    this.cur = this.ranges[0]![0];
+  }
+
+  private inRange(n: number) { return this.ranges.findIndex(([a, b]) => n >= a && n <= b); }
+
+  /** Till seriernas början igen. */
+  restart(): void { this.cur = this.ranges[0]![0]; this.free = false; }
+
+  /** Eget första nummer för en klass. */
+  startAt(n: number): void { this.cur = n; this.free = this.inRange(n) < 0; }
+
+  /** Fortsätt efter numret n (efter en klass med eget första nummer). */
+  continueAfter(n: number): void { this.cur = n + 1; this.free = false; }
+
+  /** Flytta till en serie där numret är, eller nästa serie. Efter sista serien: rakt uppåt. */
+  private settle(): void {
+    if (this.free) return;
+    if (this.inRange(this.cur) >= 0) return;
+    const next = this.ranges.find(([a]) => a > this.cur);
+    if (next) this.cur = next[0];
+  }
+
+  /** Får n åkare plats i serien vi står i? Annars börja på nästa serie. */
+  fit(n: number): void {
+    this.free = false;
+    this.settle();
+    const i = this.inRange(this.cur);
+    if (i < 0 || i === this.ranges.length - 1) return;
+    let freeCount = 0;
+    for (let b = this.cur; b <= this.ranges[i]![1] && freeCount < n; b++) if (!this.used.has(b)) freeCount++;
+    if (freeCount < n) this.cur = this.ranges[i + 1]![0];
+  }
+
+  take(): number {
+    for (;;) {
+      this.settle();
+      const b = this.cur++;
+      if (!this.used.has(b)) { this.used.add(b); return b; }
+    }
+  }
+
+  skip(n: number): void { for (let i = 0; i < n; i++) this.take(); }
+}
+
+/** Nästa nummer ur serierna, i tur och ordning (utan klasser). */
 export function bibSource(setup: Pick<AlpineSetup, 'firstBib' | 'bibSeries'>): () => number {
-  const s = parseBibSeries(setup.bibSeries ?? '');
-  const ranges = !s.error && s.ranges.length ? s.ranges : [[setup.firstBib, OPEN_BIB_END] as [number, number]];
-  let i = 0, bib = ranges[0]![0];
-  return () => {
-    while (i < ranges.length && bib > ranges[i]![1]) { i++; if (i < ranges.length) bib = Math.max(bib, ranges[i]![0]); }
-    return bib++;
-  };
+  const a = new BibAllocator(setup);
+  return () => a.take();
 }
 
 /** Klassernas ordning som index, för sortering. Okända klasser sist. */

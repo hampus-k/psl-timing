@@ -550,6 +550,7 @@ function checkAlpineSetup(s: AlpineSetup): AlpineSetup {
   const classIds = new Set<string>();
   for (const c of s.classes) {
     if (classIds.has(c.id)) throw new Error(`Klassen ${c.name} finns två gånger`);
+    if (c.firstBib !== undefined && (!Number.isInteger(c.firstBib) || c.firstBib < 1)) throw new Error(`${c.name}: första startnummer måste vara 1 eller mer`);
     classIds.add(c.id);
   }
   const ids = new Set<string>(), bibs = new Set<number>();
