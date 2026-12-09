@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { DEFAULT_MIN_FINISH_S, DISCIPLINE_NAME, defaultResultMode, type AlpineChannels, type AlpineClass, type AlpineRacer, type AlpineSetup, type Discipline } from '@psl/alpine';
   import type { Connection } from '../../lib/conn.svelte';
-  import { importEntryFile, type TaEntry } from '../../lib/entryfile';
+  import { importEntryFile, type TaEntry, type TaFile } from '../../lib/entryfile';
   import { disciplineOf, fromEntries, fullName } from '../../lib/alpine';
   import { openInfo } from '../../lib/meta';
 
@@ -29,7 +29,7 @@
   $effect(() => { const c = a?.channels; if (c && untrack(() => !chDirty)) channels = { minInterS: [0, 0], minFinishS: DEFAULT_MIN_FINISH_S, ...structuredClone($state.snapshot(c) as AlpineChannels) }; });
 
   // ── Anmälningsfilen ──
-  let file = $state<{ name: string; entries: TaEntry[]; warnings: string[]; competitionName?: string } | null>(null);
+  let file = $state<({ name: string } & TaFile) | null>(null);
   let fileError = $state('');
   let pickDisc = $state<Discipline | ''>('');
   const discCounts = $derived.by(() => {
@@ -59,6 +59,12 @@
     // Tävlingens officiella namn från filen används automatiskt; det går att ändra i fältet Namn.
     const official = file?.competitionName;
     edit(d => { d.classes = classes; d.racers = racers; if (pickDisc) d.discipline = pickDisc; if (official) d.name = official; });
+    // XML-filen har också tävlingsdag, plats och arrangör: in i tävlingens uppgifter (ändras under Tävlingar).
+    const info = openInfo(conn.library);
+    if (info && file && (file.raceDate || file.place || file.organizer)) {
+      const det = { date: file.raceDate ?? info.date ?? '', venue: file.place ?? info.venue ?? '', club: file.organizer ?? info.club ?? '' };
+      conn.libraryAction({ op: 'details', id: info.id, ...Object.fromEntries(Object.entries(det).filter(([, v]) => v)) }).catch(() => { /* conn.error visas */ });
+    }
     file = null;
   }
 
@@ -173,7 +179,7 @@
     {#if !started}
       <section class="card">
         <h2>Anmälningsfil från SSF TA</h2>
-        <label>Fil (.zip, .xls, .xlsx eller .csv)<input type="file" accept=".zip,.xls,.xlsx,.csv,.txt" onchange={onFile} /></label>
+        <label>Fil (.zip, .xml, .xls, .xlsx eller .csv)<input type="file" accept=".zip,.xml,.xls,.xlsx,.csv,.txt" onchange={onFile} /></label>
         {#if fileError}<p class="note">{fileError}</p>{/if}
         {#if file}
           <p><strong>{file.name}</strong>: {file.entries.length} anmälningar.</p>
@@ -187,6 +193,7 @@
             </fieldset>
           {/if}
           {#if file.competitionName}<p class="small">Tävlingens namn i filen: <strong>{file.competitionName}</strong>. Det blir tävlingens namn och kan ändras under Tävlingen.</p>
+            {#if file.raceDate || file.place || file.organizer}<p class="muted small">Tävlingens uppgifter sätts också från filen: {[file.raceDate, file.place, file.organizer].filter(Boolean).join(' · ')}. De kan ändras under Tävlingar.</p>{/if}
           {:else}<p class="muted small">Filen har inget tävlingsnamn som appen hittar. Namnet ändras inte.</p>{/if}
           <div class="row">
             <button class="btn primary" disabled={!picked.length} onclick={useFile}>Använd {picked.length} anmälda</button>

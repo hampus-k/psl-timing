@@ -304,7 +304,7 @@
           <option value="last-first">Efternamn Förnamn</option>
         </select>
       </label>
-      <label>Anmälningsfil från SSF TA<input type="file" accept=".zip,.xls,.xlsx,.csv,.txt" onchange={onTaFile} /></label>
+      <label>Anmälningsfil från SSF TA<input type="file" accept=".zip,.xml,.xls,.xlsx,.csv,.txt" onchange={onTaFile} /></label>
       {#if !files.length}<button class="btn" onclick={demo}>Använd exempellista</button>{/if}
     </div>
     {#if files.length}

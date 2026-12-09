@@ -141,3 +141,26 @@ describe('tävlingens namn i anmälningsfilen', () => {
     expect(rowsToTaEntries([head, row]).competitionName).toBeUndefined();
   });
 });
+
+describe('SSF TA:s XML-anmälningsfil', () => {
+  const xml = () => readFileSync(new URL('./fixtures/ssf-ta-anmalningar.xml', import.meta.url));
+  it('läser tävlingen och åkarna', async () => {
+    const r = await importEntryFile(new File([xml()], 'SSFEntry_3_20260209.xml'), { allDisciplines: true });
+    expect(r).toMatchObject({ competitionName: 'Testcupen SG', raceDate: '2026-02-15', place: 'Södra Berget', organizer: 'Sundsvalls SLK' });
+    expect(r.entries.map(e => [e.firstName, e.lastName, e.club, e.className, e.discipline, e.personId, e.born, e.gender])).toEqual([
+      ['Åsa', 'Ek', 'Nolby Alpina SK', 'D 13-14', 'Super-G', 'IID1000001', '2013-06-11', 'L'],
+      ['Bo', 'Al', 'Sundsvalls SLK', 'D 13-14', 'Super-G', 'IID1000002', '2012-01-02', 'L'],
+      ['Cid', 'Rask', 'Härnösands AK', 'H 13-14', 'Super-G', 'IID1000003', '2013-03-04', 'M'],
+    ]);
+  });
+  it('läser XML i SSFEntry-zippen', async () => {
+    const { zipSync } = await import('fflate');
+    const zip = zipSync({ 'SSFEntry_3_20260209.xml': new Uint8Array(xml()) });
+    const r = await importEntryFile(new File([zip], 'SSFEntry_3_20260209.zip'), { allDisciplines: true });
+    expect(r.entries).toHaveLength(3);
+    expect(r.competitionName).toBe('Testcupen SG');
+  });
+  it('annan XML avvisas', async () => {
+    await expect(importEntryFile(new File(['<?xml version="1.0"?><x/>'], 'a.xml'))).rejects.toThrow(/SSF TA/);
+  });
+});

@@ -38,8 +38,77 @@ export interface EntryOptions {
 export interface TaFile {
   entries: TaEntry[];
   warnings: string[];
-  /** Tävlingens officiella namn, om filen har det (se competitionNameOf). */
+  /** Tävlingens officiella namn, om filen har det (XML: RaceName; Excel: se competitionNameOf). */
   competitionName?: string;
+  /** Från XML-filen: tävlingsdag (ÅÅÅÅ-MM-DD), plats och arrangör. */
+  raceDate?: string;
+  place?: string;
+  organizer?: string;
+}
+
+// ---------------------------------------------------------------------------
+// SSF TA:s XML-format (SSFEntry Version 1.4.0, SSFEntries.xsd), sett i en riktig
+// fil från Hampus 2026-12-09:
+//   <SSFEntry><EventHeader><EventName/><Place/><Organizer/></EventHeader>
+//   <RaceHeader><RaceName/><RaceDate/></RaceHeader>
+//   <Entry><Class Sex=…>D 13-14</Class><Discipline Code="SG">Super-G</Discipline>
+//     <SingleEntry><Person Id="IID…"><Lastname/><Firstname/><Sex/><BirthDate/>
+//       <Organization>Klubb</Organization></Person></SingleEntry>…</Entry>…
+
+const unescapeXml = (s: string) => s
+  .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+  .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
+  .replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(Number(d)))
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+
+/** Texten i första elementet med namnet (utan namnrymd), eller ''. */
+function xmlText(xml: string, tag: string): string {
+  const m = new RegExp(`<(?:\\w+:)?${tag}\\b[^>]*?(?:/>|>([\\s\\S]*?)</(?:\\w+:)?${tag}>)`).exec(xml);
+  return m?.[1] !== undefined ? unescapeXml(m[1]).trim() : '';
+}
+function xmlAttr(xml: string, tag: string, attr: string): string {
+  const m = new RegExp(`<(?:\\w+:)?${tag}\\b([^>]*)>`).exec(xml);
+  const a = m && new RegExp(`\\b${attr}\\s*=\\s*"([^"]*)"`).exec(m[1]!);
+  return a ? unescapeXml(a[1]!).trim() : '';
+}
+function xmlBlocks(xml: string, tag: string): string[] {
+  return [...xml.matchAll(new RegExp(`<(?:\\w+:)?${tag}\\b[^>]*>([\\s\\S]*?)</(?:\\w+:)?${tag}>`, 'g'))].map(m => m[1]!);
+}
+
+/** Läser SSF TA:s XML-anmälningsfil. */
+export function parseSsfEntryXml(text: string, opts: EntryOptions = {}): TaFile {
+  if (!/<SSFEntry\b/.test(text)) throw new Error('XML-filen är inte en anmälningsfil från SSF TA (saknar SSFEntry).');
+  const race = xmlBlocks(text, 'RaceHeader')[0] ?? '';
+  const event = xmlBlocks(text, 'EventHeader')[0] ?? '';
+  const entries: TaEntry[] = [];
+  const warnings: string[] = [];
+  const all = xmlBlocks(text, 'Entry');
+  const onlyPsl = !opts.allDisciplines && all.some(e => /parallel/i.test(xmlText(e, 'Discipline')));
+  let otherDisc = 0, n = 0;
+  for (const e of all) {
+    const cls = xmlText(e, 'Class');
+    const disc = xmlText(e, 'Discipline') || xmlAttr(e, 'Discipline', 'Code');
+    for (const s of xmlBlocks(e, 'SingleEntry')) {
+      n++;
+      if (onlyPsl && !/parallel/i.test(disc)) { otherDisc++; continue; }
+      const p = xmlBlocks(s, 'Person')[0] ?? s;
+      const id = xmlAttr(s, 'Person', 'Id');
+      const born = xmlText(p, 'BirthDate'), gender = xmlText(p, 'Sex');
+      entries.push({
+        key: `x${n}`, firstName: xmlText(p, 'Firstname'), lastName: xmlText(p, 'Lastname'),
+        club: xmlText(p, 'Organization'), className: cls,
+        ...(id ? { personId: id } : {}), ...(born ? { born } : {}), ...(disc ? { discipline: disc } : {}), ...(gender ? { gender } : {}),
+      });
+    }
+  }
+  if (otherDisc) warnings.push(`${otherDisc} anmälningar gäller andra discipliner än parallellslalom och räknas inte.`);
+  const name = xmlText(race, 'RaceName') || xmlText(event, 'EventName');
+  const date = xmlText(race, 'RaceDate'), place = xmlText(event, 'Place'), org = xmlText(event, 'Organizer');
+  return {
+    entries, warnings,
+    ...(name ? { competitionName: name } : {}), ...(date ? { raceDate: date } : {}),
+    ...(place ? { place } : {}), ...(org ? { organizer: org } : {}),
+  };
 }
 
 /** Rubriker eller etiketter som anger tävlingens namn. */
@@ -172,14 +241,14 @@ function fromSheets(sheets: { sheet: string; data: unknown }[], opts: EntryOptio
   throw new Error(errors[0] ?? 'Hittar inga anmälda i filen.');
 }
 
-/** Läser .xls, .xlsx, .csv/.txt eller .zip (SSFEntry) från SSF TA. */
+/** Läser .xml, .xls, .xlsx, .csv/.txt eller .zip (SSFEntry) från SSF TA. */
 export async function importEntryFile(file: File, opts: EntryOptions = {}): Promise<TaFile> {
   const lower = file.name.toLowerCase();
   if (lower.endsWith('.zip')) {
     const { unzipSync } = await import('fflate');
     const files = unzipSync(new Uint8Array(await file.arrayBuffer()));
-    const name = Object.keys(files).find(n => /\.(xls|xlsx|csv|txt)$/i.test(n) && !n.startsWith('__MACOSX'));
-    if (!name) throw new Error('Zip-filen innehåller ingen Excel- eller CSV-fil.');
+    const name = Object.keys(files).find(n => /\.(xml|xls|xlsx|csv|txt)$/i.test(n) && !n.startsWith('__MACOSX'));
+    if (!name) throw new Error('Zip-filen innehåller ingen XML-, Excel- eller CSV-fil.');
     const inner = new File([files[name]! as BlobPart], name.split('/').pop()!);
     return importEntryFile(inner, opts);
   }
@@ -192,6 +261,7 @@ export async function importEntryFile(file: File, opts: EntryOptions = {}): Prom
     const { readXls } = await import('./xls');
     return fromSheets(readXls(buf).map(s => ({ sheet: s.sheet, data: s.data })), opts);
   }
+  if (lower.endsWith('.xml')) return parseSsfEntryXml(new TextDecoder('utf-8').decode(buf), opts);
   let text = new TextDecoder('utf-8').decode(buf);
   if (text.includes('�')) text = new TextDecoder('windows-1252').decode(buf);
   return rowsToTaEntries(parseCsv(text), opts);

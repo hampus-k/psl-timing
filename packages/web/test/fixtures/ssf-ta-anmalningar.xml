@@ -1,0 +1,74 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- Påhittade namn. Samma struktur som SSF TA:s XML-export (SSFEntry 1.4.0). -->
+<SSFEntry Version="1.4.0" xsi:noNamespaceSchemaLocation="SSFEntries.xsd" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <RankingLists>
+    <RankingList Type="FIS" Season="2026" ListNo="17" ValidFrom="2026-02-05" ValidTo="2026-02-25" Description="17th FIS points list 2025/26" />
+  </RankingLists>
+  <EventHeader Id="1">
+    <EventName>Testcupen SL &amp; SG</EventName>
+    <Sector>AL</Sector>
+    <Season Code="2026">2026</Season>
+    <GeographicalScope>Distrikt</GeographicalScope>
+    <EventType>Klubbtävling</EventType>
+    <Place>Södra Berget</Place>
+    <Website />
+    <Organizer Id="2">Sundsvalls SLK</Organizer>
+  </EventHeader>
+  <RaceHeader Id="3">
+    <RaceName>Testcupen SG</RaceName>
+    <RaceDate>2026-02-15</RaceDate>
+  </RaceHeader>
+  <Entry Id="10">
+    <Class Id="359" FromAge="13" ToAge="14" Sex="L">D 13-14</Class>
+    <Discipline Id="4" Code="SG">Super-G</Discipline>
+    <RaceCategory Code="Ungdom">Ungdom</RaceCategory>
+    <RankingDefinitions>
+      <FisDiscipline Code="SG" Sex="L" Xvalue="0" Yvalue="0" Zvalue="0.00" Fvalue="1190" MaxPoints="270" Adder="0" />
+    </RankingDefinitions>
+    <EntryFees>
+      <DeadlineEntryFee Deadline="2026-02-13">0</DeadlineEntryFee>
+    </EntryFees>
+    <SingleEntry CreateDate="2025-12-25 21:01:54" ModifyDate="2025-12-25 21:01:54">
+      <Person Id="IID1000001">
+        <Lastname>Ek</Lastname>
+        <Firstname>Åsa</Firstname>
+        <Sex>L</Sex>
+        <Nation>SWE</Nation>
+        <BirthDate>2013-06-11</BirthDate>
+        <Organization Id="8540">Nolby Alpina SK</Organization>
+        <District Id="542">Medelpads Skidförbund</District>
+      </Person>
+    </SingleEntry>
+    <SingleEntry CreateDate="2026-01-02 11:39:30" ModifyDate="2026-01-02 11:39:30">
+      <Person Id="IID1000002">
+        <Lastname>Al</Lastname>
+        <Firstname>Bo</Firstname>
+        <Sex>L</Sex>
+        <Nation>SWE</Nation>
+        <BirthDate>2012-01-02</BirthDate>
+        <Organization Id="8535">Sundsvalls SLK</Organization>
+        <District Id="542">Medelpads Skidförbund</District>
+      </Person>
+    </SingleEntry>
+  </Entry>
+  <Entry Id="11">
+    <Class Id="360" FromAge="13" ToAge="14" Sex="M">H 13-14</Class>
+    <Discipline Id="4" Code="SG">Super-G</Discipline>
+    <RaceCategory Code="Ungdom">Ungdom</RaceCategory>
+    <RankingDefinitions />
+    <EntryFees>
+      <DeadlineEntryFee Deadline="2026-02-13">0</DeadlineEntryFee>
+    </EntryFees>
+    <SingleEntry CreateDate="2026-01-03 10:00:00" ModifyDate="2026-01-03 10:00:00">
+      <Person Id="IID1000003">
+        <Lastname>Rask</Lastname>
+        <Firstname>Cid</Firstname>
+        <Sex>M</Sex>
+        <Nation>SWE</Nation>
+        <BirthDate>2013-03-04</BirthDate>
+        <Organization Id="8536">Härnösands AK</Organization>
+        <District Id="542">Medelpads Skidförbund</District>
+      </Person>
+    </SingleEntry>
+  </Entry>
+</SSFEntry>
