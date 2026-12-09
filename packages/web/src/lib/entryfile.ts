@@ -38,6 +38,45 @@ export interface EntryOptions {
 export interface TaFile {
   entries: TaEntry[];
   warnings: string[];
+  /** Tävlingens officiella namn, om filen har det (se competitionNameOf). */
+  competitionName?: string;
+}
+
+/** Rubriker eller etiketter som anger tävlingens namn. */
+const NAME_LABELS = ['tävling', 'tävlingsnamn', 'tävlingensnamn', 'arrangemang', 'arrangemangsnamn', 'evenemang', 'evenemangsnamn', 'competition', 'competitionname', 'event', 'eventname'];
+
+/**
+ * Tävlingens namn ur en tabell. GISSNING om var SSF TA lägger det (inte sett i
+ * riktig fil): en kolumn "Tävling" bland anmälningarna, en etikett "Tävling:"
+ * med värdet i cellen intill eller efter kolon, eller en ensam rubriktext ovanför
+ * kolumnrubrikerna.
+ */
+export function competitionNameOf(rows: unknown[][], headerRow = -1): string {
+  const cells = rows.map(r => (r ?? []).map(x => (x === null || x === undefined || x instanceof Date ? '' : String(x).trim())));
+  const isLabel = (s: string) => NAME_LABELS.includes(norm(s.replace(/:$/, '')));
+  // Kolumn i rubrikraden.
+  if (headerRow >= 0) {
+    const col = (cells[headerRow] ?? []).findIndex(isLabel);
+    if (col >= 0) { const v = cells.slice(headerRow + 1).map(r => r[col] ?? '').find(Boolean); if (v) return v; }
+  }
+  const top = headerRow >= 0 ? cells.slice(0, headerRow) : cells.slice(0, 30);
+  // Etikett: "Tävling: X" i en cell, eller "Tävling" | "X".
+  for (const r of top) {
+    for (let i = 0; i < r.length; i++) {
+      const c = r[i]!;
+      const m = /^([^:]{3,30}):\s*(.+)$/.exec(c);
+      if (m && isLabel(m[1]!)) return m[2]!.trim();
+      if (isLabel(c)) { const v = r.slice(i + 1).find(Boolean); if (v) return v; }
+    }
+  }
+  // Ensam text ovanför kolumnrubrikerna (rubriken på listan).
+  if (headerRow > 0) {
+    for (const r of top) {
+      const texts = r.filter(Boolean);
+      if (texts.length === 1 && /\p{L}/u.test(texts[0]!) && texts[0]!.length >= 4 && !/^anmäl/i.test(texts[0]!)) return texts[0]!;
+    }
+  }
+  return '';
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[\s_.\-/()]/g, '');
@@ -98,7 +137,8 @@ export function rowsToTaEntries(rows: unknown[][], opts: EntryOptions = {}): TaF
   if (otherDisc) warnings.push(`${otherDisc} anmälningar gäller andra discipliner än parallellslalom och räknas inte.`);
   if (cancelled) warnings.push(`${cancelled} rader är avanmälda i filen och räknas inte.`);
   if (idx.cls === undefined) warnings.push('Filen saknar klass. Åkarna matchas på namn och klubb.');
-  return { entries, warnings };
+  const competitionName = competitionNameOf(rows, h);
+  return { entries, warnings, ...(competitionName ? { competitionName } : {}) };
 }
 
 function splitName(full: string): [string, string] {
@@ -115,7 +155,19 @@ function fromSheets(sheets: { sheet: string; data: unknown }[], opts: EntryOptio
   const errors: string[] = [];
   const ordered = [...sheets].sort((a, b) => Number(/^lag/i.test(a.sheet)) - Number(/^lag/i.test(b.sheet)));
   for (const s of ordered) {
-    try { const r = rowsToTaEntries(s.data as unknown[][], opts); if (r.entries.length) return r; } catch (e) { errors.push((e as Error).message); }
+    try {
+      const r = rowsToTaEntries(s.data as unknown[][], opts);
+      if (!r.entries.length) continue;
+      // Namnet kan också stå på ett eget blad (t.ex. "Tävling" eller "Information").
+      if (!r.competitionName) {
+        for (const o of sheets) {
+          if (o === s || /^lag/i.test(o.sheet)) continue;
+          const n = competitionNameOf(o.data as unknown[][]);
+          if (n) { r.competitionName = n; break; }
+        }
+      }
+      return r;
+    } catch (e) { errors.push((e as Error).message); }
   }
   throw new Error(errors[0] ?? 'Hittar inga anmälda i filen.');
 }

@@ -123,3 +123,21 @@ describe('Riktiga formatet från SSF TA (.xls i zip)', () => {
     expect(r.matched).toMatchObject([{ entryId: 'f1-9', by: 'id' }]);
   });
 });
+
+describe('tävlingens namn i anmälningsfilen', () => {
+  const head = ['Klass', 'Disciplin', 'Efternamn', 'Förnamn', 'Klubb'];
+  const row = ['D 11-12', 'Slalom', 'Ek', 'Ada', 'SSLK'];
+  it('kolumnen Tävling', () => {
+    expect(rowsToTaEntries([[...head, 'Tävling'], [...row, 'Södra Berget Cup SL']]).competitionName).toBe('Södra Berget Cup SL');
+  });
+  it('etikett ovanför rubrikerna', () => {
+    expect(rowsToTaEntries([['Tävling:', 'Klubbslalom 2026'], [], head, row]).competitionName).toBe('Klubbslalom 2026');
+    expect(rowsToTaEntries([['Tävlingsnamn: Klubbslalom 2026'], head, row]).competitionName).toBe('Klubbslalom 2026');
+  });
+  it('ensam rubrik ovanför rubrikerna', () => {
+    expect(rowsToTaEntries([['Sundsvallsslalom U14'], head, row]).competitionName).toBe('Sundsvallsslalom U14');
+  });
+  it('inget namn', () => {
+    expect(rowsToTaEntries([head, row]).competitionName).toBeUndefined();
+  });
+});

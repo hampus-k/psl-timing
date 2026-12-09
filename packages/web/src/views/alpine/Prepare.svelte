@@ -29,7 +29,7 @@
   $effect(() => { const c = a?.channels; if (c && untrack(() => !chDirty)) channels = { minInterS: [0, 0], minFinishS: DEFAULT_MIN_FINISH_S, ...structuredClone($state.snapshot(c) as AlpineChannels) }; });
 
   // ── Anmälningsfilen ──
-  let file = $state<{ name: string; entries: TaEntry[]; warnings: string[] } | null>(null);
+  let file = $state<{ name: string; entries: TaEntry[]; warnings: string[]; competitionName?: string } | null>(null);
   let fileError = $state('');
   let pickDisc = $state<Discipline | ''>('');
   const discCounts = $derived.by(() => {
@@ -56,7 +56,9 @@
   function useFile() {
     if (!draft || !picked.length) return;
     const { classes, racers } = fromEntries(picked, draft.classes);
-    edit(d => { d.classes = classes; d.racers = racers; if (pickDisc) d.discipline = pickDisc; });
+    // Tävlingens officiella namn från filen används automatiskt; det går att ändra i fältet Namn.
+    const official = file?.competitionName;
+    edit(d => { d.classes = classes; d.racers = racers; if (pickDisc) d.discipline = pickDisc; if (official) d.name = official; });
     file = null;
   }
 
@@ -184,6 +186,8 @@
               {/each}
             </fieldset>
           {/if}
+          {#if file.competitionName}<p class="small">Tävlingens namn i filen: <strong>{file.competitionName}</strong>. Det blir tävlingens namn och kan ändras under Tävlingen.</p>
+          {:else}<p class="muted small">Filen har inget tävlingsnamn som appen hittar. Namnet ändras inte.</p>{/if}
           <div class="row">
             <button class="btn primary" disabled={!picked.length} onclick={useFile}>Använd {picked.length} anmälda</button>
             <button class="btn" onclick={() => (file = null)}>Avbryt</button>
