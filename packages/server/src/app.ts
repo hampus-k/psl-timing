@@ -132,7 +132,7 @@ export class App {
   }
 
   private dispatchMeta(event: Extract<CompetitionEvent, { t: 'rollback' | 'restore' }>): boolean {
-    if (this.comp.timerBusyPublic()) throw new Error('Backa aktuellt åk till start först');
+    if (this.comp.timerBusy()) throw new Error('Backa aktuellt åk till start först');
     if (event.t === 'rollback') {
       if (!this.comp.history.some(p => p.eventId === event.toEventId)) throw new Error('Den punkten finns inte i tävlingen');
       if (!this.entries.some(x => x.id > event.toEventId && x.revokedBy === null && !keep(x.event) && !meta(x.event))) throw new Error('Tävlingen står redan på den punkten');
