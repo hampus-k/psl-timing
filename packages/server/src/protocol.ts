@@ -67,7 +67,11 @@ export type ClientMessage =
   | { type: 'display-mode'; id: number; mode: DisplayMode };
 
 export type ServerMessage =
-  | { type: 'state'; state: Snapshot }
+  /**
+   * Läget. Med sameSetup saknas alpine.setup: den är oförändrad sedan förra
+   * 'state' och klienten använder sin (se server.ts).
+   */
+  | { type: 'state'; state: Snapshot; sameSetup?: true }
   | { type: 'ack'; id: number; ok: boolean; error?: string }
   | { type: 'pong'; t0: number; serverMs: number }
   | { type: 'bridge'; status: BridgeStatus | null }

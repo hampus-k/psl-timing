@@ -86,7 +86,6 @@ export class AlpineRace {
     checkAlpineSetup(setup);
     if (this.run !== 0) throw new Error('Tävlingen har startat. Anmälningarna kan inte bytas.');
     this.setup = setup;
-    return;
   }
 
   setChannels(ch: AlpineChannels): void { this.channels = checkAlpineChannels(ch); }

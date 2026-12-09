@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AlpineSetup } from '@psl/alpine';
-import { App, Library, publicSnapshot, type ClockTime, type CompetitionEvent } from '../src/index.js';
+import WebSocket from 'ws';
+import { App, Library, publicSnapshot, startServer, type ClockTime, type CompetitionEvent, type ServerMessage } from '../src/index.js';
 
 let dir = '';
 afterEach(() => { if (dir) rmSync(dir, { recursive: true, force: true }); dir = ''; });
@@ -131,5 +132,42 @@ describe('Alpin tävling på servern', () => {
     expect(pub.unpaired).toEqual([]);
     expect(app.comp.snapshot().alpine!.rides.find(r => r.racerId === 'a')!.finishUs).toBeDefined();
     lib.closeAll();
+  });
+
+  it('inställningarna skickas bara när de ändrats; klienten behåller sina', async () => {
+    const { app } = open();
+    app.dispatch({ t: 'alpineSetup', setup });
+    app.dispatch({ t: 'alpineDraw', seed: 1 });
+    app.dispatch({ t: 'alpineRun', run: 1 });
+    const srv = startServer(app, { port: 0, host: '127.0.0.1' });
+    await new Promise(r => srv.http.once('listening', r));
+    const port = (srv.http.address() as { port: number }).port;
+    const connect = async (role: string) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+      const inbox: Extract<ServerMessage, { type: 'state' }>[] = [];
+      ws.on('message', d => { const m = JSON.parse(String(d)) as ServerMessage; if (m.type === 'state') inbox.push(m); });
+      await new Promise(r => ws.once('open', r));
+      ws.send(JSON.stringify({ type: 'hello', role }));
+      return { ws, inbox };
+    };
+    const until = async (f: () => boolean) => { for (let i = 0; i < 200 && !f(); i++) await new Promise(r => setTimeout(r, 5)); expect(f()).toBe(true); };
+    const op = await connect('operator');
+    const view = await connect('viewer');
+    await until(() => op.inbox.length >= 2 && view.inbox.length >= 1);
+    // Första läget (och läget när rollen blir operatör) är helt.
+    expect(op.inbox[0]!.state.alpine!.setup.racers).toHaveLength(3);
+    expect(op.inbox[1]!.sameSetup).toBeUndefined();
+    expect(op.inbox[1]!.state.alpine!.setup.racers.find(r => r.id === 'b')!.personId).toBe('IID1');
+    expect(view.inbox[0]!.state.alpine!.setup.racers.find(r => r.id === 'b')!.personId).toBeUndefined();
+    const [o, v] = [op.inbox.length, view.inbox.length];
+    app.dispatch(time(1, 0));
+    await until(() => op.inbox.length > o && view.inbox.length > v);
+    for (const m of [op.inbox.at(-1)!, view.inbox.at(-1)!]) {
+      expect(m.sameSetup).toBe(true);
+      expect(m.state.alpine!.setup).toBeUndefined();
+      expect(m.state.alpine!.rides.length).toBeGreaterThan(0);
+    }
+    for (const c of [op, view]) c.ws.close();
+    await srv.close();
   });
 });

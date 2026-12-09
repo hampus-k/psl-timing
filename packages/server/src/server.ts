@@ -17,7 +17,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { App } from './app.js';
-import { publicSnapshot } from './competition.js';
+import { publicSnapshot, type Snapshot } from './competition.js';
 import { COOKIE, parseCookies, sameKey, sessionCookie, type Auth, type Session, type UserRole } from './auth.js';
 import type { ClockControl, DisplayControl, StationHub, StationMessage } from './station-hub.js';
 import type { Library } from './library.js';
@@ -48,7 +48,11 @@ const MIME: Record<string, string> = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2', '.ico': 'image/x-icon',
 };
 
-interface Client { ws: WebSocket; role: Role; local: boolean; session: Session | null; token: string | undefined }
+interface Client {
+  ws: WebSocket; role: Role; local: boolean; session: Session | null; token: string | undefined;
+  /** Alpina inställningarna (källobjektet) och om de skickades hela, i senaste 'state' till klienten. */
+  sentSetup?: { setup: object; full: boolean } | undefined;
+}
 
 /** Webbläsarens Origin måste vara samma värd som servern (skydd mot andra sidor som använder kakan). */
 function sameOrigin(req: IncomingMessage): boolean {
@@ -189,21 +193,32 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
   };
   const toOperators = (m: ServerMessage) => { for (const c of clients) if (c.role === 'operator') send(c, m); };
 
-  // Operatörerna får hela läget; övriga får det publika (utan dolda U8-tider).
-  const stateFor = (c: Client): ServerMessage => {
-    const s = app.comp.snapshot();
-    return { type: 'state', state: c.role === 'operator' ? s : publicSnapshot(s) };
+  // Operatörerna får hela läget; övriga får det publika (utan dolda U8-tider och personuppgifter).
+  // De alpina inställningarna (anmälningarna, ungefär halva läget) skickas bara när de ändrats
+  // sedan förra 'state' till samma klient; annars utelämnas de och klienten behåller sina.
+  // Varje sorts meddelande byggs en gång per läge, och bara om någon klient behöver det.
+  const stateMessages = (s: Snapshot) => {
+    let pub: Snapshot | null = null;
+    const built = new Map<string, string>();
+    return (c: Client): string => {
+      const full = c.role === 'operator';
+      const setup = s.alpine?.setup;
+      const same = !!setup && c.sentSetup?.setup === setup && c.sentSetup.full === full;
+      c.sentSetup = setup ? { setup, full } : undefined;
+      const key = `${full}/${same}`;
+      let m = built.get(key);
+      if (m === undefined) {
+        const state = full ? s : (pub ??= publicSnapshot(s));
+        m = JSON.stringify(same ? { type: 'state', state: { ...state, alpine: { ...state.alpine, setup: undefined } }, sameSetup: true } : { type: 'state', state });
+        built.set(key, m);
+      }
+      return m;
+    };
   };
+  const sendState = (c: Client) => { if (c.ws.readyState === c.ws.OPEN) c.ws.send(stateMessages(app.comp.snapshot())(c)); };
   app.onChange(() => {
-    const full = app.comp.snapshot();
-    const fullMsg = JSON.stringify({ type: 'state', state: full });
-    // Läsare utan inloggning får läget utan personuppgifter (och utan U8-tider); byggs bara om någon sådan är ansluten.
-    let pubMsg: string | null = null;
-    for (const c of clients) {
-      if (c.ws.readyState !== c.ws.OPEN || c.role === 'station') continue;
-      if (c.role === 'operator') c.ws.send(fullMsg);
-      else c.ws.send(pubMsg ??= JSON.stringify({ type: 'state', state: publicSnapshot(full) }));
-    }
+    const msg = stateMessages(app.comp.snapshot());
+    for (const c of clients) if (c.ws.readyState === c.ws.OPEN && c.role !== 'station') c.ws.send(msg(c));
   });
   opt.library?.onChange(() => {
     broadcast({ type: 'library', view: opt.library!.view() });
@@ -272,7 +287,7 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
     const token = auth && sameOrigin(req) ? parseCookies(req.headers.cookie)[COOKIE] : undefined;
     const c: Client = { ws, role: 'viewer', local, session: token ? auth!.verify(token) : null, token };
     clients.add(c);
-    send(c, stateFor(c));
+    sendState(c);
     send(c, { type: 'bridge', status: bridge });
     send(c, { type: 'clock-config', config: opt.bridgeManager?.config ?? null });
     send(c, { type: 'library', view: opt.library?.view() ?? null });
@@ -314,7 +329,7 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
           else if (m.role === 'operator' && mayOperate(c)) c.role = 'operator';
           send(c, { type: 'access', role: c.role, local, cloud: !!auth, user: c.role === 'operator' ? c.session : null });
           if (c.role === 'operator') {
-            send(c, stateFor(c));
+            sendState(c);
             if (opt.station) send(c, stationStatus());
             send(c, { type: 'clock-config', config: opt.bridgeManager?.config ?? null });
             send(c, { type: 'display-config', config: opt.displayManager?.config ?? null });
