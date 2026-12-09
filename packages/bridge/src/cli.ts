@@ -6,7 +6,7 @@
  *   psl-bridge --protocol fds-binary --port COM3
  *   psl-bridge --protocol fds-timer --port COM4 --baud 9600
  *   psl-bridge --protocol sim [--period 10000]     simulerad klocka för test (parallell)
- *   psl-bridge --protocol sim-alpine [--period 10000]   simulerad klocka, alpint (start 1, mellantid 2 och 3, mål 4)
+ *   psl-bridge --protocol sim-alpine   simulerad klocka, alpint (start 1, mellantid 2 och 3, mål 4; start var ~8:e s, åktid ~10 s)
  *   psl-bridge --sniff --port COM9 --baud 4800 [--out avlyssning.txt]   avlyssna en port
  *   psl-bridge --display --port COM5 --baud 4800 [--repeat 2000]   skylt (bytes från servern)
  */

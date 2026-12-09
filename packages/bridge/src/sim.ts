@@ -6,8 +6,9 @@
  * i omvänd ordning, och ibland "tappas" en så att bryggan måste hämta den
  * med nedladdning (som en riktig radiolucka).
  *
- * Alpint läge: en start på kanal 1 varje period, mellantider på kanal 2 och 3
- * och mål på kanal 4 efter 25–35 s, så att flera åkare är i banan samtidigt.
+ * Alpint läge (Hampus 2026-12-09): en start på kanal 1 ungefär var 8:e s
+ * (6–10 s, slumpat), mellantider på kanal 2 och 3 och mål på kanal 4 efter
+ * ungefär 10 s (7–13 s), så att ett par åkare är i banan samtidigt.
  * Var sjunde åkare ger en extra impuls på kanal 5 (som inte används) som ska
  * bli oparad, och var elfte åkare kommer inte i mål: tidtagaren måste trycka
  * DNF innan nästa åkare går i mål, annars får fel åkare måltiden.
@@ -28,7 +29,10 @@ export class SimTransport implements Transport {
   constructor(private periodMs = 10_000, private mode: 'psl' | 'alpine' = 'psl') {}
 
   async open(): Promise<void> {
-    const loop = () => { if (this.mode === 'alpine') this.runAlpine(); else this.runPair(); this.timers.push(setTimeout(loop, this.periodMs)); };
+    const loop = () => {
+      if (this.mode === 'alpine') this.runAlpine(); else this.runPair();
+      this.timers.push(setTimeout(loop, this.mode === 'alpine' ? 6000 + Math.random() * 4000 : this.periodMs));
+    };
     this.timers.push(setTimeout(loop, 1000));
   }
 
@@ -83,7 +87,7 @@ export class SimTransport implements Transport {
     const start = this.nowUs();
     this.emit(this.stamp(1, start), Msg.NEW_TIME);
     if (this.cycle % 11 === 0) return; // DNF: inga fler impulser
-    const runMs = 25_000 + Math.random() * 10_000;
+    const runMs = 7000 + Math.random() * 6000;
     const at = (frac: number, channel: number) => this.timers.push(setTimeout(() => {
       this.emit(this.stamp(channel, start + Math.round(runMs * frac * 1000)), Msg.NEW_TIME);
     }, runMs * frac));
