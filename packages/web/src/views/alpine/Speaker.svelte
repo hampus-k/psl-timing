@@ -89,11 +89,11 @@
         <div class="row live" in:slideIn={{ key: id }} out:slideOut={{ key: id }} animate:flip={{ duration: 300 }}>
           <div><strong class="name">{who(id)}</strong><div class="muted">{sub(id)}</div></div>
           {#if r?.hidden || r?.startUs === undefined}
-            <div class="big">I banan</div>
+            <div class="big ltime">I banan</div>
           {:else}
-            <div class="big num">{now !== null ? timeSv(Math.max(0, now - r.startUs)) : '—'}</div>
+            <div class="big num ltime">{now !== null ? timeSv(Math.max(0, now - r.startUs)) : '—'}</div>
           {/if}
-          {#if inter.length && !r?.hidden}<div class="muted">{#each inter as s}<span class="split">M{s.k + 1} {splitUs(r, s.k) !== null ? timeSv(splitUs(r, s.k)!) : '—'}</span>{/each}</div>{/if}
+          {#if inter.length && !r?.hidden}<div class="muted lsplits">{#each inter as s}<span class="split">M{s.k + 1} {splitUs(r, s.k) !== null ? timeSv(splitUs(r, s.k)!) : '—'}</span>{/each}</div>{/if}
         </div>
       {:else}
         <p class="muted">Ingen i banan.</p>
@@ -158,6 +158,11 @@
   section.course { background: #eceff3; border-radius: 14px; padding: 12px 14px; position: relative; isolation: isolate; min-height: 180px; }
   section.course::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
     background: var(--logo) no-repeat right 24px center / auto min(80%, 220px); opacity: .13; filter: grayscale(1); }
+  /* Rullande tid i en mittkolumn med fast bredd, högerställd, så att tiderna linjerar (Hampus 2026-12-09). */
+  .row.live { display: grid; grid-template-columns: minmax(0, 1fr) 240px minmax(0, 1fr); }
+  .ltime { text-align: right; font-variant-numeric: tabular-nums; }
+  .lsplits { justify-self: end; text-align: right; }
+  @media (max-width: 700px) { .row.live { grid-template-columns: minmax(0, 1fr) auto; } .lsplits { grid-column: 1 / -1; justify-self: start; } }
   .row.live { background: rgb(255 255 255 / .7); border: 1px solid var(--line-2); border-radius: 12px; padding: 12px 18px; margin-bottom: 8px; }
   /* Senaste målgången blinkar till. */
   .row.fresh { animation: arrive 1.8s ease-out; border-radius: 10px; }
