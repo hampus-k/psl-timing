@@ -68,6 +68,7 @@
 
   // Oparade tider: välj åkare och position.
   let pairFor = $state<string | null>(null);
+  let openUnp = $state<string | null>(null);
   let pairRacer = $state('');
   let pairPos = $state<string>('finish');
   const chName = (u: Unpaired) => {
@@ -160,14 +161,18 @@
             <button class="btn small" onclick={() => (askAll = side)}>Radera alla</button>
           {/if}
         {/if}
-        <ol class="list">
+        <ol class="list unpl">
           {#each list as u (u.id)}
-            <li in:fly={{ y: -12, duration: 250 }} out:fly={{ x: side === 'start' ? -24 : 24, duration: 200 }} animate:flip={{ duration: 250 }}>
-              <div><span class="tag">{chName(u)}</span> <span class="tabular">{timeOfDay(u.stampUs, 2)}</span>{#if u.manual} <span class="muted small">manuell</span>{/if}</div>
-              <div class="btns">
-                <button class="btn small" onclick={() => openPair(u)}>Koppla</button>
-                <button class="btn small" onclick={() => send({ a: 'discard', impulseId: u.id })}>Släng</button>
-              </div>
+            <li class="ut" class:open={openUnp === u.id || pairFor === u.id} in:fly={{ y: -12, duration: 250 }} out:fly={{ x: side === 'start' ? -24 : 24, duration: 200 }} animate:flip={{ duration: 250 }}>
+              <!-- Kompakt rad; knapparna visas när man klickar på tiden (Hampus 2026-12-09). -->
+              <button class="utime" aria-expanded={openUnp === u.id || pairFor === u.id} onclick={() => { openUnp = openUnp === u.id ? null : u.id; if (pairFor === u.id) pairFor = null; }}>
+                <span class="tag">{chName(u)}</span> <span class="tabular">{timeOfDay(u.stampUs, 2)}</span>{#if u.manual} <span class="muted small">manuell</span>{/if}</button>
+              {#if openUnp === u.id && pairFor !== u.id}
+                <div class="btns">
+                  <button class="btn small" onclick={() => openPair(u)}>Koppla</button>
+                  <button class="btn small" onclick={() => send({ a: 'discard', impulseId: u.id })}>Släng</button>
+                </div>
+              {/if}
               {#if pairFor === u.id}
                 <div class="pairv">
                   <label>Åkare<select bind:value={pairRacer}>{#each candidates as id}<option value={id}>{label(id)}</option>{/each}</select></label>
@@ -338,6 +343,13 @@
   @media (prefers-reduced-motion: reduce) { .list > li.fresh { animation: none; } }
   .list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .list > li { border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+  .list > li.ut { padding: 0; gap: 0; }
+  .list > li.ut.open { padding-bottom: 6px; gap: 4px; }
+  .list > li.ut .btns, .list > li.ut .pairv { padding: 0 8px; }
+  .utime { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 6px; width: 100%; padding: 3px 8px; border-radius: 8px; }
+  .utime:hover { background: rgb(0 0 0 / .04); }
+  .utime:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+  .list.unpl { gap: 3px; }
   .list > li.first { border: 2px solid var(--ink); }
   .list > li.more { border: none; padding: 2px 0; align-items: center; }
   .list > li.q { flex-direction: row; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; }
