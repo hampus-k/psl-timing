@@ -1,7 +1,8 @@
 <script lang="ts">
   import { effectiveStatus, runTimeUs, type RunNo } from '@psl/alpine';
   import type { Connection } from '../../lib/conn.svelte';
-  import { fullName, rideOf, timeSv } from '../../lib/alpine';
+  import { timeSv } from '@psl/core';
+  import { fullName, rideOf } from '../../lib/alpine';
 
   let { conn }: { conn: Connection } = $props();
   const a = $derived(conn.state?.alpine ?? null);

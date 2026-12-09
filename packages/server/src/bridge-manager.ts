@@ -5,7 +5,8 @@
  * USB-drivrutin river inte servern), men operatören behöver aldrig starta den
  * själv: klockans anslutning väljs i webbläsaren och sparas i en inställningsfil.
  */
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { backoffDelay, ChildSupervisor } from './child-supervisor.js';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import type { ChannelMap } from './events.js';
 
@@ -41,10 +42,8 @@ export interface PortInfo { path: string; label: string }
 const DEFAULT: ClockConfig = { protocol: 'none' };
 
 export class BridgeManager {
-  private child: ChildProcess | null = null;
-  private stopping = false;
-  private restartTimer: ReturnType<typeof setTimeout> | null = null;
-  private backoff = 1000;
+  private readonly delay = backoffDelay();
+  private readonly proc: ChildSupervisor;
   config: ClockConfig;
 
   constructor(
@@ -54,6 +53,7 @@ export class BridgeManager {
     private log: (m: string) => void = console.log,
   ) {
     this.config = this.load();
+    this.proc = new ChildSupervisor({ script, label: 'brygga', log, delayMs: this.delay.delayMs });
   }
 
   private load(): ClockConfig {
@@ -85,33 +85,12 @@ export class BridgeManager {
   }
 
   start(): void {
-    this.stopping = false;
     const args = BridgeManager.args(this.config, this.serverUrl);
-    if (!args) { this.log('Ingen klocka vald. Välj anslutning under Klocka och skylt.'); return; }
-    const child = spawn(process.execPath, ['--no-warnings', this.script, ...args], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    this.child = child;
-    const pipe = (d: Buffer) => { for (const l of String(d).split(/\r?\n/)) if (l) this.log(`[brygga] ${l}`); };
-    child.stdout?.on('data', pipe);
-    child.stderr?.on('data', pipe);
-    const started = Date.now();
-    child.on('exit', code => {
-      if (this.child === child) this.child = null;
-      if (this.stopping) return;
-      if (Date.now() - started > 30_000) this.backoff = 1000;
-      this.log(`[brygga] avslutades (kod ${code}), startar om om ${this.backoff / 1000} s`);
-      this.restartTimer = setTimeout(() => this.start(), this.backoff);
-      this.backoff = Math.min(this.backoff * 2, 30_000);
-    });
+    if (!args) this.log('Ingen klocka vald. Välj anslutning under Klocka och skylt.');
+    this.proc.start(args);
   }
 
-  async stop(): Promise<void> {
-    this.stopping = true;
-    if (this.restartTimer) clearTimeout(this.restartTimer);
-    const c = this.child;
-    if (!c) return;
-    await new Promise<void>(res => { c.once('exit', () => res()); c.kill(); setTimeout(res, 3000); });
-    this.child = null;
-  }
+  stop(): Promise<void> { return this.proc.stop(); }
 
   /** Spara inställningen. Bryggan startas om bara om anslutningen ändrats. */
   async apply(c: ClockConfig): Promise<void> {
@@ -120,9 +99,9 @@ export class BridgeManager {
     this.config = { ...DEFAULT, ...c, ...(channels ? { channels } : {}) };
     this.save();
     const same = before.protocol === this.config.protocol && before.port === this.config.port && before.baud === this.config.baud;
-    if (same && this.child) return;
+    if (same && this.proc.running) return;
     await this.stop();
-    this.backoff = 1000;
+    this.delay.reset();
     this.start();
   }
 

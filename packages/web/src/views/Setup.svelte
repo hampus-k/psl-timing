@@ -4,7 +4,7 @@
   import { applyPrequal, startedSl, buildSchedule, createBracket, defaultClassOrder, getHeat, rankAll } from '@psl/psl';
   import type { ClassSetup } from '@psl/server';
   import type { Connection } from '../lib/conn.svelte';
-  import { importFile, parseRunTime } from '../lib/import';
+  import { importFile, parseCellRunTime } from '../lib/import';
   import RacerInfo from '../components/RacerInfo.svelte';
   import { applyEntryFile, classFor, importEntryFile, matchEntries, withTa, type TaEntry, type TaFile } from '../lib/entryfile';
   import { classesInSeveralFiles, manualEntry, sharedNumbers, startlistToEntries, type ManualInput } from '../lib/roster';
@@ -168,7 +168,7 @@
   const numbered = $derived(rankings.map(c => ({ ...c, ranked: c.ranked.map(r => ({ ...r, bib: numbering.bibs.get(r.id) ?? 0 })) })));
   const classSetups = $derived.by((): ClassSetup[] => numbered.filter(c => c.ranked.length >= 2).map(c => {
     const best: Record<string, number | null> = {};
-    for (const r of c.ranked) if (r.prequal) best[r.id] = parseRunTime(prequalText[r.id]) ?? null;
+    for (const r of c.ranked) if (r.prequal) best[r.id] = parseCellRunTime(prequalText[r.id]) ?? null;
     const final = applyPrequal(c, best);
     // SSF TA:s uppgifter om åkaren och klassen följer med in i tävlingen (för en framtida resultatfil).
     const src = new Map(entries.map(e => [e.id, e]));
@@ -271,7 +271,7 @@
   });
 
   const runText = (e: SlEntry, r: SlRun) => (r.status === 'OK' ? t(r.timeUs) : e.manual ? '–' : r.status);
-  const missingPrequal = $derived(rankings.some(c => c.ranked.some(r => r.prequal && parseRunTime(prequalText[r.id]) === undefined)));
+  const missingPrequal = $derived(rankings.some(c => c.ranked.some(r => r.prequal && parseCellRunTime(prequalText[r.id]) === undefined)));
   const canCreate = $derived(ladders.length > 0 && !ladderErrors.length && !numbering.missing && !series.error && (!started || fresh));
 
   async function create() {

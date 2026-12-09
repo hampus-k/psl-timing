@@ -4,7 +4,7 @@
  */
 import type { SlEntry, SlRun } from '@psl/psl';
 import type { ImportedRacer } from './import';
-import { parseRunTime } from './import';
+import { parseCellRunTime } from './import';
 
 const DNS: SlRun = { status: 'DNS' };
 
@@ -34,7 +34,7 @@ export function classesInSeveralFiles(entries: readonly SlEntry[]): string[] {
 export interface ManualInput { firstName: string; lastName: string; club: string; className: string; run1?: string; run2?: string }
 
 export function manualEntry(id: string, m: ManualInput): SlEntry {
-  const run = (t?: string): SlRun => { const us = parseRunTime(t); return us ? { status: 'OK', timeUs: us } : DNS; };
+  const run = (t?: string): SlRun => { const us = parseCellRunTime(t); return us ? { status: 'OK', timeUs: us } : DNS; };
   return {
     id, bib: 0, manual: true, psl: true,
     firstName: m.firstName.trim(), lastName: m.lastName.trim(), club: m.club.trim(), className: m.className.trim(),

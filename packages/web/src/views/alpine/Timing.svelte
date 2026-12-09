@@ -2,7 +2,8 @@
   import { classResults, forerunnerName, isForerunner, runTimeUs, splitUs, type AlpineAction, type Position, type RunNo, type Unpaired } from '@psl/alpine';
   import type { Connection } from '../../lib/conn.svelte';
   import { timeOfDay } from '../../lib/format';
-  import { fullName, parseRunTime, rideOf, statusText, timeSv } from '../../lib/alpine';
+  import { parseTypedRunTime, timeSv } from '@psl/core';
+  import { fullName, rideOf, statusText } from '../../lib/alpine';
   import { crossfade, fly } from 'svelte/transition';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
@@ -61,7 +62,7 @@
 
   async function dsq() { if (sel && await send({ a: 'dsq', racerId: sel.id, run: sel.run, reason: dsqText })) sel = null; }
   async function manual() {
-    const us = parseRunTime(manualText);
+    const us = parseTypedRunTime(manualText);
     if (us === null) { conn.error = 'Skriv åktiden som 45,12 eller 1.02,34'; return; }
     if (sel && await send({ a: 'manual', racerId: sel.id, runUs: us })) sel = null;
   }

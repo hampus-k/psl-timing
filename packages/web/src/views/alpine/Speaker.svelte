@@ -1,7 +1,8 @@
 <script lang="ts">
   import { classResults, forerunnerName, isForerunner, runTimeUs, splitUs, type RunNo } from '@psl/alpine';
   import type { Connection } from '../../lib/conn.svelte';
-  import { fullName, rideOf, statusText, timeSv } from '../../lib/alpine';
+  import { timeSv } from '@psl/core';
+  import { fullName, rideOf, statusText } from '../../lib/alpine';
   import { openInfo } from '../../lib/meta';
   import { crossfade, fade, fly } from 'svelte/transition';
   import { flip } from 'svelte/animate';

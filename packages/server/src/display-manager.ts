@@ -5,7 +5,7 @@
  * Standard är EMIT-skyltens protokoll (avläst från SSF Timing). Som reserv
  * finns en egen mall: {1} och {2} är raderna (24 tecken), \r \n \xNN är styrtecken.
  */
-import { spawn, type ChildProcess } from 'node:child_process';
+import { ChildSupervisor } from './child-supervisor.js';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { emitAllLit, emitFrame, emitOn, emitRows, parseAddresses, templateFrame } from '@psl/core';
@@ -84,15 +84,14 @@ export function displayBytes(c: DisplayConfig, content: DisplayContent): number[
 }
 
 export class DisplayManager {
-  private child: ChildProcess | null = null;
-  private stopping = false;
-  private restartTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly proc: ChildSupervisor;
   config: DisplayConfig;
   mode: DisplayMode;
   private readonly modePath: string;
 
   constructor(private script: string, private settingsPath: string, private serverUrl: string, private log: (m: string) => void = console.log) {
     this.config = this.load();
+    this.proc = new ChildSupervisor({ script, label: 'skylt', log, delayMs: () => 5000 });
     this.modePath = join(dirname(settingsPath), 'skylt-lage.json');
     this.mode = { ...DEFAULT_MODE };
     try {
@@ -112,31 +111,9 @@ export class DisplayManager {
     return ['--server', serverUrl, '--display', '--port', c.port, '--baud', String(c.baud), '--repeat', String(c.repeatMs)];
   }
 
-  start(): void {
-    this.stopping = false;
-    const args = DisplayManager.args(this.config, this.serverUrl);
-    if (!args) return;
-    const child = spawn(process.execPath, ['--no-warnings', this.script, ...args], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    this.child = child;
-    const pipe = (d: Buffer) => { for (const l of String(d).split(/\r?\n/)) if (l) this.log(`[skylt] ${l}`); };
-    child.stdout?.on('data', pipe);
-    child.stderr?.on('data', pipe);
-    child.on('exit', code => {
-      if (this.child === child) this.child = null;
-      if (this.stopping) return;
-      this.log(`[skylt] avslutades (kod ${code}), startar om om 5 s`);
-      this.restartTimer = setTimeout(() => this.start(), 5000);
-    });
-  }
+  start(): void { this.proc.start(DisplayManager.args(this.config, this.serverUrl)); }
 
-  async stop(): Promise<void> {
-    this.stopping = true;
-    if (this.restartTimer) clearTimeout(this.restartTimer);
-    const c = this.child;
-    if (!c) return;
-    await new Promise<void>(res => { c.once('exit', () => res()); c.kill(); setTimeout(res, 3000); });
-    this.child = null;
-  }
+  stop(): Promise<void> { return this.proc.stop(); }
 
   /** Byt visningsläge utan att starta om bryggan. */
   setMode(m: DisplayMode): void {

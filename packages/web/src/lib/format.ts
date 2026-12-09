@@ -1,17 +1,8 @@
 import type { RacerId } from '@psl/core';
 import type { Bracket, LaneResult } from '@psl/psl';
-import { formatSeconds } from '@psl/core';
+import { formatSeconds, timeOfDay } from '@psl/core';
 
-const US_PER_DAY = 86_400_000_000;
-
-/** Klockslag ur en TBox-stämpel: HH:MM:SS.ffff */
-export function timeOfDay(stampUs: number, decimals = 4): string {
-  const us = ((stampUs % US_PER_DAY) + US_PER_DAY) % US_PER_DAY;
-  const s = Math.floor(us / 1e6);
-  const p = (n: number, l = 2) => String(n).padStart(l, '0');
-  const frac = Math.floor((us % 1e6) / 10 ** (6 - decimals));
-  return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}.${p(frac, decimals)}`;
-}
+export { timeOfDay };
 
 export const sec = (us: number, d: 2 | 3 = 3) => formatSeconds(us, d);
 export const plus = (us: number, d: 2 | 3 = 3) => `+${formatSeconds(us, d)}`;
