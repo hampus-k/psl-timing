@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ClassLadder, ClassRanking, RankRule, ScheduledRun, SlEntry, SlRun } from '@psl/psl';
-  import { classBibOrder, numberByRanking, parseBibSeries, formatSeconds, seriesSize } from '@psl/core';
+  import { classBibOrder, numberByRanking, parseBibSeries, formatSeconds, seriesSize, OPEN_BIB_END } from '@psl/core';
   import { applyPrequal, startedSl, buildSchedule, createBracket, defaultClassOrder, getHeat, rankAll } from '@psl/psl';
   import type { ClassSetup } from '@psl/server';
   import type { Connection } from '../lib/conn.svelte';
@@ -358,7 +358,7 @@
       </label>
     </div>
     {#if series.error}<p class="note">{series.error}</p>
-    {:else}<p class="muted small">{series.ranges.length ? `${seriesSize(series)} nummer. ` : 'Tomt = från 1. '}Nummerlapparna delas ut löpande efter rankingen, med början på lägsta klassen (yngst, damer före herrar).</p>{/if}
+    {:else}<p class="muted small">{series.ranges.length ? (series.ranges.some(r => r[1] >= OPEN_BIB_END) ? 'Sista serien är öppen uppåt. ' : `${seriesSize(series)} nummer. `) : 'Tomt = från 1. '}Nummerlapparna delas ut löpande efter rankingen, med början på lägsta klassen (yngst, damer före herrar).</p>{/if}
 
     {#if rosterDone}
       <p><strong>{rosterCount} av {entries.length}</strong> åkare är med. Strukna och ej anmälda står sist i varje klass nedan.

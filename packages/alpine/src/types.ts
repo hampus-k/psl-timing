@@ -52,6 +52,8 @@ export interface AlpineSetup {
   /** Första startnummer och antal vakanta nummer mellan klasserna. */
   firstBib: number;
   gap: number;
+  /** Nummerlappsserier, t.ex. "1-99, 105-150, 201-" (Hampus 2026-12-09). Tom/saknas = från firstBib och uppåt. */
+  bibSeries?: string;
   /** Tävlingen i SSF TA, från anmälningsfilen. */
   ta?: TaEvent;
 }

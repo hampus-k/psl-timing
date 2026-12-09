@@ -10,7 +10,7 @@
  * inte är tillåten just nu. Servern skriver bara händelser som gått igenom
  * `apply` till loggen.
  */
-import { type RacerId, type CompetitionForm } from '@psl/core';
+import { parseBibSeries, type RacerId, type CompetitionForm } from '@psl/core';
 import { AlpineRace, drawBibs, hideUnrankedTimes, DEFAULT_ALPINE_CHANNELS, type AlpineChannels, type AlpineSetup, type AlpineView } from '@psl/alpine';
 import { type Bracket, type Heat, type Lane, type LaneResult, type RankingRow, type RunRecord, type RunView, type Impulse, type ScheduledRun, type ClassLadder, buildSchedule, createBracket, confirmRun, defaultClassOrder, getHeat, lanesFor, ranking, roundName, swapLanes, undoRun, rerunRun, JuryRequiredError, RunTimer, NO_RACER, DEFAULT_PLAN, formatClock, parseClock, type PlanConfig } from '@psl/psl';
 import type { ChannelMap, ClassSetup, ClockTime, CompetitionEvent, RankingPrintData } from './events.js';
@@ -564,5 +564,10 @@ function checkAlpineSetup(s: AlpineSetup): AlpineSetup {
   }
   if (!Number.isInteger(s.firstBib) || s.firstBib < 1) throw new Error('Första startnummer måste vara 1 eller mer');
   if (!Number.isInteger(s.gap) || s.gap < 0) throw new Error('Luckan mellan klasserna kan inte vara negativ');
+  if (s.bibSeries !== undefined) {
+    if (typeof s.bibSeries !== 'string') throw new Error('Nummerlappsserierna ska vara text');
+    const e = parseBibSeries(s.bibSeries).error;
+    if (e) throw new Error(e);
+  }
   return s;
 }

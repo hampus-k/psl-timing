@@ -4,6 +4,7 @@
  * Lottningen är deterministisk utifrån ett frö, så att samma händelselogg
  * alltid ger samma startnummer när tävlingen spelas upp igen.
  */
+import { OPEN_BIB_END, parseBibSeries } from '@psl/core';
 import type { RacerId } from '@psl/core';
 import type { AlpineRacer, AlpineSetup, Ride } from './types.js';
 
@@ -31,13 +32,15 @@ export function shuffle<T>(items: readonly T[], rnd: () => number): T[] {
 
 /**
  * Lotta startnummer: åkarna lottas inom varje klass och numren delas ut i
- * klassordning från `firstBib`, med `gap` vakanta nummer mellan klasserna.
+ * klassordning ur nummerlappsserierna (`bibSeries`, annars från `firstBib`),
+ * med `gap` vakanta nummer mellan klasserna. Tar serierna slut fortsätter
+ * numren efter den sista serien.
  * Åkare i klasser som inte finns i `classes` får nummer sist.
  */
 export function drawBibs(setup: AlpineSetup, seed: number): AlpineRacer[] {
   const rnd = mulberry32(seed);
   const out: AlpineRacer[] = [];
-  let bib = setup.firstBib;
+  const next = bibSource(setup);
   const known = new Set(setup.classes.map(c => c.id));
   const groups = setup.classes.map(c => setup.racers.filter(r => r.classId === c.id));
   const rest = setup.racers.filter(r => !known.has(r.classId));
@@ -46,10 +49,21 @@ export function drawBibs(setup: AlpineSetup, seed: number): AlpineRacer[] {
     if (!g.length) continue;
     // Sortera först så att lottningen inte beror på importens ordning.
     const sorted = g.slice().sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-    for (const r of shuffle(sorted, rnd)) out.push({ ...r, bib: bib++ });
-    bib += setup.gap;
+    for (const r of shuffle(sorted, rnd)) out.push({ ...r, bib: next() });
+    for (let i = 0; i < setup.gap; i++) next();
   }
   return out;
+}
+
+/** Nästa nummer ur serierna, i tur och ordning. */
+export function bibSource(setup: Pick<AlpineSetup, 'firstBib' | 'bibSeries'>): () => number {
+  const s = parseBibSeries(setup.bibSeries ?? '');
+  const ranges = !s.error && s.ranges.length ? s.ranges : [[setup.firstBib, OPEN_BIB_END] as [number, number]];
+  let i = 0, bib = ranges[0]![0];
+  return () => {
+    while (i < ranges.length && bib > ranges[i]![1]) { i++; if (i < ranges.length) bib = Math.max(bib, ranges[i]![0]); }
+    return bib++;
+  };
 }
 
 /** Klassernas ordning som index, för sortering. Okända klasser sist. */

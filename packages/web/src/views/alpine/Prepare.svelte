@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { DEFAULT_MIN_FINISH_S, DISCIPLINE_NAME, defaultResultMode, type AlpineChannels, type AlpineClass, type AlpineRacer, type AlpineSetup, type Discipline } from '@psl/alpine';
+  import { parseBibSeries, seriesSize } from '@psl/core';
   import type { Connection } from '../../lib/conn.svelte';
   import { importEntryFile, type TaEntry, type TaFile } from '../../lib/entryfile';
   import { disciplineOf, fromEntries, fullName } from '../../lib/alpine';
@@ -110,6 +111,14 @@
     newClass = '';
   }
 
+  const seriesInfo = $derived.by(() => {
+    const p = parseBibSeries(draft?.bibSeries ?? '');
+    if (p.error) return { error: p.error, short: false, size: 0, need: 0 };
+    const size = seriesSize(p);
+    const classes = new Set((draft?.racers ?? []).filter(r => !r.struck).map(r => r.classId)).size;
+    const need = (draft?.racers ?? []).length + Math.max(0, classes - 1) * (draft?.gap ?? 0);
+    return { error: '', short: p.ranges.length > 0 && size < need, size, need };
+  });
   const missingBibs = $derived((draft?.racers ?? []).filter(r => !r.bib && !r.struck).length);
   let busy = $state(false);
   let msg = $state('');
@@ -259,7 +268,8 @@
     <section class="card">
       <h2>Startnummer</h2>
       <div class="row">
-        <label>Första nummer<input type="number" min="1" value={draft.firstBib} disabled={started} oninput={e => edit(d => (d.firstBib = Number(e.currentTarget.value) || 1))} /></label>
+        <label class="grow">Nummerlappsserier<input value={draft.bibSeries ?? `${draft.firstBib}-`} placeholder="t.ex. 1-99, 105-150, 201-" disabled={started}
+          oninput={e => edit(d => { const t = e.currentTarget.value; d.bibSeries = t; const p = parseBibSeries(t); if (!p.error && p.ranges.length) d.firstBib = p.ranges[0]![0]; })} /></label>
         <label>Vakanta nummer mellan klasser<input type="number" min="0" value={draft.gap} disabled={started} oninput={e => edit(d => (d.gap = Math.max(0, Number(e.currentTarget.value) || 0)))} /></label>
         {#if !started}
           {#if drawn && !askDraw}
@@ -269,11 +279,13 @@
           {/if}
         {/if}
       </div>
+      {#if seriesInfo.error}<p class="note" role="alert">{seriesInfo.error}</p>
+      {:else if seriesInfo.short}<p class="note" role="status">Serierna räcker till {seriesInfo.size} nummer men det behövs {seriesInfo.need} (med vakanta). Resten får nummer efter sista serien.</p>{/if}
       {#if askDraw}
         <div class="ask">Lotta om? Alla startnummer ändras. <button class="btn small primary" onclick={() => { askDraw = false; draw(); }}>Lotta om</button> <button class="btn small" onclick={() => (askDraw = false)}>Avbryt</button></div>
       {/if}
       {#if drawn}<p><a href="#/live">Visa och skriv ut startlistan</a></p>{/if}
-      <p class="muted small">Lottningen sker inom varje klass. Numren delas ut i klassernas ordning. Startnummer kan också ändras för hand i listan nedan.</p>
+      <p class="muted small">Lottningen sker inom varje klass. Numren delas ut i klassernas ordning ur serierna, t.ex. 1-99, 105-150, 201- (sista utan slut).  Vakanta nummer hoppas över mellan klasserna. Startnummer kan också ändras för hand i listan nedan.</p>
     </section>
 
     <section class="card">
