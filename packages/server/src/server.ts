@@ -21,8 +21,7 @@ import { publicSnapshot, type Snapshot } from './competition.js';
 import { COOKIE, parseCookies, sameKey, sessionCookie, type Auth, type Session, type UserRole } from './auth.js';
 import type { ClockControl, DisplayControl, StationHub, StationMessage } from './station-hub.js';
 import type { Library } from './library.js';
-import { DEFAULT_DISPLAY, DEFAULT_MODE, clockText, contentRows, displayBytes, type DisplayContent, type DisplayMode } from './display-manager.js';
-import { displayRows, rowsToLines, DISPLAY_WIDTH, type DisplayRows } from './display.js';
+import { DisplayFeed } from './display-feed.js';
 import type { BridgeStatus, ClientMessage, Role, ServerMessage } from './protocol.js';
 
 export interface ServerOptions {
@@ -232,55 +231,10 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
     toOperators({ type: 'clock-config', config: opt.bridgeManager?.config ?? null });
     toOperators({ type: 'display-config', config: opt.displayManager?.config ?? null });
     if (!opt.station!.connected && bridge) { bridge = { ...bridge, connected: false, message: 'Tidtagarstationen är inte ansluten', updatedAtMs: Date.now() }; broadcast({ type: 'bridge', status: bridge }); }
-    lastDisplay = ''; pushDisplay();
+    display.push(true);
   });
 
-  // Skylten: rader från läget, eller en testtext en stund.
-  let test: { lines: [string, string]; until: number; pattern?: 'alla' } | null = null;
-  let lastDisplay = '';
-  let memMode: DisplayMode = { ...DEFAULT_MODE };
-  const displayMode = (): DisplayMode => opt.displayManager?.mode ?? memMode;
-  /**
-   * Klockan på skylten: datorns tid, eller tidtagarklockans (samma tid som
-   * tiderna, tid på dygnet i µs) om den valts och är ansluten.
-   */
-  const clockHms = (): string => {
-    const off = displayMode().clock === 'tidtagarklocka' ? app.comp.snapshot().clockOffsetUs : null;
-    let us: number;
-    if (off !== null && off !== undefined) us = Date.now() * 1000 + off;
-    else { const d = new Date(); us = ((d.getHours() * 60 + d.getMinutes()) * 60 + d.getSeconds()) * 1e6; }
-    const s = Math.floor((((us % 86_400e6) + 86_400e6) % 86_400e6) / 1e6);
-    const p = (n: number) => String(n).padStart(2, '0');
-    return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`;
-  };
-  const displayMsg = (): ServerMessage => {
-    const cfg = opt.displayManager?.config ?? DEFAULT_DISPLAY;
-    const make = (content: DisplayContent, isTest: boolean): ServerMessage => {
-      const rows = contentRows(content);
-      return { type: 'display', rows, lines: rowsToLines(rows), bytes: displayBytes(cfg, content), protocol: cfg.protocol, test: isTest, ...(content.kind === 'all' ? { pattern: 'alla' as const } : {}) };
-    };
-    if (test && Date.now() < test.until) {
-      return make(test.pattern === 'alla' ? { kind: 'all' } : { kind: 'rows', rows: [{ left: test.lines[0], right: '' }, { left: test.lines[1], right: '' }] }, true);
-    }
-    test = null;
-    const mode = displayMode();
-    switch (mode.mode) {
-      case 'klocka': return make({ kind: 'clock', text: clockText(clockHms()) }, false);
-      case 'text': return make({ kind: 'rows', rows: [{ left: mode.text[0], right: '' }, { left: mode.text[1], right: '' }] }, false);
-      case 'slackt': return make({ kind: 'blank' }, false);
-      default: return make({ kind: 'rows', rows: displayRows(app.comp.snapshot(), { preStart: mode.preStart }) }, false);
-    }
-  };
-  const pushDisplay = () => {
-    const m = displayMsg();
-    const key = JSON.stringify(m);
-    if (key === lastDisplay) return;
-    lastDisplay = key;
-    broadcast(m);
-  };
-  app.onChange(pushDisplay);
-  // Klockan och testtextens slut behöver en uppdatering varje sekund.
-  const displayTimer = setInterval(() => { if ((test && Date.now() >= test.until) || displayMode().mode === 'klocka') pushDisplay(); }, 250);
+  const display = new DisplayFeed(app, opt.displayManager, broadcast);
 
   wss.on('connection', (ws, req) => {
     const local = !auth && isLocal(req);
@@ -291,9 +245,9 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
     send(c, { type: 'bridge', status: bridge });
     send(c, { type: 'clock-config', config: opt.bridgeManager?.config ?? null });
     send(c, { type: 'library', view: opt.library?.view() ?? null });
-    send(c, displayMsg());
+    send(c, display.message());
     send(c, { type: 'display-config', config: opt.displayManager?.config ?? null });
-    send(c, { type: 'display-mode', mode: displayMode() });
+    send(c, { type: 'display-mode', mode: display.mode() });
 
     /** Operatör, och (i molnet) kontot finns kvar. Annars blir klienten läsare. */
     const operator = (x: Client): boolean => {
@@ -321,7 +275,7 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
             stationKeyFor = lib!.view().open;
             opt.station!.attach(ws);
             send(c, { type: 'access', role: 'station', local: false, cloud: true, user: null });
-            send(c, displayMsg());
+            send(c, display.message());
             break;
           }
           if (m.role === 'viewer') c.role = 'viewer';
@@ -379,28 +333,23 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
           const dm = opt.displayManager;
           if (!operator(c) || !dm) { send(c, { type: 'ack', id: m.id, ok: false, error: dm ? 'Endast operatören kan ändra' : 'Servern styr inte skylten' }); break; }
           dm.apply(m.config).then(
-            () => { send(c, { type: 'ack', id: m.id, ok: true }); broadcast({ type: 'display-config', config: dm.config }); lastDisplay = ''; pushDisplay(); },
+            () => { send(c, { type: 'ack', id: m.id, ok: true }); broadcast({ type: 'display-config', config: dm.config }); display.push(true); },
             err => send(c, { type: 'ack', id: m.id, ok: false, error: (err as Error).message }),
           );
           break;
         }
         case 'display-mode': {
           if (!operator(c)) { send(c, { type: 'ack', id: m.id, ok: false, error: 'Endast operatören kan ändra' }); break; }
-          if (opt.displayManager) opt.displayManager.setMode(m.mode);
-          else memMode = { ...DEFAULT_MODE, ...m.mode };
-          test = null;
-          broadcast({ type: 'display-mode', mode: displayMode() });
-          pushDisplay();
+          display.setMode(m.mode);
+          broadcast({ type: 'display-mode', mode: display.mode() });
+          display.push();
           send(c, { type: 'ack', id: m.id, ok: true });
           break;
         }
         case 'display-test': {
           if (!operator(c)) { send(c, { type: 'ack', id: m.id, ok: false, error: 'Endast operatören kan ändra' }); break; }
-          const fitLine = (x: string) => String(x ?? '').slice(0, DISPLAY_WIDTH).trimEnd();
-          const all = '█'.repeat(DISPLAY_WIDTH);
-          test = m.pattern === 'alla' ? { lines: [all, all], until: Date.now() + 15_000, pattern: 'alla' }
-            : m.lines ? { lines: [fitLine(m.lines[0]), fitLine(m.lines[1])], until: Date.now() + 15_000 } : null;
-          pushDisplay();
+          display.showTest(m.lines, m.pattern);
+          display.push();
           send(c, { type: 'ack', id: m.id, ok: true });
           break;
         }
@@ -439,6 +388,6 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
   else http.listen(Number(opt.port), opt.host ?? '0.0.0.0');
   return {
     http,
-    close: () => new Promise<void>(r => { clearInterval(displayTimer); for (const c of clients) c.ws.terminate(); wss.close(); http.close(() => r()); }),
+    close: () => new Promise<void>(r => { display.close(); for (const c of clients) c.ws.terminate(); wss.close(); http.close(() => r()); }),
   };
 }
