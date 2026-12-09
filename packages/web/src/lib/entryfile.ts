@@ -124,6 +124,7 @@ export function parseSsfEntryXml(text: string, opts: EntryOptions = {}): TaFile 
         sex: gender, nation: xmlText(p, 'Nation'), organizationId: xmlAttr(p, 'Organization', 'Id'),
         districtId: xmlAttr(p, 'District', 'Id'), district: xmlText(p, 'District'),
         createDate: attrOf(sa, 'CreateDate'), modifyDate: attrOf(sa, 'ModifyDate'),
+        fisCode: xmlText(p, 'FisCode'), fisFirstname: xmlText(p, 'FisFirstname'), fisLastname: xmlText(p, 'FisLastname'),
       });
       entries.push({
         key: `x${n}`, firstName: xmlText(p, 'Firstname'), lastName: xmlText(p, 'Lastname'),

@@ -69,6 +69,10 @@ export interface TaPerson {
   district?: string;
   createDate?: string;
   modifyDate?: string;
+  /** FIS-kod och namn hos FIS, om åkaren har det (finns i PSL-filen från MSR). */
+  fisCode?: string;
+  fisFirstname?: string;
+  fisLastname?: string;
 }
 
 export interface AlpineClass {
