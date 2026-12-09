@@ -9,8 +9,7 @@
  * Alpint läge (Hampus 2026-12-09): en start på kanal 1 ungefär var 8:e s
  * (6–10 s, slumpat), mellantider på kanal 2 och 3 och mål på kanal 4 efter
  * ungefär 10 s (7–13 s), så att ett par åkare är i banan samtidigt.
- * Var sjunde åkare ger en extra impuls på kanal 5 (som inte används) som ska
- * bli oparad, och var elfte åkare kommer inte i mål: tidtagaren måste trycka
+ * Var elfte åkare kommer inte i mål: tidtagaren måste trycka
  * DNF innan nästa åkare går i mål, annars får fel åkare måltiden.
  */
 import { encodeFrame, FrameDecoder, Msg } from '@psl/fds';
@@ -93,7 +92,6 @@ export class SimTransport implements Transport {
     }, runMs * frac));
     at(0.35, 2);
     at(0.7, 3);
-    if (this.cycle % 7 === 0) at(0.5, 5);
     at(1, 4);
   }
 
