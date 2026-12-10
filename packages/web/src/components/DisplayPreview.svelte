@@ -27,6 +27,9 @@
         {#each f.segments as g}
           {#if g.font === 0x63 && g.raw?.includes(0x94)}
             <rect width={W} height={H} fill="#ffe000" />
+          {:else if g.font === 0x6b}
+            <!-- Klockan: stora siffror över hela skyltens höjd (som på riktiga skylten, Hampus foto 2026-12-09). -->
+            <text x={g.x} y={H - 2} font-size={H * 1.25} textLength={g.text.length * 8.7} lengthAdjust="spacingAndGlyphs" xml:space="preserve">{g.text}</text>
           {:else}
             {@const cw = charW[g.font] ?? 6}
             <text x={g.x} y={g.y + 12} font-size={cw / 0.6} xml:space="preserve">{g.text}</text>
@@ -42,7 +45,8 @@
       <div>{conn.display.lines[1]}</div>
     </div>
   {/if}
-  {#if conn.display.test}<div class="muted small">Testtext i 15 s</div>{/if}
+  {#if conn.display.motionUntilMs}<div class="muted small">Motionering pågår</div>
+  {:else if conn.display.test}<div class="muted small">Testtext i 15 s</div>{/if}
   <details class="small"><summary class="muted">Bytes till skylten</summary><code>{hex}</code></details>
 {/if}
 

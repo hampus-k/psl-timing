@@ -43,6 +43,12 @@
   }
   const test = () => conn.displayTest([t1, t2]).catch(() => {});
   const testAll = () => conn.displayTest(null, 'alla').catch(() => {});
+  // Motionering (Hampus 2026-12-10): punkterna vänds tänd/släckt varannan sekund så att de som fastnat lossnar.
+  let motionMin = $state('10');
+  const motionOn = $derived(!!conn.display?.motionUntilMs);
+  const startMotion = () => conn.displayMotion(Number(motionMin)).catch(() => {});
+  const stopMotion = () => conn.displayMotion(null).catch(() => {});
+  const hm = (ms: number) => new Date(ms).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
 </script>
 
 <section class="card">
@@ -101,10 +107,22 @@
       <button class="btn" onclick={test}>Visa testtext</button>
       <button class="btn" onclick={testAll}>Tänd alla lysdioder</button>
     </div>
+    <div class="row">
+      {#if motionOn}
+        <span class="motion" role="status">Motionering pågår till {hm(conn.display!.motionUntilMs!)}. Alla punkter vänds varannan sekund.</span>
+        <button class="btn" onclick={stopMotion}>Stoppa motionering</button>
+      {:else}
+        <label>Motionera skylten
+          <select bind:value={motionMin}>{#each ['2', '5', '10', '30', '60'] as m}<option value={m}>{m} minuter</option>{/each}</select></label>
+        <button class="btn" onclick={startMotion}>Starta motionering</button>
+        <span class="muted small">Vänder alla punkter fram och tillbaka så att punkter som fastnat lossnar. Skylten visar inget annat under tiden.</span>
+      {/if}
+    </div>
   {/if}
 </section>
 
 <style>
+  .motion { font-weight: 600; color: var(--blue); }
   h2 { font-size: 20px; margin-bottom: 6px; }
   .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 8px 0; }
   .grow { flex: 1 1 260px; }

@@ -395,6 +395,13 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
           send(c, { type: 'ack', id: m.id, ok: true });
           break;
         }
+        case 'display-motion': {
+          if (!operator(c)) { send(c, { type: 'ack', id: m.id, ok: false, error: 'Endast operatören kan ändra' }); break; }
+          display.startMotion(typeof m.minutes === 'number' ? m.minutes : null);
+          display.push();
+          send(c, { type: 'ack', id: m.id, ok: true });
+          break;
+        }
         case 'display-test': {
           if (!operator(c)) { send(c, { type: 'ack', id: m.id, ok: false, error: 'Endast operatören kan ändra' }); break; }
           display.showTest(m.lines, m.pattern);
