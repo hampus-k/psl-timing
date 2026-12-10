@@ -41,7 +41,10 @@
 <section class="card">
   <h2>Klocka</h2>
   {#if conn.clock === null}
-    {#if conn.cloud}<p class="muted">Tidtagarstationen är inte ansluten. Starta den på tidtagardatorn (se ovan).</p>{:else}
+    {#if conn.cloud}<p class="muted">Tidtagarstationen är inte ansluten. Starta den på tidtagardatorn (se ovan).</p>
+      <p class="muted">Vill du prova eller öva utan klocka och station? Slå på manuell simulering: tangenterna 1–4 i tidtagningen ger impulser.</p>
+      <button class="btn" disabled={busy} onclick={async () => { busy = true; try { await conn.setClock({ protocol: 'manual' }); filled = false; } catch { /* conn.error */ } finally { busy = false; } }}>Slå på manuell simulering</button>
+    {:else}
       <p class="muted">Servern startar inte bryggan själv. Starta den med <code>npm run bridge</code>.</p>
     {/if}
   {:else}
