@@ -90,7 +90,7 @@
   async function create(e: Event) {
     e.preventDefault();
     await act({ op: 'create', name: newName, form: newForm, date: newDate, venue: venueValue, club: clubValue });
-    if (!conn.error) { newName = ''; newDate = today(); newVenue = newClub = null; location.hash = '#/start'; }
+    if (!conn.error) { newName = ''; newDate = today(); newVenue = newClub = null; location.hash = '#/oversikt'; }
   }
 </script>
 
@@ -118,8 +118,8 @@
         <p class="muted">{open.racers ?? 0} åkare · {open.heatsDone ?? 0} av {open.heatsTotal ?? 0} {formOf(open) === 'alpine' ? 'åk' : 'heat'} körda · skapad {date(open.createdAt)}</p>
         <div class="row">
           {#if open.status === 'aktiv'}
-            <a class="btn primary" href="#/">Till tidtagningen</a>
-            <a class="btn" href="#/start">{formOf(open) === 'alpine' ? 'Förbered' : 'Startlista'}</a>
+            <a class="btn primary" href="#/oversikt">Till översikten</a>
+            <a class="btn" href="#/">Tidtagning</a>
           {/if}
           <a class="btn" href="#/live">Resultat och utskrifter</a>
           <button class="btn" disabled={busy} onclick={() => act({ op: 'close' })}>Stäng tävlingen</button>

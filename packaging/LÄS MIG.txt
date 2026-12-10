@@ -41,9 +41,14 @@ den här datorn bara klockan och skylten:
 2. Under Klocka står tävlingens stationsnyckel.
 3. Dubbelklicka på "Starta tidtagarstation.cmd" och ange webbplatsens
    adress och nyckeln (svaren sparas; tryck Enter nästa gång).
-4. Välj klocka och port under Klocka och skylten under Skylt på webbplatsen.
+4. Välj klocka och port under kugghjulet (⚙) → Klocka, och skylten under
+   ⚙ → Skylt på webbplatsen.
 Tiderna sparas först på den här datorn och skickas sedan. Går internet
 ner skickas de när det är tillbaka; inget försvinner.
+
+Menyn: Förbered → Kör → Efter. Varje fas har en Översikt som visar vad
+som är klart och nästa steg. Klocka, skylt och tävlingslistan finns under
+kugghjulet (⚙) uppe till höger.
 
 Öva utan klocka
 ---------------

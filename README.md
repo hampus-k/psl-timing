@@ -27,6 +27,12 @@ Ingen installation, inga administratörsrättigheter. Klocka och port väljs i
 webbläsaren under Klocka. En tagg `v*` som pushas till GitHub
 bygger zip-filen och lägger den under Releases.
 
+## Menyn (från 0.24.0)
+
+Menyn följer tävlingens faser: **Förbered → Kör → Efter**, med en **Översikt** i varje fas
+(checklista och knapp för nästa steg). Klocka, Skylt och Tävlingar ligger under kugghjulet.
+Andra datorer (bara läsning) ser som förut Speaker, Resultat och Tidsschema.
+
 ## Alpin tävling (från 0.13.0)
 
 Välj **Alpint** när tävlingen skapas under Tävlingar. Under **Förbered** läses

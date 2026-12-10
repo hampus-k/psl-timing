@@ -15,9 +15,13 @@
   import AlpineResults from './views/alpine/Results.svelte';
   import AlpineSpeaker from './views/alpine/Speaker.svelte';
   import AlpineJury from './views/alpine/Jury.svelte';
+  import Overview from './views/Overview.svelte';
+  import { openInfo } from './lib/meta';
+  import { PHASES, PHASE_NAME, phaseOf, type Phase } from './lib/phase';
 
   const routes = {
     tavlingar: { title: 'Tävlingar', view: Competitions, operator: true },
+    oversikt: { title: 'Översikt', view: Overview, operator: true },
     '': { title: 'Tidtagning', view: Timing, operator: true },
     start: { title: 'Startlista', view: Setup, operator: true },
     diskning: { title: 'Diskning', view: AlpineJury, operator: true },
@@ -52,32 +56,78 @@
   let landed = false;
   $effect(() => {
     if (landed || external || conn.cloud === null || !conn.library) return;
+    if (conn.library.open && !conn.state) return; // vänta på tävlingens läge
     landed = true;
     if (!conn.library.open && route === '') location.hash = '#/tavlingar';
+    // Med en öppen tävling: översikten, utom när tävlingen redan är igång.
+    else if (conn.library.open && route === '' && conn.state && !running) location.hash = '#/oversikt';
   });
   /** Alpin tävling: egna vyer för förberedelse, tidtagning, speaker och resultat; inget tidsschema. */
   const alpine = $derived(conn.state?.form === 'alpine');
   const ALPINE: Partial<Record<Route, { title: string; view: typeof Timing }>> = {
     '': { title: 'Tidtagning', view: AlpineTimingView },
-    start: { title: 'Förbered', view: AlpinePrepare },
+    start: { title: 'Tävling och åkare', view: AlpinePrepare },
     speaker: { title: 'Speaker', view: AlpineSpeaker },
     live: { title: 'Resultat', view: AlpineResults },
   };
-  const menu = $derived(visible.filter(([k]) => !(alpine && k === 'schema') && !(!alpine && k === 'diskning')).map(([k, x]) => [k, alpine ? ALPINE[k as Route] ?? x : x] as const));
+  const titleOf = (k: Route) => (alpine ? ALPINE[k] ?? routes[k] : routes[k]).title;
+  /** Andra datorer (bara läsning): en enkel meny som förut. */
+  const menu = $derived(visible.filter(([k]) => !(alpine && k === 'schema') && !(!alpine && k === 'diskning')).map(([k]) => [k, titleOf(k as Route)] as const));
   const r = $derived(alpine ? ALPINE[route] ?? routes[route] : routes[route]);
+
+  // ── Faser (Hampus 2026-12-10): Förbered → Kör → Efter, och utrustning under kugghjulet. ──
+  const PAGES: Record<'alpine' | 'psl', Record<Phase, Route[]>> = {
+    alpine: { forbered: ['oversikt', 'start'], kor: ['oversikt', '', 'diskning', 'speaker', 'live'], efter: ['oversikt', 'live', 'diskning', 'speaker'] },
+    psl: { forbered: ['oversikt', 'start', 'schema'], kor: ['oversikt', '', 'speaker', 'schema', 'live'], efter: ['oversikt', 'live', 'schema'] },
+  };
+  /** Sidan man kommer till när man klickar på fasen. */
+  const MAIN: Record<Phase, Route> = { forbered: 'start', kor: '', efter: 'live' };
+  const GEAR: Route[] = ['tavlingar', 'utrustning', 'skylt'];
+  const pages = $derived(PAGES[alpine ? 'alpine' : 'psl']);
+  const current = $derived(phaseOf(conn.state));
+  const running = $derived(!!conn.state && (conn.state.alpine ? conn.state.alpine.run > 0 : conn.state.started) && current === 'kor');
+  const hasComp = $derived(!!conn.library?.open && !!conn.state?.competitionId);
+  /** Fasen man tittar på: den senast valda om sidan finns där, annars tävlingens fas, annars den första som har sidan. */
+  let lastPhase = $state<Phase | null>(null);
+  const shownPhase = $derived.by((): Phase | 'gear' => {
+    if (GEAR.includes(route) || route === 'logga-in') return 'gear';
+    if (lastPhase && pages[lastPhase].includes(route)) return lastPhase;
+    if (pages[current].includes(route)) return current;
+    return PHASES.find(p => pages[p].includes(route)) ?? current;
+  });
+  $effect(() => { const p = shownPhase; if (p !== 'gear' && conn.state) lastPhase = p; });
+  const subtabs = $derived(shownPhase === 'gear' ? GEAR : pages[shownPhase]);
+  const subTitle = (k: Route) => (k === 'utrustning' ? 'Klocka' : titleOf(k));
+  const phaseDone = (p: Phase) => PHASES.indexOf(p) < PHASES.indexOf(current);
+  function gotoPhase(p: Phase) { lastPhase = p; location.hash = `#/${MAIN[p]}`; }
   const bridgeOk = $derived(conn.bridge?.connected ?? false);
 </script>
 
 <header>
   <div class="brand">
     <img class="logo" src={logo} alt="Sundsvalls Slalomklubb" />
-    <span class="comp">{conn.state?.name || 'Ingen tävling'}</span>
+    {#if external}
+      <span class="comp">{conn.state?.name || 'Ingen tävling'}</span>
+    {:else}
+      <a class="comp btnlike" href="#/tavlingar" title="Byt eller skapa tävling">{hasComp ? conn.state?.name || openInfo(conn.library)?.name || 'Namnlös tävling' : 'Ingen tävling öppen'} <span aria-hidden="true">▾</span></a>
+    {/if}
   </div>
-  <nav aria-label="Vyer">
-    {#each menu as [key, x]}
-      <a href={`#/${key}`} aria-current={route === key ? 'page' : undefined}>{x.title}</a>
-    {/each}
-  </nav>
+  {#if external}
+    <nav aria-label="Vyer">
+      {#each menu as [key, title]}
+        <a href={`#/${key}`} aria-current={route === key ? 'page' : undefined}>{title}</a>
+      {/each}
+    </nav>
+  {:else if hasComp}
+    <nav class="phases" aria-label="Faser">
+      {#each PHASES as p, i}
+        {#if i > 0}<span class="arrow" aria-hidden="true">›</span>{/if}
+        <button class="ph" class:done={phaseDone(p)} class:cur={shownPhase === p} aria-current={shownPhase === p ? 'step' : undefined} onclick={() => gotoPhase(p)}>
+          <span class="n" aria-hidden="true">{phaseDone(p) ? '✓' : i + 1}</span>{PHASE_NAME[p]}
+        </button>
+      {/each}
+    </nav>
+  {/if}
   <div class="status">
     <span class="dot" class:ok={conn.online}></span>{conn.online ? 'Server' : 'Ingen server'}
     {#if conn.role === 'operator'}
@@ -92,8 +142,16 @@
       <a class="user" href="#/logga-in" title="Konto">{conn.user.name}</a>
       <button class="logout" onclick={() => conn.logout()}>Logga ut</button>
     {/if}
+    {#if !external}<a class="gear" class:on={shownPhase === 'gear'} href="#/utrustning" title="Utrustning: klocka, skylt och tävlingar" aria-label="Utrustning">⚙</a>{/if}
   </div>
 </header>
+{#if !external && (hasComp || shownPhase === 'gear')}
+  <nav class="sub" aria-label={shownPhase === 'gear' ? 'Utrustning' : PHASE_NAME[shownPhase]}>
+    {#each subtabs as k (k)}
+      <a href={`#/${k}`} aria-current={route === k ? 'page' : undefined}>{subTitle(k)}</a>
+    {/each}
+  </nav>
+{/if}
 
 {#if external}
   {#if conn.library && !conn.library.open}<div class="banner">Ingen tävling är öppen just nu.</div>{/if}
@@ -116,6 +174,25 @@
   nav { display: flex; gap: 4px; flex-wrap: wrap; }
   nav a { color: #d5dbe5; text-decoration: none; padding: 8px 12px; border-radius: 8px; font-weight: 600; }
   nav a[aria-current='page'] { background: #fff; color: var(--ink); }
+  .comp.btnlike { color: #fff; font-weight: 600; text-decoration: none; padding: 6px 10px; border: 1px solid #3a4558; border-radius: 8px; }
+  .comp.btnlike:hover { border-color: #6b778a; }
+  .phases { display: flex; align-items: center; gap: 6px; }
+  .ph { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 10px; color: #d5dbe5; font-weight: 600; font-size: 17px; background: none; border: 0; cursor: pointer; font-family: inherit; }
+  .ph:hover { background: rgb(255 255 255 / .08); }
+  .ph .n { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #6b778a; display: grid; place-items: center; font-size: 13px; }
+  .ph.done .n { background: #34d399; border-color: #34d399; color: var(--ink); }
+  .ph.cur { background: #fff; color: var(--ink); }
+  .ph.cur .n { border-color: var(--ink); }
+  .ph.cur.done .n { border-color: #34d399; }
+  .ph:focus-visible, .gear:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .arrow { color: #6b778a; }
+  .gear { color: #d5dbe5; text-decoration: none; font-size: 20px; line-height: 1; padding: 6px 9px; border: 1px solid #3a4558; border-radius: 8px; margin-left: 6px; }
+  .gear.on { background: #fff; color: var(--ink); }
+  nav.sub { display: flex; gap: 4px; flex-wrap: wrap; padding: 0 24px; border-bottom: 1px solid var(--line); background: var(--bg-2); }
+  nav.sub a { padding: 12px 14px; font-weight: 600; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; border-radius: 0; }
+  nav.sub a[aria-current='page'] { color: var(--ink); border-bottom-color: var(--ink); background: none; }
+  nav.sub a:hover { color: var(--ink); }
+  @media print { nav.sub, .gear, .phases { display: none; } }
   .status { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #d5dbe5; }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; display: inline-block; }
   .dot.ok { background: #34d399; }
