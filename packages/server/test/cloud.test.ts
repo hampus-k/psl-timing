@@ -225,7 +225,7 @@ describe('Molnläge', () => {
     expect(last.recent[0]).toMatchObject({ first: 'red', diffUs: 2 });
 
     // Inställningar går till stationen (som här saknar bryggor) och felet kommer tillbaka.
-    const r = await op.cmd({ type: 'clock-config', config: { protocol: 'sim' } });
+    const r = await op.cmd({ type: 'clock-config', config: { protocol: 'manual' } });
     expect(r).toMatchObject({ ok: false, error: 'Stationen styr inga bryggor' });
 
     // Skylten: stationen får skyltens bytes och skickar dem vidare till skyltbryggan.

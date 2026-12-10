@@ -10,6 +10,7 @@
   import { carryOver, carryText, emptyLane, outcome, run2Total, winLabel } from '../lib/outcome';
   import Readout from '../components/Readout.svelte';
   import DisplayControl from '../components/DisplayControl.svelte';
+  import SimBar from '../components/SimBar.svelte';
 
   let { conn }: { conn: Connection } = $props();
 
@@ -107,6 +108,17 @@
     else if (e.key === 'Enter') { e.preventDefault(); confirm(); }
     else if (e.key.toLowerCase() === 'b' && !busy) swap();
   }
+  /** Kanalernas namn för klocksimuleringen. */
+  const simLabels = $derived.by(() => {
+    const l: Record<number, string> = {};
+    if (!s) return l;
+    if (s.channels.start) l[s.channels.start] = 'Start';
+    l[s.channels.red] = 'Mål röd'; l[s.channels.blue] = 'Mål blå';
+    return l;
+  });
+  /** Högst 20 oparade tider visas, senaste först (Hampus 2026-12-10). Alla finns i klockloggen. */
+  const MAX_UNPAIRED = 20;
+  const unpairedShown = $derived([...(s?.unpaired ?? [])].reverse().slice(0, MAX_UNPAIRED));
   const needsJury = $derived(conn.error?.startsWith('Juryns beslut') ?? false);
 </script>
 
@@ -117,6 +129,7 @@
 {:else if !hasComp}
   <p class="pad">Ingen startlista inläst. <a href="#/start">Läs in startlistan</a>.</p>
 {:else}
+{#if conn.simulating}<div class="simwrap"><SimBar {conn} labels={simLabels} /></div>{/if}
 <main>
   <section class="track">
     <div class="queue">
@@ -259,10 +272,11 @@
 
   <aside>
     <div class="card">
-      <div class="row"><h2>Oparade tider</h2>
+      <div class="row"><h2>Oparade tider{s.unpaired.length ? ` (${s.unpaired.length})` : ''}</h2>
         {#if s.unpaired.length > 1}<button class="btn small" onclick={() => discard()}>Rensa alla</button>{/if}</div>
-      <p class="muted small">Impulser som inte hör till något åk. Tilldela en till en bana för att rätta en måltid.</p>
-      {#each [...s.unpaired].reverse() as u (u.id)}
+      <p class="muted small">Impulser som inte hör till något åk. Tilldela en till en bana för att rätta en måltid.
+        {#if s.unpaired.length > MAX_UNPAIRED}Visar de {MAX_UNPAIRED} senaste; alla tider finns i klockloggen.{/if}</p>
+      {#each unpairedShown as u (u.id)}
         <div class="unp">
           <div class="row"><strong class="tabular">{timeOfDay(u.stampUs)}</strong>
             <span style:color={u.lane ? laneColor[u.lane] : 'var(--muted)'}>{u.lane ? `${u.lane === 'red' ? 'Röd' : 'Blå'} mål` : u.manual ? 'Manuell' : `Kanal ${u.channel}`}</span></div>
@@ -292,6 +306,7 @@
 
 <style>
   .pad { padding: 24px; }
+  .simwrap { max-width: 1440px; margin: 0 auto; padding: 16px 24px 0; }
   main { max-width: 1440px; margin: 0 auto; padding: 24px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
   .track { flex: 999 1 720px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
   aside { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }

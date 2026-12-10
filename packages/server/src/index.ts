@@ -12,3 +12,4 @@ export * from './bridge-manager.js';
 export * from './auth.js';
 export * from './station-hub.js';
 export * from './blob.js';
+export * from './clock-log.js';

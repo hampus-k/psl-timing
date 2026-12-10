@@ -79,8 +79,12 @@
   <div class="status">
     <span class="dot" class:ok={conn.online}></span>{conn.online ? 'Server' : 'Ingen server'}
     {#if conn.role === 'operator'}
-      <span class="dot" class:ok={bridgeOk} class:warn={!!conn.bridge?.missing?.length}></span>
-      <span title={conn.bridge?.message ?? ''}>{conn.bridge ? conn.bridge.description : 'Ingen klocka'}</span>
+      {#if conn.simulating}
+        <span class="dot ok"></span><span>Klocksimulering</span>
+      {:else}
+        <span class="dot" class:ok={bridgeOk} class:warn={!!conn.bridge?.missing?.length}></span>
+        <span title={conn.bridge?.message ?? ''}>{conn.bridge ? conn.bridge.description : 'Ingen klocka'}</span>
+      {/if}
     {/if}
     {#if conn.cloud && conn.user}
       <a class="user" href="#/logga-in" title="Konto">{conn.user.name}</a>

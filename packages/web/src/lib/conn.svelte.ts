@@ -139,6 +139,19 @@ class Connection {
     return this.request(id => ({ type: 'display-test', id, lines, ...(pattern ? { pattern } : {}) }));
   }
 
+  /** Manuell klocksimulering är vald: tangenterna 1–4 i tidtagningen ger impulser. */
+  get simulating(): boolean { return this.role === 'operator' && this.clock?.protocol === 'manual'; }
+
+  /**
+   * En simulerad impuls på kanalen, stämplad med datorns lokala tid som en TBox
+   * (µs sedan 2001-01-01, ingen tidszon).
+   */
+  simImpulse(channel: number): Promise<void> {
+    const d = new Date();
+    const stampUs = (d.getTime() - d.getTimezoneOffset() * 60_000 - Date.UTC(2001, 0, 1)) * 1000;
+    return this.request(id => ({ type: 'sim-impulse', id, channel, stampUs }));
+  }
+
   /** Välj klockans anslutning; servern startar om bryggan. */
   setClock(config: ClockConfig): Promise<void> {
     return this.request(id => ({ type: 'clock-config', id, config }));

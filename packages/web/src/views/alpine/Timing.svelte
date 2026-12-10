@@ -8,6 +8,7 @@
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
   import logo from '../../assets/sslk-rund.png';
+  import SimBar from '../../components/SimBar.svelte';
 
   // Åkaren glider mellan kolumnerna (startkö → i banan → mål). Utan motpart tonar den in/ut.
   const [slideOut, slideIn] = crossfade({
@@ -67,11 +68,9 @@
     if (sel && await send({ a: 'manual', racerId: sel.id, runUs: us })) sel = null;
   }
 
-  // Oparade tider: välj åkare och position.
-  let pairFor = $state<string | null>(null);
-  let openUnp = $state<string | null>(null);
-  let pairRacer = $state('');
-  let pairPos = $state<string>('finish');
+  // Oparade tider (Hampus 2026-12-10): markera först en åkare i startkön eller i banan,
+  // välj sedan en oparad start (åkaren på start) eller en oparad mål-/mellantid (åkaren i banan).
+  let pick = $state<{ id: string; where: 'start' | 'course' } | null>(null);
   const chName = (u: Unpaired) => {
     if (!a) return `Kanal ${u.channel}`;
     if (u.channel === a.channels.start) return 'Start';
@@ -79,24 +78,34 @@
     const k = a.channels.inter.indexOf(u.channel);
     return k >= 0 ? `Mellantid ${k + 1}` : `Kanal ${u.channel}`;
   };
-  const defaultPos = (u: Unpaired): string => {
+  /** Vad tiden blir för åkaren: start, mellantid k eller mål. */
+  const posOf = (u: Unpaired): Position => {
     if (!a) return 'finish';
     if (u.channel === a.channels.start) return 'start';
     const k = a.channels.inter.indexOf(u.channel);
-    return k >= 0 ? String(k) : 'finish';
+    return k >= 0 && u.channel !== a.channels.finish ? k : 'finish';
   };
-  /** Åkare som kan få tiden: i banan, överst i startkön och senast i mål. */
-  const candidates = $derived.by(() => {
-    if (!a || !run) return [];
-    const recent = [...a.done].reverse().filter(d => d.run === run).slice(0, 8).map(d => d.racerId);
-    return [...new Set([...a.course, ...a.queue.slice(0, 5), ...recent])];
+  function togglePick(id: string, where: 'start' | 'course') { pick = pick?.id === id && pick.where === where ? null : { id, where }; }
+  // Åkaren lämnade startkön eller banan (t.ex. startade av en impuls): markeringen gäller inte längre.
+  $effect(() => {
+    if (!pick || !a) return;
+    if (!(pick.where === 'start' ? a.queue : a.course).includes(pick.id)) pick = null;
   });
-  function openPair(u: Unpaired) { pairFor = u.id; pairPos = defaultPos(u); pairRacer = a?.course[0] ?? a?.queue[0] ?? ''; }
-  async function assign() {
-    if (!pairFor || !pairRacer) return;
-    const pos: Position = pairPos === 'start' || pairPos === 'finish' ? pairPos : Number(pairPos);
-    if (await send({ a: 'assign', impulseId: pairFor, racerId: pairRacer, pos })) pairFor = null;
+  async function pairWith(u: Unpaired) {
+    if (!pick) return;
+    if (await send({ a: 'assign', impulseId: u.id, racerId: pick.id, pos: posOf(u) })) pick = null;
   }
+  /** Kanalernas namn för klocksimuleringen. */
+  const simLabels = $derived.by(() => {
+    const l: Record<number, string> = {};
+    if (!a) return l;
+    a.channels.inter.forEach((c, k) => { if (c > 0) l[c] = `Mellantid ${k + 1}`; });
+    l[a.channels.start] = 'Start'; l[a.channels.finish] = 'Mål';
+    return l;
+  });
+  const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape' && pick) pick = null; };
+  /** Högst 20 oparade tider per kolumn visas (Hampus 2026-12-10). Alla finns i klockloggen. */
+  const MAX_UNPAIRED = 20;
 
   // Senaste tiden överst (Hampus 2026-12-09).
   const newestFirst = <T extends { stampUs: number }>(l: T[]) => l.slice().sort((x, y) => y.stampUs - x.stampUs);
@@ -112,9 +121,10 @@
   let dragId = $state<string | null>(null);
   let dragFrom = $state(-1);
   let overIdx = $state<number | null>(null);
-  let askAll = $state<'start' | 'finish' | null>(null);
   const rolling = (start: number | undefined) => (start !== undefined && now !== null ? timeSv(Math.max(0, now - start)) : '—');
 </script>
+
+<svelte:window onkeydown={onEsc} />
 
 <main>
   {#if !a}
@@ -122,6 +132,7 @@
   {:else if run === 0}
     <section class="card">
       <h1>Tidtagning</h1>
+      <SimBar {conn} labels={simLabels} />
       <p>Åk 1 har inte startat. Läs in anmälningar, lotta och starta åk 1 under <a href="#/start">Förbered</a>.</p>
       {#if a.unpaired.length}<p class="muted">{a.unpaired.length} klocktider har kommit in före start och ligger bland de oparade.</p>{/if}
     </section>
@@ -133,6 +144,7 @@
       {#if canRun2}<button class="btn go" onclick={startRun2}>Starta åk 2</button>{/if}
       {#if a.setup.runs === 2 && run === 1 && !canRun2}<span class="muted small">Åk 2 kan startas när startkön och banan är tomma.</span>{/if}
     </div>
+    <SimBar {conn} labels={simLabels} />
     {#if conn.error}<p class="note" role="alert">{conn.error}</p>{/if}
     {#if a.forerunnerMode}
       <div class="foreband" role="status">
@@ -149,42 +161,25 @@
         {on ? (gate === 'start' ? 'Öppna start' : 'Öppna mål') : (gate === 'start' ? 'Spärra start' : 'Spärra mål')}</button>
     {/snippet}
     {#snippet unpairedCol(side: 'start' | 'finish')}
-      {@const list = side === 'start' ? unpStart : unpFinish}
-      <section class="col unp" class:has={list.length > 0}>
-        <h2>{side === 'start' ? 'Oparade starter' : 'Oparade mål'} ({list.length})</h2>
-        <p class="muted small">{side === 'start' ? 'Startimpulser som ingen fick.' : 'Mål och andra kanaler som ingen fick.'}</p>
-        {#if list.length}
-          {#if askAll === side}
-            <div class="askall">Radera alla {list.length}?
-              <button class="btn small primary" onclick={async () => { if (await send({ a: 'discardAll', side })) askAll = null; }}>Radera</button>
-              <button class="btn small" onclick={() => (askAll = null)}>Avbryt</button></div>
-          {:else}
-            <button class="btn small" onclick={() => (askAll = side)}>Radera alla</button>
-          {/if}
+      {@const all = side === 'start' ? unpStart : unpFinish}
+      {@const list = all.slice(0, MAX_UNPAIRED)}
+      {@const target = !!pick && (pick.where === 'start') === (side === 'start')}
+      <section class="col unp" class:has={all.length > 0} class:target>
+        <div class="chead"><h2>{side === 'start' ? 'Oparade starter' : 'Oparade mål'} ({all.length})</h2>
+          {#if all.length}<button class="btn small" onclick={() => send({ a: 'discardAll', side })}>Radera alla</button>{/if}</div>
+        {#if target}
+          <p class="pickhint">Välj {side === 'start' ? 'starttiden' : 'tiden'} för <strong>{label(pick!.id)}</strong>. <button class="btn small" onclick={() => (pick = null)}>Avbryt</button></p>
+        {:else}
+          <p class="muted small">{side === 'start' ? 'Startimpulser som ingen fick. Koppla: markera åkaren i startkön.' : 'Mål och andra kanaler som ingen fick. Koppla: markera åkaren i banan.'}</p>
         {/if}
+        {#if all.length > MAX_UNPAIRED}<p class="muted small">Visar de {MAX_UNPAIRED} senaste. Alla tider finns i klockloggen.</p>{/if}
         <ol class="list unpl">
           {#each list as u (u.id)}
-            <li class="ut" class:open={openUnp === u.id || pairFor === u.id} in:fly={{ y: -12, duration: 250 }} out:fly={{ x: side === 'start' ? -24 : 24, duration: 200 }} animate:flip={{ duration: 250 }}>
-              <!-- Kompakt rad; knapparna visas när man klickar på tiden (Hampus 2026-12-09). -->
-              <button class="utime" aria-expanded={openUnp === u.id || pairFor === u.id} onclick={() => { openUnp = openUnp === u.id ? null : u.id; if (pairFor === u.id) pairFor = null; }}>
-                <span class="tag">{chName(u)}</span> <span class="tabular">{timeOfDay(u.stampUs, 2)}</span>{#if u.manual} <span class="muted small">manuell</span>{/if}</button>
-              {#if openUnp === u.id && pairFor !== u.id}
-                <div class="btns">
-                  <button class="btn small" onclick={() => openPair(u)}>Koppla</button>
-                  <button class="btn small" onclick={() => send({ a: 'discard', impulseId: u.id })}>Släng</button>
-                </div>
-              {/if}
-              {#if pairFor === u.id}
-                <div class="pairv">
-                  <label>Åkare<select bind:value={pairRacer}>{#each candidates as id}<option value={id}>{label(id)}</option>{/each}</select></label>
-                  <label>Som<select bind:value={pairPos}>
-                    <option value="start">Start</option>
-                    {#each inter as x}<option value={String(x.k)}>Mellantid {x.k + 1}</option>{/each}
-                    <option value="finish">Mål</option></select></label>
-                  <div class="btns"><button class="btn small primary" onclick={assign}>Koppla</button>
-                  <button class="btn small" onclick={() => (pairFor = null)}>Avbryt</button></div>
-                </div>
-              {/if}
+            <li class="ut" in:fly={{ y: -12, duration: 250 }} out:fly={{ x: side === 'start' ? -24 : 24, duration: 200 }} animate:flip={{ duration: 250 }}>
+              <button class="utime" disabled={!target} title={target ? `Koppla till ${label(pick!.id)}` : 'Markera först en åkare'} onclick={() => pairWith(u)}>
+                <span class="tag">{chName(u)}</span> <span class="tabular">{timeOfDay(u.stampUs, 2)}</span>{#if u.manual} <span class="muted small">manuell</span>{/if}
+                {#if target}<span class="go">Koppla</span>{/if}</button>
+              <button class="del" title="Radera tiden" aria-label="Radera tiden {timeOfDay(u.stampUs, 2)}" onclick={() => send({ a: 'discard', impulseId: u.id })}>✕</button>
             </li>
           {/each}
         </ol>
@@ -200,7 +195,7 @@
         <!-- Bara kön tonas ner i föråksläget; spärrknappen ska gå att nå (Hampus 2026-12-09). -->
         <ol class="list" class:waiting={a.forerunnerMode}>
           {#each showAll ? a.queue : a.queue.slice(0, 12) as id, i (id)}
-            <li class="q" class:first={i === 0} in:slideIn={{ key: id }} out:slideOut={{ key: id }} animate:flip={{ duration: 250 }} class:dragging={dragId === id} class:over={overIdx === i && dragId !== id}
+            <li class="q" class:first={i === 0} class:picked={pick?.id === id && pick.where === 'start'} in:slideIn={{ key: id }} out:slideOut={{ key: id }} animate:flip={{ duration: 250 }} class:dragging={dragId === id} class:over={overIdx === i && dragId !== id}
               class:below={overIdx === i && dragFrom < i}
               draggable="true" title="Dra för att flytta i kön"
               ondragstart={e => { dragId = id; dragFrom = i; e.dataTransfer?.setData('text/plain', id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; }}
@@ -209,7 +204,7 @@
               ondrop={e => { e.preventDefault(); const d = dragId; dragId = null; overIdx = null; if (d && d !== id) send({ a: 'move', racerId: d, to: i }); }}
               ondragend={() => { dragId = null; overIdx = null; }}>
               <span class="grip" aria-hidden="true">⋮⋮</span>
-              <div class="who"><strong>{label(id)}</strong><span class="muted small">{className(id)}{racers.get(id) ? ` · ${racers.get(id)?.club}` : ''}</span></div>
+              <button class="who pickr" aria-pressed={pick?.id === id && pick.where === 'start'} title="Markera för att koppla en oparad starttid" onclick={() => togglePick(id, 'start')}><strong>{label(id)}</strong><span class="muted small">{className(id)}{racers.get(id) ? ` · ${racers.get(id)?.club}` : ''}</span></button>
               <div class="btns">
                 {#if i > 0}<button class="btn small" title="Flytta först i kön" onclick={() => send({ a: 'move', racerId: id, to: 0 })}>⤒ Först</button>{/if}
                 {#if i < a.queue.length - 1}<button class="btn small" title="Flytta sist i kön" onclick={() => send({ a: 'move', racerId: id, to: a!.queue.length })}>⤓ Sist</button>{/if}
@@ -230,8 +225,8 @@
         <ol class="list">
           {#each a.course as id (id)}
             {@const r = rideOf(a, run, id)}
-            <li in:slideIn={{ key: id }} out:slideOut={{ key: id }} animate:flip={{ duration: 250 }}>
-              <div class="who"><strong>{label(id)}</strong><span class="muted small">{className(id)}</span></div>
+            <li class:picked={pick?.id === id && pick.where === 'course'} in:slideIn={{ key: id }} out:slideOut={{ key: id }} animate:flip={{ duration: 250 }}>
+              <button class="who pickr" aria-pressed={pick?.id === id && pick.where === 'course'} title="Markera för att koppla en oparad mål- eller mellantid" onclick={() => togglePick(id, 'course')}><strong>{label(id)}</strong><span class="muted small">{className(id)}</span></button>
               <div class="big num">{rolling(r?.startUs)}</div>
               {#if inter.length}<div class="small tabular">{#each inter as x}<span class="split">M{x.k + 1} {splitUs(r, x.k) !== null ? timeSv(splitUs(r, x.k)!) : '—'}</span>{/each}</div>{/if}
               <div class="btns">
@@ -329,8 +324,17 @@
   .lockednote { background: #fdecef; color: var(--red-ink); border: 1px solid var(--red); border-radius: 8px; padding: 6px 10px; font-size: 14px; font-weight: 600; }
   .unp { background: var(--bg-2); }
   .unp.has { border-color: var(--warn); background: var(--warn-bg); }
-  .pairv { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
-  .askall { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-weight: 600; }
+  .unp.target { border: 2px solid var(--blue); background: #eef4ff; }
+  .pickhint { margin: 0; font-size: 14px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .list > li.picked { outline: 3px solid var(--blue); outline-offset: -1px; background: #eef4ff; }
+  .pickr { all: unset; cursor: pointer; box-sizing: border-box; border-radius: 6px; flex: 1 1 auto; padding: 2px 4px; margin: -2px -4px; }
+  .unp .chead .btn { white-space: nowrap; }
+  .pickr:hover { background: rgb(0 0 0 / .04); }
+  .pickr:focus-visible { outline: 2px solid var(--ink); }
+  .del { all: unset; cursor: pointer; padding: 3px 8px; border-radius: 8px; color: var(--muted); font-size: 14px; }
+  .del:hover { background: #fdecef; color: var(--red-ink); }
+  .del:focus-visible { outline: 2px solid var(--ink); }
+  .go { margin-left: auto; font-size: 13px; font-weight: 700; color: var(--blue); }
   @media (max-width: 1200px) { .cols { grid-template-columns: 1fr; } }
   .col { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   /* Banan: ljusgrå med klubbens logga svagt i bakgrunden. */
@@ -344,11 +348,10 @@
   @media (prefers-reduced-motion: reduce) { .list > li.fresh { animation: none; } }
   .list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .list > li { border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
-  .list > li.ut { padding: 0; gap: 0; }
-  .list > li.ut.open { padding-bottom: 6px; gap: 4px; }
-  .list > li.ut .btns, .list > li.ut .pairv { padding: 0 8px; }
-  .utime { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 6px; width: 100%; padding: 3px 8px; border-radius: 8px; }
-  .utime:hover { background: rgb(0 0 0 / .04); }
+  .list > li.ut { padding: 0; gap: 0; flex-direction: row; align-items: center; }
+  .utime { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; padding: 3px 8px; border-radius: 8px; }
+  .utime:disabled { cursor: default; }
+  .utime:not(:disabled):hover { background: #dbe7ff; }
   .utime:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
   .list.unpl { gap: 3px; }
   .list > li.first { border: 2px solid var(--ink); }

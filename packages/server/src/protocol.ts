@@ -9,6 +9,7 @@
  *   { type: 'ping', t0 }                 tidssynk (t0 = klientens ms)
  *   { type: 'clock-config', id, config } operatören väljer klockans anslutning
  *   { type: 'list-ports', id }           operatören vill se serieportarna
+ *   { type: 'sim-impulse', id, channel, stampUs } manuell klocksimulering (klockan "Ingen – manuell simulering")
  *   { type: 'library', id, action }      operatören skapar, öppnar, stänger eller avslutar en tävling
  *
  * Server → klient
@@ -59,6 +60,8 @@ export type ClientMessage =
   | { type: 'ping'; t0: number }
   | { type: 'clock-config'; id: number; config: ClockConfig }
   | { type: 'list-ports'; id: number }
+  /** Manuell klocksimulering: en impuls på kanalen, stämpel i klockans tid (µs sedan 2001, lokal tid). */
+  | { type: 'sim-impulse'; id: number; channel: number; stampUs: number }
   | { type: 'library'; id: number; action: LibraryAction }
   | { type: 'display-config'; id: number; config: DisplayConfig }
   /** Visa en testtext på skylten i 15 s (tom = sluta). */

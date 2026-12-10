@@ -59,7 +59,7 @@ Starta servern (den startar bryggan själv):
 npm run server            # http://localhost:8080
 ```
 
-Välj "Simulerad klocka" under Klocka och skylt för att prova utan TBox.
+Välj "Ingen – manuell simulering" under Klocka och skylt för att prova utan TBox: tangenterna 1–4 i tidtagningen ger impulser på kanal 1–4. Alla tider från klockan loggas per dag i `data/klocklogg/` och kan laddas ner under Klocka och skylt.
 
 Öppna http://localhost:8080/#/start och läs in `exempel/demotävling.csv` (16 åkare),
 eller välj "Använd exempellista" (8 åkare). Tryck sedan "Skapa stegen".

@@ -23,6 +23,8 @@ import type { ClockControl, DisplayControl, StationHub, StationMessage } from '.
 import type { Library } from './library.js';
 import { DisplayFeed } from './display-feed.js';
 import type { BridgeStatus, ClientMessage, Role, ServerMessage } from './protocol.js';
+import type { ClockLog } from './clock-log.js';
+import type { ClockTime } from './events.js';
 
 export interface ServerOptions {
   /** Port, eller en namngiven pipe (IIS på Windows App Service sätter PORT till en pipe). */
@@ -40,6 +42,8 @@ export interface ServerOptions {
   auth?: Auth;
   /** Molnläge: tidtagarstationen (klocka och skylt på tidtagardatorn). */
   station?: StationHub;
+  /** Klockloggen: alla tider från klockan, en fil per dag. */
+  clockLog?: ClockLog;
 }
 
 const MIME: Record<string, string> = {
@@ -90,6 +94,10 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
       res.setHeader('referrer-policy', 'same-origin');
       if (isHttps(req)) res.setHeader('strict-transport-security', 'max-age=31536000');
     }
+    if (url.pathname === '/api/klocklogg' || url.pathname.startsWith('/api/klocklogg/')) {
+      clockLogApi(req, res, url.pathname);
+      return;
+    }
     if (url.pathname.startsWith('/api/') && url.pathname !== '/api/state') {
       await api(req, res, url.pathname);
       return;
@@ -116,6 +124,36 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
     res.end(JSON.stringify(body));
   };
+
+  /** Klockloggen: lista dagarna och ladda ner en dag. Bara tidtagardatorn (lokalt) eller inloggade (molnet). */
+  function clockLogApi(req: IncomingMessage, res: ServerResponse, path: string): void {
+    const ok = auth ? !!auth.fromRequest(req) : isLocal(req);
+    if (!ok) { json(res, 403, { error: auth ? 'Logga in först' : 'Klockloggen kan bara hämtas på tidtagardatorn' }); return; }
+    const log = opt.clockLog;
+    if (!log) { json(res, 404, { error: 'Servern har ingen klocklogg' }); return; }
+    if (path === '/api/klocklogg') { json(res, 200, { days: log.days() }); return; }
+    const day = decodeURIComponent(path.slice('/api/klocklogg/'.length)).replace(/\.csv$/, '');
+    const body = log.read(day);
+    if (!body) { json(res, 404, { error: 'Ingen klocklogg för den dagen' }); return; }
+    res.writeHead(200, {
+      'content-type': 'text/csv; charset=utf-8', 'cache-control': 'no-store',
+      'content-disposition': `attachment; filename="klocklogg-${day}.csv"`,
+    });
+    res.end(body);
+  }
+
+  /** Ta emot en klocktid: in i tävlingen och i klockloggen (även om tävlingen nekar den). */
+  function clockTime(time: ClockTime): { ok: true } | { ok: false; error: string } {
+    // Rådata och övriga fält hör bara till klockloggen, inte tävlingens händelselogg.
+    const { info: _info, raw: _raw, ...t } = time;
+    let outcome: string;
+    let result: { ok: true } | { ok: false; error: string };
+    try { outcome = app.dispatch({ t: 'impulse', time: t }) ? 'ny' : 'inte använd (dubblett eller mellantid utan åkare)'; result = { ok: true }; }
+    catch (err) { outcome = `nekad: ${(err as Error).message}`; result = { ok: false, error: (err as Error).message }; }
+    opt.clockLog?.write(time, outcome);
+    return result;
+  }
+  let simSeq = 0;
 
   /** Inloggning och konton (bara molnläge). */
   async function api(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
@@ -301,9 +339,20 @@ export function startServer(app: App, opt: ServerOptions): { http: Server; close
         }
         case 'time':
           if (c.role !== 'bridge' && c.role !== 'station') { send(c, { type: 'ack', id: m.id, ok: false, error: 'Inte brygga' }); break; }
-          try { app.dispatch({ t: 'impulse', time: m.time }); send(c, { type: 'ack', id: m.id, ok: true }); }
-          catch (err) { send(c, { type: 'ack', id: m.id, ok: false, error: (err as Error).message }); }
+          send(c, { type: 'ack', id: m.id, ...clockTime(m.time) });
           break;
+        case 'sim-impulse': {
+          // Manuell klocksimulering: tangenterna 1–4 i tidtagningen ger en impuls på kanal 1–4.
+          if (!operator(c)) { send(c, { type: 'ack', id: m.id, ok: false, error: 'Endast operatören kan ändra' }); break; }
+          if (opt.bridgeManager?.config?.protocol !== 'manual') { send(c, { type: 'ack', id: m.id, ok: false, error: 'Välj klockan "Ingen – manuell simulering" först' }); break; }
+          if (!Number.isInteger(m.channel) || m.channel < 1 || m.channel > 99 || !Number.isFinite(m.stampUs)) { send(c, { type: 'ack', id: m.id, ok: false, error: 'Felaktig simulerad impuls' }); break; }
+          const time: ClockTime = {
+            stampUs: Math.round(m.stampUs), channel: m.channel, seq: ++simSeq, manual: false, recalled: false,
+            receivedAtMs: Date.now(), source: 'manuell-simulering', info: { simulerad: true },
+          };
+          send(c, { type: 'ack', id: m.id, ...clockTime(time) });
+          break;
+        }
         case 'clock-config': {
           const bm = opt.bridgeManager;
           if (!operator(c) || !bm) { send(c, { type: 'ack', id: m.id, ok: false, error: bm ? 'Endast operatören kan ändra' : 'Servern styr inte bryggan' }); break; }

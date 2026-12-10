@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ClockConfig, ClockProtocol, PortInfo } from '@psl/server';
   import type { Connection } from '../lib/conn.svelte';
+  import ClockLogList from './ClockLogList.svelte';
 
   let { conn }: { conn: Connection } = $props();
 
@@ -32,7 +33,7 @@
   async function save() {
     busy = true; saved = '';
     const cfg: ClockConfig = { protocol, ...(serial && port ? { port } : {}), ...(protocol === 'fds-timer' ? { baud: Number(baud) } : {}) };
-    try { await conn.setClock(cfg); saved = protocol === 'none' ? 'Klockan är bortkopplad.' : 'Sparat. Bryggan startas om med de nya inställningarna.'; }
+    try { await conn.setClock(cfg); saved = protocol === 'none' ? 'Klockan är bortkopplad.' : protocol === 'manual' ? 'Manuell simulering är på. Använd tangenterna 1–4 i tidtagningen.' : 'Sparat. Bryggan startas om med de nya inställningarna.'; }
     catch { /* conn.error */ } finally { busy = false; }
   }
 </script>
@@ -48,10 +49,9 @@
       <label>Anslutning
         <select bind:value={protocol}>
           <option value="none">Ingen klocka</option>
+          <option value="manual">Ingen – manuell simulering (tangent 1–4 i tidtagningen)</option>
           <option value="fds-binary">FDS-Binary via USB eller serieport (rekommenderas)</option>
           <option value="fds-timer">Tag Heuer-läge (FDS-Timer) via USB eller serieport</option>
-          <option value="sim">Simulerad klocka, parallell (för test och utbildning)</option>
-          <option value="sim-alpine">Simulerad klocka, alpint (för test och utbildning)</option>
         </select>
       </label>
       {#if serial}
@@ -71,16 +71,22 @@
     <p class="muted">
       {#if protocol === 'fds-binary'}Ställ TBoxens USB-port på protokollet FDS-Binary. Baudrate spelar ingen roll för USB.
       {:else if protocol === 'fds-timer'}Ställ TBoxens port på FDS-Timer. Över RS232 måste baudraten vara samma som i TBoxen.
-      {:else if protocol === 'sim'}En låtsasklocka i bryggan skickar en startimpuls och två målgångar ungefär var 10:e sekund.
-      {:else if protocol === 'sim-alpine'}En låtsasklocka i bryggan skickar en start på kanal 1 ungefär var 8:e sekund (6–10 s), mellantider på 2 och 3 och mål på 4 efter ungefär 10 s (7–13 s). Var elfte åkare kommer inte i mål: tryck DNF innan nästa går i mål.{/if}
+      {:else if protocol === 'manual'}För test och utbildning. Ingen klocka ansluts. I tidtagningen ger tangenterna 1–4 (eller knapparna i den gröna raden) en impuls på kanal 1–4 med datorns klocka, som om klockan skickat den.
+      {/if}
     </p>
     <div class="row">
       <button class="btn primary" onclick={save} disabled={busy || (serial && !port)}>Spara och anslut</button>
-      <span class="status"><span class="dot" class:ok={conn.bridge?.connected}></span>{conn.bridge?.connected ? conn.bridge.description : conn.bridge?.message ?? 'Inte ansluten'}</span>
+      {#if conn.clock?.protocol === 'manual'}
+        <span class="status"><span class="dot ok"></span>Manuell simulering är på (tangent 1–4 i tidtagningen)</span>
+      {:else}
+        <span class="status"><span class="dot" class:ok={conn.bridge?.connected}></span>{conn.bridge?.connected ? conn.bridge.description : conn.bridge?.message ?? 'Inte ansluten'}</span>
+      {/if}
     </div>
     {#if saved}<p class="ok" role="status">{saved}</p>{/if}
   {/if}
 </section>
+
+<ClockLogList />
 
 <style>
   h2 { font-size: 20px; margin-bottom: 6px; }
