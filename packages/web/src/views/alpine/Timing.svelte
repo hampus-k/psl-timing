@@ -10,6 +10,7 @@
   import logo from '../../assets/sslk-rund.png';
   import SimBar from '../../components/SimBar.svelte';
   import DisplayControl from '../../components/DisplayControl.svelte';
+  import MiniDisplay from '../../components/MiniDisplay.svelte';
 
   // Åkaren glider mellan kolumnerna (startkö → i banan → mål). Utan motpart tonar den in/ut.
   const [slideOut, slideIn] = crossfade({
@@ -146,7 +147,7 @@
       {#if !a.forerunnerMode}<button class="btn foreon" onclick={() => send({ a: 'forerunnerMode', on: true })}>Slå på föråk</button>{/if}
       {#if canRun2}<button class="btn go" onclick={startRun2}>Starta åk 2</button>{/if}
       {#if a.setup.runs === 2 && run === 1 && !canRun2}<span class="muted small">Åk 2 kan startas när startkön och banan är tomma.</span>{/if}
-      {#if conn.displayConfig?.enabled}<span class="skylt"><a href="#/skylt">Skylt</a><DisplayControl {conn} compact preview={false} /></span>{/if}
+      {#if conn.displayConfig?.enabled}<span class="skylt"><DisplayControl {conn} compact preview={false} /><MiniDisplay {conn} /></span>{/if}
     </div>
     <SimBar {conn} labels={simLabels} />
     {#if conn.error}<p class="note" role="alert">{conn.error}</p>{/if}

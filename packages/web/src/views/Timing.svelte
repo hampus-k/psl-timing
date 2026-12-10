@@ -10,6 +10,7 @@
   import { carryOver, carryText, emptyLane, outcome, run2Total, winLabel } from '../lib/outcome';
   import Readout from '../components/Readout.svelte';
   import DisplayControl from '../components/DisplayControl.svelte';
+  import MiniDisplay from '../components/MiniDisplay.svelte';
   import SimBar from '../components/SimBar.svelte';
 
   let { conn }: { conn: Connection } = $props();
@@ -291,7 +292,7 @@
       {/each}
     </div>
     {#if conn.displayConfig?.enabled}
-      <div class="card small"><h2>Skylten</h2><DisplayControl {conn} /></div>
+      <div class="card small"><h2>Skylten</h2><DisplayControl {conn} preview={false} /><MiniDisplay {conn} /></div>
     {/if}
     <div class="card small">
       <h2>Klockan</h2>
