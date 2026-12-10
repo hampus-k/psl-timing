@@ -49,9 +49,9 @@
     if (!a) return [];
     const ch = a.channels;
     return [
-      { ok: !!a.setup.classes.length, title: 'Tävlingen', detail: `${DISCIPLINE_NAME[a.setup.discipline]}, ${plural(a.setup.runs, 'åk', 'åk')} · kanal start ${ch.start} · mål ${ch.finish}`, href: '#/start', link: 'Förbered' },
-      { ok: racers.length > 0, title: racers.length ? `${plural(racers.length, 'anmäld', 'anmälda')} i ${plural(classesUsed, 'klass', 'klasser')}` : 'Inga anmälda än', detail: racers.length ? (struck ? `${struck} strukna` : 'Inga strukna') : 'Läs in anmälningsfilen eller lägg till åkare', href: '#/start', link: 'Förbered' },
-      { ok: drawn, title: 'Startnummer och lottning', detail: drawn ? (a.setup.bibSeries ? `Nr ${a.setup.bibSeries}` : 'Alla har startnummer') : 'Inte lottad', href: '#/start', link: 'Förbered' },
+      { ok: !!a.setup.name.trim(), title: 'Tävlingen', detail: `${DISCIPLINE_NAME[a.setup.discipline]}, ${plural(a.setup.runs, 'åk', 'åk')} · kanal start ${ch.start} · mål ${ch.finish}`, href: '#/start', link: 'Tävling' },
+      { ok: racers.length > 0, title: racers.length ? `${plural(racers.length, 'anmäld', 'anmälda')} i ${plural(classesUsed, 'klass', 'klasser')}` : 'Inga anmälda än', detail: racers.length ? (struck ? `${struck} strukna` : 'Inga strukna') : 'Läs in anmälningsfilen eller lägg till åkare', href: '#/anmalda', link: 'Anmälda' },
+      { ok: drawn, title: 'Startnummer och lottning', detail: drawn ? (a.setup.bibSeries ? `Nr ${a.setup.bibSeries}` : 'Alla har startnummer') : 'Inte lottad', href: '#/lottning', link: 'Lottning' },
     ];
   });
   const alpineDuring = $derived.by((): Item[] => {
@@ -67,8 +67,8 @@
 
   const alpineNext = $derived.by((): Next | null => {
     if (!a) return null;
-    if (!racers.length) return { title: 'Läs in anmälningar', detail: 'Läs in anmälningsfilen från SSF TA eller lägg till åkare för hand.', label: 'Till Förbered', href: '#/start' };
-    if (!drawn) return { title: 'Lotta startnummer', detail: `${plural(racers.length, 'åkare', 'åkare')} saknar startordning.`, label: 'Till Förbered', href: '#/start' };
+    if (!racers.length) return { title: 'Läs in anmälningar', detail: 'Läs in anmälningsfilen från SSF TA eller lägg till åkare för hand.', label: 'Till Anmälda', href: '#/anmalda' };
+    if (!drawn) return { title: 'Lotta startnummer', detail: `${plural(racers.length, 'åkare', 'åkare')} saknar startordning.`, label: 'Till Startnummer och lottning', href: '#/lottning' };
     if (a.run === 0) return { title: 'Starta åk 1', detail: `${plural(racers.length, 'åkare', 'åkare')} i startkön. Tidtagningen öppnas.`, label: '▶ Starta åk 1', act: async () => { await conn.send({ t: 'alpineRun', run: 1 }); location.hash = '#/'; } };
     if (canRun2) return { title: 'Starta åk 2', detail: 'Åk 1 är klart. Startordningen för åk 2 räknas fram.', label: '▶ Starta åk 2', act: async () => { await conn.send({ t: 'alpineRun', run: 2 }); location.hash = '#/'; } };
     if (phase === 'kor') return { title: `Åk ${a.run} pågår`, detail: `${runDone(a.run)} av ${runTotal(a.run)} klara.`, label: 'Till tidtagningen', href: '#/' };
@@ -81,7 +81,7 @@
     if (!s || a) return [];
     const n = s.classes.reduce((sum, c) => sum + Object.keys(c.bracket?.racers ?? {}).length, 0);
     return [
-      { ok: s.schedule.length > 0, title: s.schedule.length ? `${plural(s.classes.length, 'klass', 'klasser')}, ${plural(s.schedule.length, 'heat', 'heat')}` : 'Inga stegar än', detail: s.schedule.length ? `${plural(n, 'åkare', 'åkare')} i stegarna` : 'Läs in anmälningar, ranka och skapa stegar', href: '#/start', link: 'Startlista' },
+      { ok: s.schedule.length > 0, title: s.schedule.length ? `${plural(s.classes.length, 'klass', 'klasser')}, ${plural(s.schedule.length, 'heat', 'heat')}` : 'Inga stegar än', detail: s.schedule.length ? `${plural(n, 'åkare', 'åkare')} i stegarna` : 'Läs in anmälningar, ranka och skapa stegar', href: s.schedule.length ? '#/klassordning' : '#/anmalda', link: s.schedule.length ? 'Stegar' : 'Anmälda' },
       { ok: 'info', title: 'Tidsschema', detail: 'Hålltider för heaten', href: '#/schema', link: 'Tidsschema' },
     ];
   });
@@ -95,7 +95,7 @@
   });
   const pslNext = $derived.by((): Next | null => {
     if (!s || a) return null;
-    if (!s.schedule.length) return { title: 'Gör startlista och stegar', detail: 'Läs in anmälningar, ranka och skapa stegarna.', label: 'Till Startlista', href: '#/start' };
+    if (!s.schedule.length) return { title: 'Gör startlista och stegar', detail: 'Läs in anmälningar, ranka och skapa stegarna.', label: 'Till Anmälda', href: '#/anmalda' };
     if (!s.started) return { title: 'Starta tävlingen', detail: `${plural(s.schedule.length, 'heat', 'heat')} i körschemat. Första heatet väntar i tidtagningen.`, label: '▶ Till tidtagningen', href: '#/' };
     if (s.current) return { title: 'Tävlingen pågår', detail: `${s.current.className} · ${s.current.heatLabel}`, label: 'Till tidtagningen', href: '#/' };
     return { title: 'Tävlingen är klar', detail: 'Skriv ut resultat och stegar, och stäng tävlingen.', label: 'Till resultatet', href: '#/live' };

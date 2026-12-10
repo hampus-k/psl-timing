@@ -17,13 +17,19 @@
   import AlpineJury from './views/alpine/Jury.svelte';
   import Overview from './views/Overview.svelte';
   import { openInfo } from './lib/meta';
-  import { PHASES, PHASE_NAME, phaseOf, type Phase } from './lib/phase';
+  import { PHASES, PHASE_NAME, phaseOf, prepStatus, type Phase } from './lib/phase';
+  import { nav } from './lib/nav.svelte';
 
   const routes = {
     tavlingar: { title: 'Tävlingar', view: Competitions, operator: true },
     oversikt: { title: 'Översikt', view: Overview, operator: true },
     '': { title: 'Tidtagning', view: Timing, operator: true },
-    start: { title: 'Startlista', view: Setup, operator: true },
+    start: { title: 'Tävling', view: Setup, operator: true },
+    anmalda: { title: 'Anmälda', view: Setup, operator: true },
+    ranking: { title: 'Ranking och nummerlappar', view: Setup, operator: true },
+    klassordning: { title: 'Klassordning och stegar', view: Setup, operator: true },
+    klasser: { title: 'Klasser', view: AlpinePrepare, operator: true },
+    lottning: { title: 'Startnummer och lottning', view: AlpinePrepare, operator: true },
     diskning: { title: 'Diskning', view: AlpineJury, operator: true },
     utrustning: { title: 'Klocka', view: Equipment, operator: true },
     skylt: { title: 'Skylt', view: DisplayPage, operator: true },
@@ -42,6 +48,7 @@
   };
   let route = $state<Route>(read());
   addEventListener('hashchange', () => (route = read()));
+  $effect(() => { nav.route = route; });
 
   // Alla ber om att få vara operatör; servern ger det bara till den egna datorn
   // (lokalt läge) eller till inloggade tidtagare (molnläge).
@@ -66,7 +73,8 @@
   const alpine = $derived(conn.state?.form === 'alpine');
   const ALPINE: Partial<Record<Route, { title: string; view: typeof Timing }>> = {
     '': { title: 'Tidtagning', view: AlpineTimingView },
-    start: { title: 'Tävling och åkare', view: AlpinePrepare },
+    start: { title: 'Tävling', view: AlpinePrepare },
+    anmalda: { title: 'Anmälda', view: AlpinePrepare },
     speaker: { title: 'Speaker', view: AlpineSpeaker },
     live: { title: 'Resultat', view: AlpineResults },
   };
@@ -77,11 +85,11 @@
 
   // ── Faser (Hampus 2026-12-10): Förbered → Kör → Efter, och utrustning under kugghjulet. ──
   const PAGES: Record<'alpine' | 'psl', Record<Phase, Route[]>> = {
-    alpine: { forbered: ['oversikt', 'start'], kor: ['oversikt', '', 'diskning', 'speaker', 'live'], efter: ['oversikt', 'live', 'diskning', 'speaker'] },
-    psl: { forbered: ['oversikt', 'start', 'schema'], kor: ['oversikt', '', 'speaker', 'schema', 'live'], efter: ['oversikt', 'live', 'schema'] },
+    alpine: { forbered: ['oversikt', 'start', 'anmalda', 'klasser', 'lottning'], kor: ['oversikt', '', 'diskning', 'speaker', 'live'], efter: ['oversikt', 'live', 'diskning', 'speaker'] },
+    psl: { forbered: ['oversikt', 'start', 'anmalda', 'ranking', 'klassordning', 'schema'], kor: ['oversikt', '', 'speaker', 'schema', 'live'], efter: ['oversikt', 'live', 'schema'] },
   };
   /** Sidan man kommer till när man klickar på fasen. */
-  const MAIN: Record<Phase, Route> = { forbered: 'start', kor: '', efter: 'live' };
+  const MAIN: Record<Phase, Route> = { forbered: 'oversikt', kor: '', efter: 'live' };
   const GEAR: Route[] = ['tavlingar', 'utrustning', 'skylt'];
   const pages = $derived(PAGES[alpine ? 'alpine' : 'psl']);
   const current = $derived(phaseOf(conn.state));
@@ -99,6 +107,10 @@
   const subtabs = $derived(shownPhase === 'gear' ? GEAR : pages[shownPhase]);
   const subTitle = (k: Route) => (k === 'utrustning' ? 'Klocka' : titleOf(k));
   const phaseDone = (p: Phase) => PHASES.indexOf(p) < PHASES.indexOf(current);
+  /** Förbereds flikar hålls kvar i bakgrunden, så att inlästa filer och osparade ändringar finns kvar mellan flikarna. */
+  const PREP: Record<'alpine' | 'psl', Route[]> = { alpine: ['start', 'anmalda', 'klasser', 'lottning'], psl: ['start', 'anmalda', 'ranking', 'klassordning'] };
+  const onPrep = $derived(PREP[alpine ? 'alpine' : 'psl'].includes(route));
+  const status = $derived(prepStatus(conn.state));
   function gotoPhase(p: Phase) { lastPhase = p; location.hash = `#/${MAIN[p]}`; }
   const bridgeOk = $derived(conn.bridge?.connected ?? false);
 </script>
@@ -148,7 +160,8 @@
 {#if !external && (hasComp || shownPhase === 'gear')}
   <nav class="sub" aria-label={shownPhase === 'gear' ? 'Utrustning' : PHASE_NAME[shownPhase]}>
     {#each subtabs as k (k)}
-      <a href={`#/${k}`} aria-current={route === k ? 'page' : undefined}>{subTitle(k)}</a>
+      {@const st = shownPhase === 'forbered' ? status[k] : undefined}
+      <a href={`#/${k}`} aria-current={route === k ? 'page' : undefined}>{#if st}<span class="st" class:ok={st.ok} aria-label={st.ok ? 'klar' : 'inte klar'}>{st.ok ? '✓' : '!'}</span>{/if}{subTitle(k)}{#if st?.count}<span class="cnt">{st.count}</span>{/if}</a>
     {/each}
   </nav>
 {/if}
@@ -164,7 +177,14 @@
 <svelte:head><title>{r.title} · AlpinTiming</title></svelte:head>
 
 <!-- Vyer som ändrar visas först när servern sagt vem man är. -->
-{#if PUBLIC.includes(route) || (conn.cloud !== null && !external)}<r.view {conn} />{/if}
+{#if PUBLIC.includes(route) || (conn.cloud !== null && !external)}
+  {#if !external && hasComp && !conn.state?.readonly}
+    {#key conn.state?.competitionId}
+      <div class="prep" hidden={!onPrep}>{#if alpine}<AlpinePrepare {conn} />{:else}<Setup {conn} />{/if}</div>
+    {/key}
+  {/if}
+  {#if !onPrep || external || !hasComp || conn.state?.readonly}<r.view {conn} />{/if}
+{/if}
 
 <style>
   header { background: var(--ink); color: #fff; padding: 10px 24px; display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: center; justify-content: space-between; }
@@ -192,6 +212,10 @@
   nav.sub a { padding: 12px 14px; font-weight: 600; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; border-radius: 0; }
   nav.sub a[aria-current='page'] { color: var(--ink); border-bottom-color: var(--ink); background: none; }
   nav.sub a:hover { color: var(--ink); }
+  nav.sub a { display: inline-flex; align-items: center; gap: 7px; }
+  .st { width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 11px; font-weight: 700; border: 2px solid var(--warn); color: var(--amber); background: var(--warn-bg); }
+  .st.ok { border: 0; background: #dcfce7; color: var(--green); }
+  .cnt { font-weight: 400; color: var(--muted); font-size: 14px; }
   @media print { nav.sub, .gear, .phases { display: none; } }
   .status { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #d5dbe5; }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; display: inline-block; }

@@ -31,6 +31,8 @@ bygger zip-filen och lägger den under Releases.
 
 Menyn följer tävlingens faser: **Förbered → Kör → Efter**, med en **Översikt** i varje fas
 (checklista och knapp för nästa steg). Klocka, Skylt och Tävlingar ligger under kugghjulet.
+Förbered har flikar i arbetsordning (0.25.0): alpint Tävling, Anmälda, Klasser, Startnummer och lottning;
+PSL Tävling, Anmälda, Ranking och nummerlappar, Klassordning och stegar. Flikarna visar bock när de är klara.
 Andra datorer (bara läsning) ser som förut Speaker, Resultat och Tidsschema.
 
 ## Alpin tävling (från 0.13.0)

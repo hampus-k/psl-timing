@@ -25,3 +25,21 @@ export function phaseOf(s: Snapshot | null | undefined): Phase {
   if (!s.schedule.length) return 'forbered';
   return s.classes.length > 0 && s.classes.every(c => c.done) ? 'efter' : 'kor';
 }
+
+export type TabStatus = { ok: boolean; count?: number };
+/** Bock eller utropstecken (och antal) på Förbereds flikar, från det som är sparat på servern. */
+export function prepStatus(s: Snapshot | null | undefined): Record<string, TabStatus> {
+  if (!s) return {};
+  const a = s.alpine;
+  if (a) {
+    const racers = a.setup.racers.filter(r => !r.struck);
+    return {
+      start: { ok: !!a.setup.name.trim() },
+      anmalda: { ok: racers.length > 0, count: racers.length },
+      klasser: { ok: a.setup.classes.length > 0, count: a.setup.classes.length },
+      lottning: { ok: racers.length > 0 && racers.every(r => r.bib > 0) },
+    };
+  }
+  if (!s.schedule.length) return {};
+  return { start: { ok: true }, anmalda: { ok: true }, ranking: { ok: true }, klassordning: { ok: true, count: s.classes.length } };
+}

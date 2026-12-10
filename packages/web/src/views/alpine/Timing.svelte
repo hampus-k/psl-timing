@@ -138,7 +138,7 @@
     <section class="card">
       <h1>Tidtagning</h1>
       <SimBar {conn} labels={simLabels} />
-      <p>Åk 1 har inte startat. Läs in anmälningar, lotta och starta åk 1 under <a href="#/start">Förbered</a>.</p>
+      <p>Åk 1 har inte startat. Läs in anmälningar, lotta och starta åk 1 under Förbered (<a href="#/oversikt">Översikt</a>).</p>
       {#if a.unpaired.length}<p class="muted">{a.unpaired.length} klocktider har kommit in före start och ligger bland de oparade.</p>{/if}
     </section>
   {:else}

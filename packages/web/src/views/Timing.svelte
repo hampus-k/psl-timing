@@ -129,7 +129,7 @@
 {#if !s}
   <p class="pad">Ansluter till servern…</p>
 {:else if !hasComp}
-  <p class="pad">Ingen startlista inläst. <a href="#/start">Läs in startlistan</a>.</p>
+  <p class="pad">Ingen startlista inläst. <a href="#/anmalda">Läs in anmälningarna</a>.</p>
 {:else}
 {#if conn.simulating}<div class="simwrap"><SimBar {conn} labels={simLabels} /></div>{/if}
 <main>
