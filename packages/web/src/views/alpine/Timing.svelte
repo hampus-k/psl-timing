@@ -61,6 +61,8 @@
   $effect(() => { void sel; dsqText = ''; manualText = ''; swapWith = ''; });
   const selRide = $derived(sel && a ? rideOf(a, sel.run, sel.id) : undefined);
 
+  /** Åkare i mål tillbaka till banan eller till start (Hampus 2026-12-10). Tiderna blir oparade. */
+  async function backFromFinish(id: string, a: 'toCourse' | 'back') { if (await send({ a, racerId: id })) sel = null; }
   async function dsq() { if (sel && await send({ a: 'dsq', racerId: sel.id, run: sel.run, reason: dsqText })) sel = null; }
   async function manual() {
     const us = parseTypedRunTime(manualText);
@@ -244,7 +246,7 @@
       <section class="col">
         <div class="chead"><h2>Mål</h2>{@render lockBtn('finish')}</div>
         {#if a.locked.finish}<div class="lockednote">Målet är spärrat. Målimpulser blir oparade och ingen går i mål.</div>{/if}
-        <p class="muted small">Senast klar överst.</p>
+        <p class="muted small">Senast klar överst. Klicka på en åkare för att flytta tillbaka till banan eller start.</p>
         <ol class="list">
           {#each doneList as d, i (d.run + d.racerId)}
             {@const r = rideOf(a, d.run, d.racerId)}
@@ -257,6 +259,12 @@
                   {#if r?.manualUs !== undefined}<span class="muted small"> hand</span>{/if}
                 </span>
               </button>
+              {#if sel?.id === d.racerId && sel.run === d.run && d.run === run}
+                <div class="btns">
+                  {#if r?.startUs !== undefined && r.status !== 'DNS'}<button class="btn small" onclick={() => backFromFinish(d.racerId, 'toCourse')}>Tillbaka till banan</button>{/if}
+                  <button class="btn small" onclick={() => backFromFinish(d.racerId, 'back')}>Tillbaka till start</button>
+                </div>
+              {/if}
             </li>
           {:else}
             <li class="muted">Ingen i mål ännu.</li>

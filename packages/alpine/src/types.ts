@@ -129,8 +129,13 @@ export type AlpineAction =
   | { a: 'dsq'; racerId: RacerId; run?: RunNo; reason: string }
   /** Ångra DNS, DNF eller DSQ. */
   | { a: 'clear'; racerId: RacerId; run?: RunNo }
-  /** Fel åkare iväg eller grinden öppnad av misstag: tillbaka överst i startkön. */
+  /**
+   * Fel åkare iväg eller grinden öppnad av misstag: tillbaka överst i startkön.
+   * Går från banan och från mål i aktuellt åk; åkarens klocktider blir oparade.
+   */
   | { a: 'back'; racerId: RacerId }
+  /** Åkare i mål (aktuellt åk) tillbaka till banan; måltiden blir oparad. */
+  | { a: 'toCourse'; racerId: RacerId }
   /** Koppla en oparad tid till en åkare. */
   | { a: 'assign'; impulseId: string; racerId: RacerId; pos: Position }
   /** Släng en oparad tid (t.ex. funktionär över mållinjen). */

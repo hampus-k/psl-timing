@@ -171,6 +171,28 @@ describe('köer', () => {
     expect(race.queue[0]).toBe('b');
   });
 
+  it('åkare i mål kan flyttas tillbaka till banan eller till start; tiderna blir oparade', () => {
+    const race = new AlpineRace(setup());
+    race.startRun(1);
+    imp(race, 1, 100);
+    imp(race, 4, 140);
+    expect(race.done.map(d => d.racerId)).toEqual(['a']);
+    race.act({ a: 'toCourse', racerId: 'a' });
+    expect(race.course).toEqual(['a']);
+    expect(race.done).toEqual([]);
+    expect(race.unpaired.map(u => u.channel)).toEqual([4]);
+    // Nästa målimpuls går till åkaren igen.
+    imp(race, 4, 150);
+    expect(race.ride(1, 'a')!.finishUs).toBe(150 * S);
+    race.act({ a: 'back', racerId: 'a' });
+    expect(race.queue[0]).toBe('a');
+    expect(race.done).toEqual([]);
+    expect(race.unpaired.map(u => u.channel).sort()).toEqual([1, 4, 4]);
+    const r = race.ride(1, 'a')!;
+    expect(r.status).toBeNull();
+    expect(() => race.act({ a: 'toCourse', racerId: 'a' })).toThrow(/inte i mål/);
+  });
+
   it('tillbaka till start lägger tiderna bland de oparade', () => {
     const race = new AlpineRace(setup());
     race.startRun(1);

@@ -340,12 +340,28 @@ export class AlpineRace {
         throw new Error('Åket har ingen DNS, DNF eller DSQ.');
       }
       case 'back': {
+        // Från banan, eller från mål i aktuellt åk (Hampus 2026-12-10). Tiderna blir oparade.
         const r = cur(x.racerId);
-        if (!r || r.place !== 'course') throw new Error('Åkaren är inte i banan.');
+        if (!r || r.place === 'start') throw new Error('Åkaren har inte startat.');
         this.stripTimes(r, true);
-        r.place = 'start';
+        delete r.dsqReason;
+        r.place = 'start'; r.status = null;
         this.course = this.course.filter(id => id !== r.racerId);
+        this.done = this.done.filter(d => !(d.run === r.run && d.racerId === r.racerId));
         this.queue.unshift(r.racerId);
+        return;
+      }
+      case 'toCourse': {
+        // Fel åkare fick måltiden: åkaren tillbaka i banan, måltiden blir oparad (Hampus 2026-12-10).
+        const r = cur(x.racerId);
+        if (!r || r.place !== 'done') throw new Error('Åkaren är inte i mål.');
+        if (r.status === 'DNS' || r.startUs === undefined) throw new Error('Åkaren har ingen starttid. Använd Tillbaka till start.');
+        this.release(r.finishId);
+        delete r.finishUs; delete r.finishId; delete r.manualUs;
+        r.place = 'course'; r.status = null;
+        this.done = this.done.filter(d => !(d.run === r.run && d.racerId === r.racerId));
+        this.course.push(r.racerId);
+        this.sortCourse();
         return;
       }
       case 'assign': return this.assign(x.impulseId, x.racerId, x.pos);
