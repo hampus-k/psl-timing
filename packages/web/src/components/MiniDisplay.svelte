@@ -8,10 +8,10 @@
   const modeName: Record<string, string> = { tavling: 'Tävling', resultat: 'Resultat', klocka: 'Klocka', text: 'Egen text', slackt: 'Släckt' };
 </script>
 
-{#if conn.displayConfig?.enabled && prefs.displayInTiming}
+{#if prefs.displayInTiming}
   <div class="mini">
     <div class="head">
-      <a href="#/skylt" title="Skylt">Skylten · {conn.display?.motionUntilMs ? 'Motionering' : modeName[conn.displayMode?.mode ?? ''] ?? ''}</a>
+      <a href="#/skylt" title="Skylt">Skylten · {conn.display?.motionUntilMs ? 'Motionering' : modeName[conn.displayMode?.mode ?? ''] ?? ''}{conn.displayConfig?.enabled ? '' : ' · ingen skylt ansluten'}</a>
       <button class="x" title="Dölj skylten i tidtagningen (slå på igen under Skylt)" aria-label="Dölj skylten i tidtagningen" onclick={() => prefs.setDisplayInTiming(false)}>✕</button>
     </div>
     <DisplayPreview {conn} small />

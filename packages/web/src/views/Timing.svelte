@@ -11,6 +11,7 @@
   import Readout from '../components/Readout.svelte';
   import DisplayControl from '../components/DisplayControl.svelte';
   import MiniDisplay from '../components/MiniDisplay.svelte';
+  import { prefs } from '../lib/prefs.svelte';
   import SimBar from '../components/SimBar.svelte';
 
   let { conn }: { conn: Connection } = $props();
@@ -291,7 +292,7 @@
         <div class="muted small">Inga oparade tider.</div>
       {/each}
     </div>
-    {#if conn.displayConfig?.enabled}
+    {#if conn.displayConfig?.enabled || prefs.displayInTiming}
       <div class="card small"><h2>Skylten</h2><DisplayControl {conn} preview={false} /><MiniDisplay {conn} /></div>
     {/if}
     <div class="card small">
