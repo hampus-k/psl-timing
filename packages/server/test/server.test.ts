@@ -64,6 +64,15 @@ describe('Competition', () => {
     expect(s.unpaired).toHaveLength(1);
   });
 
+  it('sparar högst 20 oparade tider; de äldsta släpps', () => {
+    const c = new Competition();
+    c.apply(setup);
+    for (let i = 0; i < 25; i++) c.apply(time(9, T0 + i * 1_000_000));
+    const u = c.snapshot().unpaired;
+    expect(u).toHaveLength(20);
+    expect(Math.min(...u.map(x => x.stampUs))).toBe(T0 + 5_000_000);
+  });
+
   it('raderar en oparad tid eller alla, och raderade kommer inte tillbaka', () => {
     const c = new Competition();
     c.apply(setup); c.apply({ t: 'arm' });

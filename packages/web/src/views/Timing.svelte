@@ -275,7 +275,7 @@
       <div class="row"><h2>Oparade tider{s.unpaired.length ? ` (${s.unpaired.length})` : ''}</h2>
         {#if s.unpaired.length > 1}<button class="btn small" onclick={() => discard()}>Rensa alla</button>{/if}</div>
       <p class="muted small">Impulser som inte hör till något åk. Tilldela en till en bana för att rätta en måltid.
-        {#if s.unpaired.length > MAX_UNPAIRED}Visar de {MAX_UNPAIRED} senaste; alla tider finns i klockloggen.{/if}</p>
+        Högst {MAX_UNPAIRED} sparas, de äldsta släpps. Alla tider finns i klockloggen.</p>
       {#each unpairedShown as u (u.id)}
         <div class="unp">
           <div class="row"><strong class="tabular">{timeOfDay(u.stampUs)}</strong>

@@ -16,6 +16,12 @@ import { type Bracket, type Heat, type Lane, type LaneResult, type RankingRow, t
 import type { ChannelMap, ClassSetup, ClockTime, CompetitionEvent, RankingPrintData } from './events.js';
 
 /** Identitet för en impuls: unik per klocka och löpnummer. */
+/**
+ * Högst så många oparade tider sparas i PSL (Hampus 2026-12-10); de äldsta släpps.
+ * Alla tider finns kvar i klockloggen.
+ */
+export const MAX_UNPAIRED = 20;
+
 export const impulseKey = (source: string, seq: number, stampUs: number) => `${source}#${seq}@${stampUs}`;
 
 /** Ett åk i schemat. */
@@ -132,6 +138,11 @@ export class PslEngine {
   private recentList: Finished[] = [];
 
   apply(e: PslEvent, ctx: EventCtx): void {
+    this.applyEvent(e, ctx);
+    this.timer.trimUnpaired(MAX_UNPAIRED);
+  }
+
+  private applyEvent(e: PslEvent, ctx: EventCtx): void {
     switch (e.t) {
       case 'setup': this.setup(e, ctx); break;
       case 'channels':
@@ -306,6 +317,7 @@ export class PslEngine {
     const lane: Lane | null = t.channel === this.channels.red ? 'red' : t.channel === this.channels.blue ? 'blue' : null;
     const imp: Impulse = { lane: lane ?? 'red', stampUs: t.stampUs, seq: t.seq, manual: t.manual, receivedAtMs: t.receivedAtMs, id: key, channel: t.channel };
     if (lane) this.timer.onImpulse(imp); else this.timer.addUnpaired(imp);
+    this.timer.trimUnpaired(MAX_UNPAIRED);
   }
 
   private confirm(juryWinner: Lane | undefined, ctx: EventCtx): void {
