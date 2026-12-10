@@ -68,6 +68,12 @@ export class StationHub {
   private waiting = new Map<number, { resolve: (r: Reply) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
   private listeners = new Set<() => void>();
   private clockCfg: ClockConfig | null = null;
+  /**
+   * Manuell simulering utan tidtagarstation (Hampus 2026-12-10: gick inte att
+   * välja på webben). Impulserna kommer från webbläsaren, så ingen station behövs.
+   * En station som ansluter tar över med sin egen klocka.
+   */
+  private cloudSim = false;
   private displayCfg: DisplayConfig | null = null;
   private displayMode: DisplayMode = sanitizeMode(null);
   private readonly modePath: string | null;
@@ -93,6 +99,7 @@ export class StationHub {
       this.ws.close(4000, 'Ersatt av en annan tidtagarstation');
     }
     this.ws = ws;
+    this.cloudSim = false;
     this.status = { connected: true, sinceMs: Date.now() };
     this.changed();
   }
@@ -154,8 +161,11 @@ export class StationHub {
   private makeControls(): void {
     const hub = this;
     this.clock = {
-      get config() { return hub.clockCfg; },
-      apply: async c => { await hub.rpc({ op: 'clock-config', config: c }); },
+      get config() { return hub.ws ? hub.clockCfg : hub.cloudSim ? { protocol: 'manual' as const } : null; },
+      apply: async c => {
+        if (!hub.ws && (c.protocol === 'manual' || c.protocol === 'none')) { hub.cloudSim = c.protocol === 'manual'; hub.changed(); return; }
+        await hub.rpc({ op: 'clock-config', config: c });
+      },
       listPorts: async () => (await hub.rpc({ op: 'list-ports' })).ports ?? [],
     };
     this.display = {

@@ -123,6 +123,20 @@ describe('köer', () => {
     expect(race.view().locked).toEqual({ start: false, finish: true });
   });
 
+  it('spärren visar sedan när och hur många impulser som blivit oparade', () => {
+    const race = new AlpineRace(setup());
+    race.startRun(1);
+    race.act({ a: 'lock', gate: 'start', on: true, atMs: 1234 });
+    imp(race, 1, 100);
+    imp(race, 1, 101);
+    imp(race, 4, 102); // mål är öppet: räknas inte
+    expect(race.view().locks).toEqual({ start: { atMs: 1234, blocked: 2 }, finish: null });
+    race.act({ a: 'lock', gate: 'start', on: true, atMs: 9999 }); // redan spärrad: ingen ändring
+    expect(race.view().locks.start).toEqual({ atMs: 1234, blocked: 2 });
+    race.act({ a: 'lock', gate: 'start', on: false });
+    expect(race.view().locks.start).toBeNull();
+  });
+
   it('föråkare A, B … får start och mål men räknas inte i resultatet', () => {
     const race = new AlpineRace(setup());
     race.startRun(1);

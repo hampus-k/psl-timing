@@ -141,6 +141,9 @@
     </nav>
   {/if}
   <div class="status">
+    {#if !external && conn.state?.alpine && (conn.state.alpine.locked.start || conn.state.alpine.locked.finish)}
+      <a class="lockpill" href="#/" title="Spärrar i tidtagningen">⛔ {[conn.state.alpine.locked.start ? 'START SPÄRRAD' : '', conn.state.alpine.locked.finish ? 'MÅL SPÄRRAT' : ''].filter(Boolean).join(' · ')}</a>
+    {/if}
     <span class="dot" class:ok={conn.online}></span>{conn.online ? 'Server' : 'Ingen server'}
     {#if conn.role === 'operator'}
       {#if conn.simulating}
@@ -217,6 +220,7 @@
   .st.ok { border: 0; background: #dcfce7; color: var(--green); }
   .cnt { font-weight: 400; color: var(--muted); font-size: 14px; }
   @media print { nav.sub, .gear, .phases { display: none; } }
+  .lockpill { font-weight: 700; font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--red); color: #fff; letter-spacing: .03em; text-decoration: none; white-space: nowrap; }
   .status { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #d5dbe5; }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; display: inline-block; }
   .dot.ok { background: #34d399; }

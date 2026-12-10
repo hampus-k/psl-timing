@@ -170,6 +170,25 @@ describe('Molnläge', () => {
     await c.close();
   });
 
+  it('manuell simulering går utan tidtagarstation (Hampus 2026-12-10)', async () => {
+    const c = await cloud();
+    const { cookie } = await login(c.base, 'admin', 'hemligt-123');
+    const op = await open(c.port, 'operator', cookie);
+    expect(await op.cmd({ type: 'library', action: { op: 'create', name: 'Moln' } })).toMatchObject({ ok: true });
+    expect(await op.cmd({ type: 'cmd', event: setup })).toMatchObject({ ok: true });
+    // Utan station och utan simulering: ingen klocka, impulser nekas.
+    expect(await op.cmd({ type: 'sim-impulse', channel: 1, stampUs: 1e9 })).toMatchObject({ ok: false });
+    // Riktig klocka kräver stationen.
+    expect(await op.cmd({ type: 'clock-config', config: { protocol: 'fds-binary', port: 'COM3' } })).toMatchObject({ ok: false });
+    expect(await op.cmd({ type: 'clock-config', config: { protocol: 'manual' } })).toMatchObject({ ok: true });
+    await until(() => op.inbox.some(m => m.type === 'clock-config' && m.config?.protocol === 'manual'));
+    expect(await op.cmd({ type: 'sim-impulse', channel: 1, stampUs: 1e9 })).toMatchObject({ ok: true });
+    expect(await op.cmd({ type: 'clock-config', config: { protocol: 'none' } })).toMatchObject({ ok: true });
+    expect(await op.cmd({ type: 'sim-impulse', channel: 1, stampUs: 2e9 })).toMatchObject({ ok: false });
+    op.ws.close();
+    await c.close();
+  });
+
   it('tidtagarstationen skickar tider med nyckel, buffrar på disk och svarar på inställningar', async () => {
     const port = await freePort();
     const stDir = tmp();
