@@ -75,6 +75,8 @@ describe('Skylten i alpint', () => {
     expect(displayName(r, 'efternamn')).toBe('EK');
     expect(displayName(r, 'efternamn-f')).toBe('EK B');
     expect(displayName(r, 'f-efternamn')).toBe('B EK');
+    expect(displayName(r, 'fornamn-e')).toBe('Bo E');
+    expect(displayName({ firstName: 'ellie', lastName: 'nilsson' }, 'fornamn-e')).toBe('Ellie N');
     const m = sanitizeMode({ mode: 'hopp' as never, layout: { pageS: 999, alpineRows: ['x', 'mal'] } as never });
     expect(m.mode).toBe('tavling');
     expect(m.layout.pageS).toBe(30);

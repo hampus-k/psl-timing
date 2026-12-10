@@ -36,6 +36,7 @@
           <option value="efternamn">EFTERNAMN</option>
           <option value="efternamn-f">EFTERNAMN F (förnamn en bokstav)</option>
           <option value="f-efternamn">F EFTERNAMN</option>
+          <option value="fornamn-e">Förnamn E (efternamn en bokstav)</option>
         </select></label>
       <label>Före namnet
         <select value={L.mark} onchange={e => set({ mark: val(e) as DisplayLayout['mark'] })}>

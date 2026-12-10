@@ -56,7 +56,7 @@ export type AlpineRowKind = 'start' | 'banan' | 'mal' | 'ledare' | 'tom';
 
 export interface DisplayLayout {
   /** Namnets form på skylten. */
-  name: 'efternamn' | 'efternamn-f' | 'f-efternamn' | 'efternamn-fornamn';
+  name: 'efternamn' | 'efternamn-f' | 'f-efternamn' | 'efternamn-fornamn' | 'fornamn-e';
   /** Före namnet: plats (efter åk), startnummer eller inget. */
   mark: 'plats' | 'startnr' | 'inget';
   /** Placering inom parentes, "(3)". */
@@ -98,7 +98,7 @@ export function sanitizeMode(m: Partial<DisplayMode> | null | undefined): Displa
     text: [String(t[0] ?? '').slice(0, 24), String(t[1] ?? '').slice(0, 24)],
     clock: x.clock === 'tidtagarklocka' ? 'tidtagarklocka' : 'dator',
     layout: {
-      name: pick(l.name, ['efternamn', 'efternamn-f', 'f-efternamn', 'efternamn-fornamn'] as const, d.name),
+      name: pick(l.name, ['efternamn', 'efternamn-f', 'f-efternamn', 'efternamn-fornamn', 'fornamn-e'] as const, d.name),
       mark: pick(l.mark, ['plats', 'startnr', 'inget'] as const, d.mark),
       parens: typeof l.parens === 'boolean' ? l.parens : d.parens,
       alpineRows: [pick(rows[0], ROWS, d.alpineRows[0]), pick(rows[1], ROWS, d.alpineRows[1])],

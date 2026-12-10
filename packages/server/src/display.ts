@@ -27,6 +27,12 @@ export function displayName(r: { firstName: string; lastName: string }, form: Di
     case 'efternamn': return last;
     case 'efternamn-f': return first ? `${last} ${first[0]!.toUpperCase()}` : last;
     case 'f-efternamn': return first ? `${first[0]!.toUpperCase()} ${last}` : last;
+    // "Ada E": mindre formellt, bättre för barnen (Hampus 2026-12-10).
+    case 'fornamn-e': {
+      const l = r.lastName.trim();
+      const f = first ? first[0]!.toUpperCase() + first.slice(1) : '';
+      return f ? (l ? `${f} ${l[0]!.toUpperCase()}` : f) : l.toUpperCase();
+    }
     default: return first ? `${last} ${first}` : last;
   }
 }
