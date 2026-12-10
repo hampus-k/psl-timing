@@ -273,6 +273,26 @@ describe('Tävlingslista', () => {
     lib.closeAll();
   });
 
+  it('raderar en stängd tävling: filerna flyttas till raderade, den öppna kan inte raderas', async () => {
+    const { existsSync, readdirSync } = await import('node:fs');
+    dir = mkdtempSync(join(tmpdir(), 'psl-'));
+    const lib = new Library(dir, new App(null));
+    lib.apply({ op: 'create', name: 'Gammal' });
+    const old = lib.view().open!;
+    lib.apply({ op: 'finish' });
+    lib.apply({ op: 'create', name: 'Ny' });
+    expect(() => lib.apply({ op: 'delete', id: lib.view().open! })).toThrow(/Stäng/);
+    lib.apply({ op: 'delete', id: old });
+    expect(lib.view().list.map(c => c.name)).toEqual(['Ny']);
+    expect(existsSync(join(dir, 'tavlingar', `${old}.db`))).toBe(false);
+    const trashed = readdirSync(join(dir, 'tavlingar', 'raderade'));
+    expect(trashed).toHaveLength(1);
+    expect(readdirSync(join(dir, 'tavlingar', 'raderade', trashed[0]!))).toEqual(expect.arrayContaining([`${old}.db`, 'sakerhetskopior', 'tavling.json']));
+    expect(() => lib.apply({ op: 'delete', id: old })).toThrow(/finns inte/);
+    lib.closeAll();
+    expect(new Library(dir, new App(null)).view().list.map(c => c.name)).toEqual(['Ny']);
+  });
+
   it('sparar tävlingsform; tävlingar utan form är PSL', () => {
     dir = mkdtempSync(join(tmpdir(), 'psl-'));
     const lib = new Library(dir, new App(null));

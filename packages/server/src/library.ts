@@ -55,6 +55,11 @@ export type LibraryAction =
   | { op: 'finish' }
   | { op: 'reopen' }
   | { op: 'rename'; id: string; name: string }
+  /**
+   * Radera en tävling som inte är öppen (Hampus 2026-12-10). Filerna flyttas till
+   * tavlingar/raderade/ så att en tävling som raderats av misstag kan räddas för hand.
+   */
+  | { op: 'delete'; id: string }
   /** Ändra datum, backe och klubb (namnet följer tävlingens startlista). */
   | ({ op: 'details'; id: string } & CompetitionDetails);
 
@@ -184,6 +189,14 @@ export class Library {
         info.updatedAt = Date.now();
         break;
       }
+      case 'delete': {
+        const info = this.find(a.id);
+        if (!info) throw new Error('Tävlingen finns inte');
+        if (this.index.open === info.id) throw new Error('Stäng tävlingen innan den raderas');
+        this.trash(info);
+        this.index.list = this.index.list.filter(c => c.id !== info.id);
+        break;
+      }
       case 'rename': {
         const info = this.find(a.id);
         if (!info) throw new Error('Tävlingen finns inte');
@@ -276,6 +289,17 @@ export class Library {
     } catch (err) {
       console.error('Säkerhetskopian misslyckades:', (err as Error).message);
     }
+  }
+
+  /** Flytta tävlingens logg (med -wal/-shm) och säkerhetskopior till tavlingar/raderade/<id>-<tid>/. */
+  private trash(info: CompetitionInfo): void {
+    const dest = join(this.dataDir, 'tavlingar', 'raderade', `${info.id}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+    mkdirSync(dest, { recursive: true });
+    const db = this.path(info);
+    for (const f of [db, `${db}-wal`, `${db}-shm`, `${db}-journal`]) if (existsSync(f)) renameSync(f, join(dest, basename(f)));
+    const backups = join(this.dataDir, 'tavlingar', 'sakerhetskopior', info.id);
+    if (existsSync(backups)) renameSync(backups, join(dest, 'sakerhetskopior'));
+    writeFileSync(join(dest, 'tavling.json'), JSON.stringify(info, null, 2));
   }
 
   private adoptLegacy(file: string): void {

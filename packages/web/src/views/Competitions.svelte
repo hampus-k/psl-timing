@@ -34,6 +34,8 @@
   }
   let busy = $state(false);
   let ask = $state<'finish' | null>(null);
+  /** Tävlingen som väntar på "Ja, radera". */
+  let askDelete = $state<string | null>(null);
 
   const date = (ms: number) => new Date(ms).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' });
   async function act(a: Parameters<Connection['libraryAction']>[0]) {
@@ -223,7 +225,16 @@
                 <td class="tabular">{c.heatsTotal ? `${c.heatsDone} av ${c.heatsTotal}` : '–'}</td>
                 <td class="tabular">{date(c.createdAt)}</td>
                 <td class="tabular">{date(c.updatedAt)}</td>
-                <td>{#if c.id !== lib.open}<button class="btn small" disabled={busy} onclick={() => act({ op: 'open', id: c.id })}>{c.status === 'avslutad' ? 'Öppna för utskrift' : 'Öppna'}</button>{/if}</td>
+                <td class="acts">{#if c.id !== lib.open}
+                  {#if askDelete === c.id}
+                    <span class="askdel">Radera {c.name}?
+                      <button class="btn small danger" disabled={busy} onclick={async () => { await act({ op: 'delete', id: c.id }); askDelete = null; }}>Ja, radera</button>
+                      <button class="btn small" onclick={() => (askDelete = null)}>Avbryt</button></span>
+                  {:else}
+                    <button class="btn small" disabled={busy} onclick={() => act({ op: 'open', id: c.id })}>{c.status === 'avslutad' ? 'Öppna för utskrift' : 'Öppna'}</button>
+                    <button class="btn small" disabled={busy} onclick={() => (askDelete = c.id)}>Radera</button>
+                  {/if}
+                {/if}</td>
               </tr>
             {/each}
           </tbody>
@@ -238,6 +249,10 @@
 </main>
 
 <style>
+  .acts { white-space: nowrap; }
+  .acts .btn + .btn { margin-left: 4px; }
+  .askdel { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; white-space: normal; }
+  .danger { background: var(--red); color: #fff; border-color: var(--red); }
   main { padding: 24px; display: flex; flex-direction: column; gap: 20px; max-width: 1100px; margin: 0 auto; }
   h2 { margin: 0 0 10px; font-size: 18px; }
   .big { font-size: 20px; margin: 0 0 4px; display: flex; gap: 12px; align-items: center; }
