@@ -32,21 +32,84 @@ export interface DisplayConfig {
 export const DEFAULT_DISPLAY: DisplayConfig = { enabled: false, baud: 4800, protocol: 'emit', emitAddresses: '06', emitFont: '70', template: '{1}\\r\\n{2}\\r\\n', ascii: false, repeatMs: 2000 };
 
 /**
- * Vad tidtagaren valt att visa:
- * - tavling: heatet före start och resultatet efter åket (preStart väljer
- *   namn och bana eller heatnummer före start),
+ * Vad tidtagaren valt att visa (Hampus 2026-12-10, inspirerat av SSF Timings resultattavla):
+ * - tavling: PSL heatet före start och resultatet efter åket; alpint enligt
+ *   layout.alpineRows (på start, i banan med rullande tid, senast i mål, ledaren),
+ * - resultat: bläddrar resultat (alpint: klassernas resultat två rader per sida;
+ *   PSL: de senaste åken),
  * - klocka: aktuell tid som SSF Timing visar den (pauser, före tävlingen),
  * - text: två egna rader, t.ex. "PAUS 15 MIN",
  * - slackt: tom skylt.
  */
 export interface DisplayMode {
-  mode: 'tavling' | 'klocka' | 'text' | 'slackt';
+  mode: 'tavling' | 'resultat' | 'klocka' | 'text' | 'slackt';
   preStart: 'banor' | 'heat';
   text: [string, string];
   /** Klockans tid: datorns (standard) eller tidtagarklockans. */
   clock: 'dator' | 'tidtagarklocka';
+  /** Hur texten byggs. */
+  layout: DisplayLayout;
 }
-export const DEFAULT_MODE: DisplayMode = { mode: 'tavling', preStart: 'banor', text: ['', ''], clock: 'dator' };
+
+/** Vad en rad visar i alpint tävlingsläge. */
+export type AlpineRowKind = 'start' | 'banan' | 'mal' | 'ledare' | 'tom';
+
+export interface DisplayLayout {
+  /** Namnets form på skylten. */
+  name: 'efternamn' | 'efternamn-f' | 'f-efternamn' | 'efternamn-fornamn';
+  /** Före namnet: plats (efter åk), startnummer eller inget. */
+  mark: 'plats' | 'startnr' | 'inget';
+  /** Placering inom parentes, "(3)". */
+  parens: boolean;
+  /** Alpint tävlingsläge: rad 1 och rad 2. */
+  alpineRows: [AlpineRowKind, AlpineRowKind];
+  /** Rullande åktid för åkaren i banan (vändpunktsskylt: hela sekunder rekommenderas). */
+  rolling: 'av' | 'sekunder' | 'tiondelar';
+  /** Senast i mål: åktiden (åk 2: totaltiden) eller tid efter ledaren. */
+  finishTime: 'tid' | 'diff';
+  /** Efter en målgång (alpint): målgången på rad 1 och ledaren på rad 2 i så många sekunder (0 = av). */
+  holdS: number;
+  /** Resultatvisning: sekunder per sida. */
+  pageS: number;
+  /** Resultatvisning: klassens namn på en egen sida före resultaten. */
+  classHeader: boolean;
+}
+
+export const DEFAULT_LAYOUT: DisplayLayout = {
+  name: 'efternamn-fornamn', mark: 'plats', parens: false, alpineRows: ['banan', 'mal'],
+  rolling: 'sekunder', finishTime: 'tid', holdS: 8, pageS: 4, classHeader: true,
+};
+export const DEFAULT_MODE: DisplayMode = { mode: 'tavling', preStart: 'banor', text: ['', ''], clock: 'dator', layout: DEFAULT_LAYOUT };
+
+const pick = <T extends string>(v: unknown, ok: readonly T[], d: T): T => (ok.includes(v as T) ? (v as T) : d);
+const num = (v: unknown, min: number, max: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : d);
+const ROWS = ['start', 'banan', 'mal', 'ledare', 'tom'] as const;
+
+/** Kontrollera ett läge från webben eller en sparad fil; okänt blir standard. */
+export function sanitizeMode(m: Partial<DisplayMode> | null | undefined): DisplayMode {
+  const x = m ?? {};
+  const t = Array.isArray(x.text) ? x.text : ['', ''];
+  const l: Partial<DisplayLayout> = x.layout ?? {};
+  const rows = Array.isArray(l.alpineRows) ? l.alpineRows : DEFAULT_LAYOUT.alpineRows;
+  const d = DEFAULT_LAYOUT;
+  return {
+    mode: pick(x.mode, ['tavling', 'resultat', 'klocka', 'text', 'slackt'] as const, 'tavling'),
+    preStart: x.preStart === 'heat' ? 'heat' : 'banor',
+    text: [String(t[0] ?? '').slice(0, 24), String(t[1] ?? '').slice(0, 24)],
+    clock: x.clock === 'tidtagarklocka' ? 'tidtagarklocka' : 'dator',
+    layout: {
+      name: pick(l.name, ['efternamn', 'efternamn-f', 'f-efternamn', 'efternamn-fornamn'] as const, d.name),
+      mark: pick(l.mark, ['plats', 'startnr', 'inget'] as const, d.mark),
+      parens: typeof l.parens === 'boolean' ? l.parens : d.parens,
+      alpineRows: [pick(rows[0], ROWS, d.alpineRows[0]), pick(rows[1], ROWS, d.alpineRows[1])],
+      rolling: pick(l.rolling, ['av', 'sekunder', 'tiondelar'] as const, d.rolling),
+      finishTime: pick(l.finishTime, ['tid', 'diff'] as const, d.finishTime),
+      holdS: num(l.holdS, 0, 60, d.holdS),
+      pageS: num(l.pageS, 2, 30, d.pageS),
+      classHeader: typeof l.classHeader === 'boolean' ? l.classHeader : d.classHeader,
+    },
+  };
+}
 
 /** Det som ska ut på skylten. */
 export type DisplayContent =
@@ -93,9 +156,9 @@ export class DisplayManager {
     this.config = this.load();
     this.proc = new ChildSupervisor({ script, label: 'skylt', log, delayMs: () => 5000 });
     this.modePath = join(dirname(settingsPath), 'skylt-lage.json');
-    this.mode = { ...DEFAULT_MODE };
+    this.mode = sanitizeMode(null);
     try {
-      if (existsSync(this.modePath)) this.mode = { ...DEFAULT_MODE, ...(JSON.parse(readFileSync(this.modePath, 'utf8')) as Partial<DisplayMode>) };
+      if (existsSync(this.modePath)) this.mode = sanitizeMode(JSON.parse(readFileSync(this.modePath, 'utf8')) as Partial<DisplayMode>);
     } catch { /* standardläget */ }
   }
 
@@ -117,13 +180,7 @@ export class DisplayManager {
 
   /** Byt visningsläge utan att starta om bryggan. */
   setMode(m: DisplayMode): void {
-    const t = Array.isArray(m.text) ? m.text : ['', ''];
-    this.mode = {
-      mode: (['tavling', 'klocka', 'text', 'slackt'] as const).includes(m.mode) ? m.mode : 'tavling',
-      preStart: m.preStart === 'heat' ? 'heat' : 'banor',
-      text: [String(t[0] ?? '').slice(0, 24), String(t[1] ?? '').slice(0, 24)],
-      clock: m.clock === 'tidtagarklocka' ? 'tidtagarklocka' : 'dator',
-    };
+    this.mode = sanitizeMode(m);
     try { writeFileSync(this.modePath, JSON.stringify(this.mode, null, 2)); }
     catch (err) { this.log(`Kunde inte spara skyltens läge: ${(err as Error).message}`); }
   }

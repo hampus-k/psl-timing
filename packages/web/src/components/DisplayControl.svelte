@@ -4,10 +4,12 @@
   import DisplayPreview from './DisplayPreview.svelte';
 
   /* Tidtagarens val av vad skylten visar, med kopian av skylten. */
-  let { conn }: { conn: Connection } = $props();
+  /** compact: bara lägesknapparna (i tidtagningen); kopian visas ändå om preview inte är false. */
+  let { conn, compact = false, preview = true }: { conn: Connection; compact?: boolean; preview?: boolean } = $props();
 
   const modes: { id: DisplayMode['mode']; label: string }[] = [
     { id: 'tavling', label: 'Tävling' },
+    { id: 'resultat', label: 'Resultat' },
     { id: 'klocka', label: 'Klocka' },
     { id: 'text', label: 'Egen text' },
     { id: 'slackt', label: 'Släckt' },
@@ -32,7 +34,9 @@
         onclick={() => (x.id === 'text' ? showText() : set({ mode: x.id }))}>{x.label}</button>
     {/each}
   </div>
-  {#if m.mode === 'tavling'}
+  {#if compact}
+    <!-- Bara knapparna. -->
+  {:else if m.mode === 'tavling' && conn.state?.form !== 'alpine'}
     <label class="inline">Före start
       <select value={m.preStart} onchange={e => set({ preStart: (e.currentTarget as HTMLSelectElement).value as DisplayMode['preStart'] })}>
         <option value="banor">Namn och bana</option>
@@ -54,7 +58,7 @@
     </div>
   {/if}
 {/if}
-<DisplayPreview {conn} />
+{#if preview}<DisplayPreview {conn} />{/if}
 
 <style>
   .modes { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }

@@ -24,7 +24,7 @@ npm run package:win
 Ger `release/AlpinTiming-<version>-win-x64.zip` med Node.js inbakat. Packa upp
 var som helst (även på ett USB-minne) och dubbelklicka på `Starta AlpinTiming.cmd`.
 Ingen installation, inga administratörsrättigheter. Klocka och port väljs i
-webbläsaren under Klocka och skylt. En tagg `v*` som pushas till GitHub
+webbläsaren under Klocka. En tagg `v*` som pushas till GitHub
 bygger zip-filen och lägger den under Releases.
 
 ## Alpin tävling (från 0.13.0)
@@ -41,7 +41,7 @@ ordnas, startnumren lottas och åk 1 startas. Tidtagningen har tre köer:
 Appen sätter aldrig DNF själv. Klasser utan placering (U8 och yngre som
 standard) får tider i tidtagningen men inga tider utåt. Prova med
 `exempel/alpint-anmalningar-exempel.csv` (påhittade namn) och den simulerade
-klockan "alpint" under Klocka och skylt, eller `npm run demo:alpine`.
+klockan "alpint" under Klocka, eller `npm run demo:alpine`.
 
 ## Kom igång (utveckling)
 
@@ -59,7 +59,7 @@ Starta servern (den startar bryggan själv):
 npm run server            # http://localhost:8080
 ```
 
-Välj "Ingen – manuell simulering" under Klocka och skylt för att prova utan TBox: tangenterna 1–4 i tidtagningen ger impulser på kanal 1–4. Alla tider från klockan loggas per dag i `data/klocklogg/` och kan laddas ner under Klocka och skylt.
+Välj "Ingen – manuell simulering" under Klocka för att prova utan TBox: tangenterna 1–4 i tidtagningen ger impulser på kanal 1–4. Alla tider från klockan loggas per dag i `data/klocklogg/` och kan laddas ner under Klocka.
 
 Öppna http://localhost:8080/#/start och läs in `exempel/demotävling.csv` (16 åkare),
 eller välj "Använd exempellista" (8 åkare). Tryck sedan "Skapa stegen".
@@ -76,7 +76,7 @@ npm run bridge -- --protocol fds-timer --port COM3      # Tag Heuer-läget
 ```
 
 Klockan måste stå i samma protokoll som bryggan. Kanaler för start och mål
-ställs in under Klocka och skylt (standard: ingen start, röd 1, blå 4).
+ställs in under Klocka (standard: ingen start, röd 1, blå 4).
 
 ## Nätverk
 

@@ -7,6 +7,7 @@
   import Live from './views/Live.svelte';
   import Competitions from './views/Competitions.svelte';
   import Equipment from './views/Equipment.svelte';
+  import DisplayPage from './views/Display.svelte';
   import Schedule from './views/Schedule.svelte';
   import Login from './views/Login.svelte';
   import AlpinePrepare from './views/alpine/Prepare.svelte';
@@ -20,7 +21,8 @@
     '': { title: 'Tidtagning', view: Timing, operator: true },
     start: { title: 'Startlista', view: Setup, operator: true },
     diskning: { title: 'Diskning', view: AlpineJury, operator: true },
-    utrustning: { title: 'Klocka och skylt', view: Equipment, operator: true },
+    utrustning: { title: 'Klocka', view: Equipment, operator: true },
+    skylt: { title: 'Skylt', view: DisplayPage, operator: true },
     schema: { title: 'Tidsschema', view: Schedule, operator: false },
     speaker: { title: 'Speaker', view: Speaker, operator: false },
     live: { title: 'Resultat', view: Live, operator: false },

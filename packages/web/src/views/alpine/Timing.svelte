@@ -9,6 +9,7 @@
   import { cubicOut } from 'svelte/easing';
   import logo from '../../assets/sslk-rund.png';
   import SimBar from '../../components/SimBar.svelte';
+  import DisplayControl from '../../components/DisplayControl.svelte';
 
   // Åkaren glider mellan kolumnerna (startkö → i banan → mål). Utan motpart tonar den in/ut.
   const [slideOut, slideIn] = crossfade({
@@ -145,6 +146,7 @@
       {#if !a.forerunnerMode}<button class="btn foreon" onclick={() => send({ a: 'forerunnerMode', on: true })}>Slå på föråk</button>{/if}
       {#if canRun2}<button class="btn go" onclick={startRun2}>Starta åk 2</button>{/if}
       {#if a.setup.runs === 2 && run === 1 && !canRun2}<span class="muted small">Åk 2 kan startas när startkön och banan är tomma.</span>{/if}
+      {#if conn.displayConfig?.enabled}<span class="skylt"><a href="#/skylt">Skylt</a><DisplayControl {conn} compact preview={false} /></span>{/if}
     </div>
     <SimBar {conn} labels={simLabels} />
     {#if conn.error}<p class="note" role="alert">{conn.error}</p>{/if}
@@ -315,6 +317,8 @@
   main { padding: 20px 24px; max-width: 1900px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
   h1 { font-size: 26px; }
   h2 { font-size: 18px; }
+  .skylt { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .skylt :global(.modes) { margin: 0; }
   .top { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
   .cols { display: grid; grid-template-columns: minmax(0, .75fr) repeat(3, minmax(0, 1fr)) minmax(0, .75fr); gap: 12px; }
   .foreband { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; background: #5b21b6; color: #fff; border-radius: 12px; padding: 14px 18px; font-size: 18px; animation: pulse 2s ease-in-out infinite; }

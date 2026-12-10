@@ -532,7 +532,7 @@
     <p class="muted">Tidspåslaget är högsta differensen i åk 1 och straffet för fel i åk 1. Rekommenderat 0,50 s (618.1).</p>
     <label class="check"><input type="checkbox" bind:checked={soloRun} disabled={started && !fresh} /> Ensamåk när motståndare saknas</label>
     <p class="muted">När stegen inte är full och en åkare saknar motståndare åker åkaren åk 1 ensam och går vidare; åk 2 utgår. Ensamåket får heatnummer. Utan bock går åkaren vidare utan att åka (walk over). Gäller när stegarna skapas.</p>
-    <p class="muted">Klockans anslutning, kanaler och skylten ställs in under <a href="#/utrustning">Klocka och skylt</a>.</p>
+    <p class="muted">Klockans anslutning och kanaler ställs in under <a href="#/utrustning">Klocka</a>, skylten under <a href="#/skylt">Skylt</a>.</p>
   </section>
 
 

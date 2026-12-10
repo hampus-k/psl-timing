@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { DisplayConfig, PortInfo } from '@psl/server';
   import type { Connection } from '../lib/conn.svelte';
-  import DisplayControl from './DisplayControl.svelte';
 
   let { conn }: { conn: Connection } = $props();
 
@@ -52,14 +51,13 @@
 </script>
 
 <section class="card">
-  <h2>Skylt (EMIT)</h2>
+  <h2>Anslutning och test</h2>
   {#if conn.displayConfig === null}
     {#if conn.cloud}<p class="muted">Tidtagarstationen är inte ansluten. Starta den på tidtagardatorn (se ovan).</p>{:else}
       <p class="muted">Servern styr inte skylten.</p>
     {/if}
   {:else}
-    <p class="muted">Skylten visar namn och bana (eller heatnummer) före start, och vinnaren med marginalen när åket är klart (i åk 2 sammanlagt med påslaget). Under Tidtagning väljer tidtagaren klocka, egen text eller släckt. Ansluts via en USB–RS485/422-adapter.</p>
-    <DisplayControl {conn} />
+    <p class="muted">Skylten (EMIT) ansluts via en USB–RS485/422-adapter.</p>
     <div class="row">
       <label class="check"><input type="checkbox" bind:checked={enabled} /> Skicka till skylten</label>
       {#if enabled}
