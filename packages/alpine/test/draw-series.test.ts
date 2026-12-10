@@ -40,15 +40,21 @@ describe('nummerlappsserier i alpint', () => {
 describe('klassens första nummer och plats i serien', () => {
   const bibsOf = (s: AlpineSetup, cls: string) => drawBibs(s, 3).filter(r => r.classId === cls).map(r => r.bib).sort((x, y) => x - y);
 
-  it('klass som inte får plats börjar på nästa serie', () => {
+  it('klass som inte får plats fortsätter på nästa serie (Hampus 2026-12-10)', () => {
     const s = setup('1-4, 105-150, 201-');
     expect(bibsOf(s, 'a')).toEqual([1, 2, 3]);
-    expect(bibsOf(s, 'b')).toEqual([105, 106, 107]); // bara 4 kvar i första serien
+    expect(bibsOf(s, 'b')).toEqual([4, 105, 106]);
+  });
+
+  it('en för liten första serie används ändå', () => {
+    const s = setup('2-3, 23-50', 1);
+    expect(bibsOf(s, 'a')).toEqual([2, 3, 23]);
+    expect(bibsOf(s, 'b')).toEqual([25, 26, 27]); // 24 vakant
   });
 
   it('sista (öppna) serien fylls på', () => {
     const s = setup('1-4, 10-');
-    expect(bibsOf(s, 'b')).toEqual([10, 11, 12]);
+    expect(bibsOf(s, 'b')).toEqual([4, 10, 11]);
   });
 
   it('eget första nummer', () => {

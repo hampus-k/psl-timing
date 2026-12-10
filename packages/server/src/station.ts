@@ -33,6 +33,7 @@ import { DisplayManager, type DisplayConfig } from './display-manager.js';
 import type { ClockTime } from './events.js';
 import type { BridgeStatus } from './protocol.js';
 import type { StationRequest } from './station-hub.js';
+import { ClockLog } from './clock-log.js';
 
 export interface StationOptions {
   /** Molnserverns adress, t.ex. https://psl.sundsvallsslalomklubb.se */
@@ -68,6 +69,7 @@ export class Station {
   private outbox: OutItem[] = [];
   private nextId = 1;
   private readonly outboxPath: string;
+  private readonly clockLog: ClockLog;
   private bridgeStatus: BridgeStatus | null = null;
   private lastDisplay: string | null = null;
   /** Serverns klocka − stationens klocka, ms (null tills första pong). */
@@ -84,6 +86,7 @@ export class Station {
   constructor(private opt: StationOptions) {
     this.log = opt.log ?? console.log;
     this.outboxPath = join(opt.dataDir, 'station-utkorg.json');
+    this.clockLog = new ClockLog(join(opt.dataDir, 'klocklogg'));
     try {
       if (existsSync(this.outboxPath)) {
         this.outbox = (JSON.parse(readFileSync(this.outboxPath, 'utf8')) as { items: OutItem[] }).items ?? [];
@@ -100,12 +103,12 @@ export class Station {
   get skewMs(): number | null { return this.deltaMs === null ? null : -this.deltaMs; }
 
   async start(): Promise<void> {
-    // Fast lokal port (8080 från startskriptet) så att en fristående klocksimulator
+    // Fast lokal port (8080 från startskriptet) så att en fristående brygga
     // hittar stationen; är porten upptagen tas en ledig.
     await new Promise<void>((res, rej) => {
       const listen = (port: number) => this.http.listen(port, '127.0.0.1', () => res());
       this.http.once('error', (e: NodeJS.ErrnoException) => {
-        if (e.code === 'EADDRINUSE' && this.opt.localPort) { this.log(`Port ${this.opt.localPort} är upptagen; klocksimulatorn hittar inte stationen.`); listen(0); }
+        if (e.code === 'EADDRINUSE' && this.opt.localPort) { this.log(`Port ${this.opt.localPort} är upptagen; en fristående brygga hittar inte stationen.`); listen(0); }
         else rej(e);
       });
       listen(this.opt.localPort ?? 0);
@@ -149,6 +152,8 @@ export class Station {
           break;
         case 'time': {
           if (!m.time || m.id === undefined) break;
+          // Klockloggen på tidtagardatorn, även om förbindelsen till molnet är nere.
+          this.clockLog.write(m.time, 'skickad till molnet');
           const item = { id: this.nextId++, time: m.time };
           this.outbox.push(item);
           this.saveOutbox();

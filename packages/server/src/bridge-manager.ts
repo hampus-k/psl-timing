@@ -10,7 +10,11 @@ import { backoffDelay, ChildSupervisor } from './child-supervisor.js';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import type { ChannelMap } from './events.js';
 
-export type ClockProtocol = 'none' | 'fds-binary' | 'fds-timer' | 'sim' | 'sim-alpine';
+/**
+ * 'manual' = ingen klocka, manuell simulering: tangenterna 1–4 i tidtagningen
+ * ger impulser (Hampus 2026-12-10). Ersätter den simulerade klockan i bryggan.
+ */
+export type ClockProtocol = 'none' | 'manual' | 'fds-binary' | 'fds-timer';
 
 export interface ClockConfig {
   protocol: ClockProtocol;
@@ -60,8 +64,10 @@ export class BridgeManager {
     try {
       if (existsSync(this.settingsPath)) {
         const c = { ...DEFAULT, ...(JSON.parse(readFileSync(this.settingsPath, 'utf8')) as { clock?: ClockConfig }).clock };
+        // Den simulerade klockan i bryggan finns inte längre (0.22.0): blir manuell simulering.
+        if ((c.protocol as string) === 'sim' || (c.protocol as string) === 'sim-alpine') return { ...c, protocol: 'manual' };
         // Bluetooth stöds inte längre (0.8.2); en sparad BLE-inställning blir "ingen klocka".
-        return (['none', 'fds-binary', 'fds-timer', 'sim', 'sim-alpine'] as string[]).includes(c.protocol) ? c : { ...DEFAULT };
+        return (['none', 'manual', 'fds-binary', 'fds-timer'] as string[]).includes(c.protocol) ? c : { ...DEFAULT };
       }
     } catch (err) { this.log(`Kunde inte läsa ${this.settingsPath}: ${(err as Error).message}`); }
     return { ...DEFAULT };
@@ -74,9 +80,8 @@ export class BridgeManager {
   static args(c: ClockConfig, serverUrl: string): string[] | null {
     const base = ['--server', serverUrl];
     switch (c.protocol) {
-      case 'none': return null;
-      case 'sim': return [...base, '--protocol', 'sim'];
-      case 'sim-alpine': return [...base, '--protocol', 'sim-alpine'];
+      case 'none':
+      case 'manual': return null;
       case 'fds-binary':
       case 'fds-timer':
         if (!c.port) return null;
@@ -86,7 +91,7 @@ export class BridgeManager {
 
   start(): void {
     const args = BridgeManager.args(this.config, this.serverUrl);
-    if (!args) this.log('Ingen klocka vald. Välj anslutning under Klocka och skylt.');
+    if (!args) this.log(this.config.protocol === 'manual' ? 'Ingen klocka: manuell simulering med tangenterna 1–4 i tidtagningen.' : 'Ingen klocka vald. Välj anslutning under Klocka och skylt.');
     this.proc.start(args);
   }
 

@@ -64,6 +64,15 @@ describe('Competition', () => {
     expect(s.unpaired).toHaveLength(1);
   });
 
+  it('sparar högst 20 oparade tider; de äldsta släpps', () => {
+    const c = new Competition();
+    c.apply(setup);
+    for (let i = 0; i < 25; i++) c.apply(time(9, T0 + i * 1_000_000));
+    const u = c.snapshot().unpaired;
+    expect(u).toHaveLength(20);
+    expect(Math.min(...u.map(x => x.stampUs))).toBe(T0 + 5_000_000);
+  });
+
   it('raderar en oparad tid eller alla, och raderade kommer inte tillbaka', () => {
     const c = new Competition();
     c.apply(setup); c.apply({ t: 'arm' });
@@ -271,6 +280,26 @@ describe('Tävlingslista', () => {
     expect(() => lib.apply({ op: 'details', id, date: '17/1' })).toThrow(/ÅÅÅÅ-MM-DD/);
     expect(new Library(dir, new App(null)).view().list[0]).toMatchObject({ date: '2027-01-17', venue: 'Södra Berget' });
     lib.closeAll();
+  });
+
+  it('raderar en stängd tävling: filerna flyttas till raderade, den öppna kan inte raderas', async () => {
+    const { existsSync, readdirSync } = await import('node:fs');
+    dir = mkdtempSync(join(tmpdir(), 'psl-'));
+    const lib = new Library(dir, new App(null));
+    lib.apply({ op: 'create', name: 'Gammal' });
+    const old = lib.view().open!;
+    lib.apply({ op: 'finish' });
+    lib.apply({ op: 'create', name: 'Ny' });
+    expect(() => lib.apply({ op: 'delete', id: lib.view().open! })).toThrow(/Stäng/);
+    lib.apply({ op: 'delete', id: old });
+    expect(lib.view().list.map(c => c.name)).toEqual(['Ny']);
+    expect(existsSync(join(dir, 'tavlingar', `${old}.db`))).toBe(false);
+    const trashed = readdirSync(join(dir, 'tavlingar', 'raderade'));
+    expect(trashed).toHaveLength(1);
+    expect(readdirSync(join(dir, 'tavlingar', 'raderade', trashed[0]!))).toEqual(expect.arrayContaining([`${old}.db`, 'sakerhetskopior', 'tavling.json']));
+    expect(() => lib.apply({ op: 'delete', id: old })).toThrow(/finns inte/);
+    lib.closeAll();
+    expect(new Library(dir, new App(null)).view().list.map(c => c.name)).toEqual(['Ny']);
   });
 
   it('sparar tävlingsform; tävlingar utan form är PSL', () => {
@@ -520,5 +549,63 @@ describe('BridgeManager', () => {
     expect(BridgeManager.args({ protocol: 'fds-binary' }, url)).toBeNull(); // port saknas
     expect(BridgeManager.args({ protocol: 'fds-binary', port: 'COM3' }, url)).toEqual(['--server', url, '--protocol', 'fds-binary', '--port', 'COM3']);
     expect(BridgeManager.args({ protocol: 'fds-timer', port: 'COM4', baud: 19200 }, url)).toContain('19200');
+  });
+});
+
+describe('Klocklogg och manuell simulering', () => {
+  it('loggar alla klocktider per dag med rådata, även dubbletter och nekade', async () => {
+    const { ClockLog, clockStamp } = await import('../src/clock-log.js');
+    const d = mkdtempSync(join(tmpdir(), 'klocklogg-'));
+    const log = new ClockLog(join(d, 'klocklogg'), () => new Date(2026, 11, 10, 12).getTime());
+    const t: ClockTime = { stampUs: T0 + 1_234_567, channel: 4, seq: 7, manual: false, recalled: true, receivedAtMs: new Date(2026, 11, 10, 12).getTime(), source: 'fds-binary', info: { nummerlapp: 12, missadeFöre: false }, raw: '81 00 10' };
+    log.write(t, 'ny');
+    log.write(t, 'inte använd; dubblett');
+    expect(log.days()).toEqual([expect.objectContaining({ day: '2026-12-10', rows: 2 })]);
+    const text = log.read('2026-12-10')!.toString('utf8');
+    expect(text.startsWith('﻿Mottagen;')).toBe(true);
+    expect(text).toContain(`;${clockStamp(t.stampUs).time};4;7;nej;ja;fds-binary;ny;nummerlapp=12, missadeFöre=nej;81 00 10`);
+    expect(text).toContain('"inte använd; dubblett"');
+    expect(log.read('../x')).toBeNull();
+    expect(clockStamp(0)).toEqual({ day: '2001-01-01', time: '00:00:00.000000' });
+    rmSync(d, { recursive: true, force: true });
+  });
+
+  it('tangent 1–4 ger impulser bara med "Ingen – manuell simulering", och allt hamnar i klockloggen', async () => {
+    const { ClockLog } = await import('../src/clock-log.js');
+    const d = mkdtempSync(join(tmpdir(), 'psl-sim-'));
+    const app = new App(new EventStore(join(d, 'w.db')));
+    const clock = { config: { protocol: 'none' as const } as { protocol: 'none' | 'manual' }, apply: async () => {}, listPorts: async () => [] };
+    const srv = startServer(app, { port: 0, host: '127.0.0.1', bridgeManager: clock, clockLog: new ClockLog(join(d, 'klocklogg')) });
+    await new Promise(r => srv.http.once('listening', r));
+    const port = (srv.http.address() as { port: number }).port;
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    const inbox: ServerMessage[] = [];
+    ws.on('message', x => inbox.push(JSON.parse(String(x)) as ServerMessage));
+    await new Promise(r => ws.once('open', r));
+    ws.send(JSON.stringify({ type: 'hello', role: 'operator' }));
+    const ack = async (id: number) => {
+      for (let i = 0; i < 200; i++) { const m = inbox.find(x => x.type === 'ack' && x.id === id); if (m) return m; await new Promise(r => setTimeout(r, 5)); }
+      throw new Error('timeout');
+    };
+    ws.send(JSON.stringify({ type: 'cmd', id: 1, event: setup }));
+    ws.send(JSON.stringify({ type: 'cmd', id: 2, event: { t: 'arm' } }));
+    await ack(2);
+    ws.send(JSON.stringify({ type: 'sim-impulse', id: 3, channel: 2, stampUs: T0 + 5 }));
+    expect(await ack(3)).toMatchObject({ ok: false });
+    clock.config.protocol = 'manual';
+    ws.send(JSON.stringify({ type: 'sim-impulse', id: 4, channel: 2, stampUs: T0 + 5 }));
+    ws.send(JSON.stringify({ type: 'sim-impulse', id: 5, channel: 3, stampUs: T0 + 7 }));
+    expect(await ack(5)).toMatchObject({ ok: true });
+    expect(app.comp.snapshot().current!.view.phase).toBe('both-finished');
+
+    const list = await (await fetch(`http://127.0.0.1:${port}/api/klocklogg`)).json() as { days: { day: string; rows: number }[] };
+    expect(list.days[0]!.rows).toBe(2);
+    const csv = await fetch(`http://127.0.0.1:${port}/api/klocklogg/${list.days[0]!.day}.csv`);
+    expect(csv.headers.get('content-disposition')).toContain('klocklogg-');
+    expect(await csv.text()).toContain('manuell-simulering;ny;simulerad=ja');
+    ws.close();
+    await srv.close();
+    app.store!.close();
+    rmSync(d, { recursive: true, force: true });
   });
 });

@@ -18,7 +18,7 @@ class Connection {
   /** Tävlingslistan (null om servern inte har någon). */
   library = $state<LibraryView | null>(null);
   /** Skyltens två rader just nu, och om det är en testtext. */
-  display = $state<{ lines: [string, string]; bytes: number[]; protocol: 'emit' | 'mall'; test: boolean } | null>(null);
+  display = $state<{ lines: [string, string]; bytes: number[]; protocol: 'emit' | 'mall'; test: boolean; motionUntilMs?: number } | null>(null);
   displayConfig = $state<DisplayConfig | null>(null);
   displayMode = $state<DisplayMode | null>(null);
   private portWaiters = new Map<number, (r: { ports: PortInfo[]; error?: string }) => void>();
@@ -81,7 +81,7 @@ class Connection {
       case 'bridge': this.bridge = m.status; break;
       case 'clock-config': this.clock = m.config; break;
       case 'library': this.library = m.view; break;
-      case 'display': this.display = { lines: m.lines, bytes: m.bytes ?? [], protocol: m.protocol ?? 'mall', test: m.test }; break;
+      case 'display': this.display = { lines: m.lines, bytes: m.bytes ?? [], protocol: m.protocol ?? 'mall', test: m.test, ...(m.motionUntilMs ? { motionUntilMs: m.motionUntilMs } : {}) }; break;
       case 'display-config': this.displayConfig = m.config; break;
       case 'display-mode': this.displayMode = m.mode; break;
       case 'access':
@@ -135,8 +135,25 @@ class Connection {
   setDisplayMode(mode: DisplayMode): Promise<void> {
     return this.request(id => ({ type: 'display-mode', id, mode }));
   }
+  /** Motionera skylten i så många minuter; null stoppar. */
+  displayMotion(minutes: number | null): Promise<void> {
+    return this.request(id => ({ type: 'display-motion', id, minutes }));
+  }
   displayTest(lines: [string, string] | null, pattern?: 'alla'): Promise<void> {
     return this.request(id => ({ type: 'display-test', id, lines, ...(pattern ? { pattern } : {}) }));
+  }
+
+  /** Manuell klocksimulering är vald: tangenterna 1–4 i tidtagningen ger impulser. */
+  get simulating(): boolean { return this.role === 'operator' && this.clock?.protocol === 'manual'; }
+
+  /**
+   * En simulerad impuls på kanalen, stämplad med datorns lokala tid som en TBox
+   * (µs sedan 2001-01-01, ingen tidszon).
+   */
+  simImpulse(channel: number): Promise<void> {
+    const d = new Date();
+    const stampUs = (d.getTime() - d.getTimezoneOffset() * 60_000 - Date.UTC(2001, 0, 1)) * 1000;
+    return this.request(id => ({ type: 'sim-impulse', id, channel, stampUs }));
   }
 
   /** Välj klockans anslutning; servern startar om bryggan. */

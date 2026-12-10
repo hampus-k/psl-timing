@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { App, type ServerMessage } from '../src/index.js';
-import { DisplayFeed } from '../src/display-feed.js';
+import { DisplayFeed, MOTION_FLIP_MS } from '../src/display-feed.js';
 
 type Display = Extract<ServerMessage, { type: 'display' }>;
 
@@ -32,5 +32,25 @@ describe('DisplayFeed', () => {
       feed.push(true); feed.push(true);
       expect(sent.at(-1)).toEqual(sent.at(-2));
     } finally { feed.close(); }
+  });
+
+  it('motionering vänder alla punkter tänd/släckt tills tiden gått ut eller den stoppas', () => {
+    vi.useFakeTimers();
+    const feed = new DisplayFeed(new App(null), undefined, () => {});
+    try {
+      feed.startMotion(1);
+      const a = feed.message() as Display;
+      expect(a.pattern).toBe('alla');
+      expect(a.motionUntilMs).toBeGreaterThan(Date.now());
+      vi.advanceTimersByTime(MOTION_FLIP_MS);
+      const b = feed.message() as Display;
+      expect(b.pattern).toBeUndefined();
+      expect(b.motionUntilMs).toBe(a.motionUntilMs);
+      vi.advanceTimersByTime(60_000);
+      expect((feed.message() as Display).motionUntilMs).toBeUndefined();
+      feed.startMotion(5);
+      feed.startMotion(null);
+      expect((feed.message() as Display).motionUntilMs).toBeUndefined();
+    } finally { feed.close(); vi.useRealTimers(); }
   });
 });

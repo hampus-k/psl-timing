@@ -119,6 +119,13 @@ export class RunTimer {
     this.unpaired.splice(i, 1);
   }
 
+  /** Behåll de `max` senaste oparade tiderna (efter klocktid); de äldre släpps. */
+  trimUnpaired(max: number): void {
+    if (this.unpaired.length <= max) return;
+    const keep = new Set([...this.unpaired].sort((a, b) => b.stampUs - a.stampUs).slice(0, max));
+    for (let i = this.unpaired.length - 1; i >= 0; i--) if (!keep.has(this.unpaired[i]!)) this.unpaired.splice(i, 1);
+  }
+
   /** Nytt åk med de oparade tiderna kvar. */
   next(): RunTimer {
     const t = new RunTimer();

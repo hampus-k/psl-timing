@@ -36,7 +36,9 @@ export function shuffle<T>(items: readonly T[], rnd: () => number): T[] {
  * med `gap` vakanta nummer mellan klasserna (Hampus 2026-12-09):
  * - En klass med eget första nummer (`AlpineClass.firstBib`) börjar där, och
  *   klasserna efter den fortsätter därifrån.
- * - Annars: får klassen inte plats i den serie vi står i börjar den på nästa serie.
+ * - Annars delas numren ut i tur och ordning: räcker inte serien fortsätter
+ *   klassen på nästa serie (Hampus 2026-12-10; tidigare hoppade hela klassen
+ *   till nästa serie, så att en för liten serie blev oanvänd).
  * - Tar serierna slut fortsätter numren efter den sista serien.
  * Åkare i klasser som inte finns i `classes` får nummer sist.
  */
@@ -60,10 +62,7 @@ export function drawBibs(setup: AlpineSetup, seed: number): AlpineRacer[] {
   for (const g of drawn) {
     if (!g.racers.length) continue;
     if (g.first) { alloc.continueAfter(Math.max(...g.racers.map(r => bibs.get(r.id)!))); }
-    else {
-      alloc.fit(g.racers.length);
-      for (const r of g.racers) bibs.set(r.id, alloc.take());
-    }
+    else for (const r of g.racers) bibs.set(r.id, alloc.take());
     alloc.skip(setup.gap);
   }
   return drawn.flatMap(g => g.racers.map(r => ({ ...r, bib: bibs.get(r.id)! })));
@@ -100,17 +99,6 @@ export class BibAllocator {
     if (this.inRange(this.cur) >= 0) return;
     const next = this.ranges.find(([a]) => a > this.cur);
     if (next) this.cur = next[0];
-  }
-
-  /** Får n åkare plats i serien vi står i? Annars börja på nästa serie. */
-  fit(n: number): void {
-    this.free = false;
-    this.settle();
-    const i = this.inRange(this.cur);
-    if (i < 0 || i === this.ranges.length - 1) return;
-    let freeCount = 0;
-    for (let b = this.cur; b <= this.ranges[i]![1] && freeCount < n; b++) if (!this.used.has(b)) freeCount++;
-    if (freeCount < n) this.cur = this.ranges[i + 1]![0];
   }
 
   take(): number {

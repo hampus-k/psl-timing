@@ -15,7 +15,7 @@ Kom igång
 ---------
 1. Gå till Startlista.
 2. Läs in startlistan (CSV eller Excel). Prova gärna exempel\demotävling.csv.
-3. Under Klocka och skylt: välj anslutning och port (eller "Simulerad klocka" för att öva).
+3. Under Klocka: välj anslutning och port (eller "Ingen – manuell simulering" för att öva med tangenterna 1–4).
 4. Tryck "Skapa stegen" och gå till Tidtagning.
 
 Andra datorer och mobiler
@@ -38,18 +38,25 @@ Tävlingen på webbplatsen (molnläge)
 Klubben kan också köra AlpinTiming på en webbplats (t.ex. i Azure). Då kör
 den här datorn bara klockan och skylten:
 1. Logga in på webbplatsen och skapa eller öppna tävlingen.
-2. Under Klocka och skylt står tävlingens stationsnyckel.
+2. Under Klocka står tävlingens stationsnyckel.
 3. Dubbelklicka på "Starta tidtagarstation.cmd" och ange webbplatsens
    adress och nyckeln (svaren sparas; tryck Enter nästa gång).
-4. Välj klocka, port och skylt på webbplatsen under Klocka och skylt.
+4. Välj klocka och port under kugghjulet (⚙) → Klocka, och skylten under
+   ⚙ → Skylt på webbplatsen.
 Tiderna sparas först på den här datorn och skickas sedan. Går internet
 ner skickas de när det är tillbaka; inget försvinner.
 
-Klocksimulator (för att öva utan klocka)
-----------------------------------------
-"Starta klocksimulator alpint.cmd" och "Starta klocksimulator PSL.cmd" startar
-en låtsasklocka som skickar tider till AlpinTiming eller tidtagarstationen på
-den här datorn. Starta AlpinTiming (eller tidtagarstationen) först och välj
-"Ingen klocka" under Klocka och skylt. Skriptet frågar efter reglerna, t.ex.
-tid mellan starter och åktid ("8" eller "6-10" = slumpat mellan); tryck Enter
-för förvalet. Stäng fönstret för att stoppa simulatorn.
+Menyn: Förbered → Kör → Efter. Varje fas har en Översikt som visar vad
+som är klart och nästa steg. Klocka, skylt och tävlingslistan finns under
+kugghjulet (⚙) uppe till höger.
+
+Öva utan klocka
+---------------
+Välj "Ingen – manuell simulering" under Klocka. I tidtagningen ger
+tangenterna 1–4 (eller knapparna i den gröna raden) en impuls på kanal 1–4,
+som om klockan skickat den.
+
+Klocklogg
+---------
+Alla tider från klockan sparas per dag i data\klocklogg\ÅÅÅÅ-MM-DD.csv och kan
+laddas ner under Klocka.

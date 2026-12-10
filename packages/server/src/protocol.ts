@@ -9,6 +9,7 @@
  *   { type: 'ping', t0 }                 tidssynk (t0 = klientens ms)
  *   { type: 'clock-config', id, config } operatören väljer klockans anslutning
  *   { type: 'list-ports', id }           operatören vill se serieportarna
+ *   { type: 'sim-impulse', id, channel, stampUs } manuell klocksimulering (klockan "Ingen – manuell simulering")
  *   { type: 'library', id, action }      operatören skapar, öppnar, stänger eller avslutar en tävling
  *
  * Server → klient
@@ -59,10 +60,14 @@ export type ClientMessage =
   | { type: 'ping'; t0: number }
   | { type: 'clock-config'; id: number; config: ClockConfig }
   | { type: 'list-ports'; id: number }
+  /** Manuell klocksimulering: en impuls på kanalen, stämpel i klockans tid (µs sedan 2001, lokal tid). */
+  | { type: 'sim-impulse'; id: number; channel: number; stampUs: number }
   | { type: 'library'; id: number; action: LibraryAction }
   | { type: 'display-config'; id: number; config: DisplayConfig }
   /** Visa en testtext på skylten i 15 s (tom = sluta). */
   | { type: 'display-test'; id: number; lines: [string, string] | null; pattern?: 'alla' }
+  /** Motionera skylten (vänd alla punkter fram och tillbaka) i så många minuter; null stoppar. */
+  | { type: 'display-motion'; id: number; minutes: number | null }
   /** Tidtagarens val: tävling, klocka, egen text eller släckt. */
   | { type: 'display-mode'; id: number; mode: DisplayMode };
 
@@ -79,7 +84,7 @@ export type ServerMessage =
   | { type: 'ports'; id: number; ports: PortInfo[]; error?: string }
   | { type: 'library'; view: LibraryView | null }
   /** Skyltens två rader, skickas vid varje ändring. */
-  | { type: 'display'; lines: [string, string]; rows: DisplayRows; bytes: number[]; protocol: 'emit' | 'mall'; test: boolean; pattern?: 'alla' }
+  | { type: 'display'; lines: [string, string]; rows: DisplayRows; bytes: number[]; protocol: 'emit' | 'mall'; test: boolean; pattern?: 'alla'; motionUntilMs?: number }
   | { type: 'display-config'; config: DisplayConfig | null }
   | { type: 'display-mode'; mode: DisplayMode }
   /**

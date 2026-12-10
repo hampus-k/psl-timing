@@ -14,24 +14,53 @@
 import { EMIT_LEFT_WIDTH, EMIT_RIGHT_WIDTH, formatSeconds, type DisplayRow } from '@psl/core';
 import { decideHeat, getHeat, scoreRun, seedOf, type Bracket, type Heat, type Lane, type RunRecord } from '@psl/psl';
 import type { Snapshot } from './competition.js';
+import { DEFAULT_LAYOUT, type DisplayLayout } from './display-manager.js';
 
 export const DISPLAY_WIDTH = 24;
 export type DisplayRows = [DisplayRow, DisplayRow];
 
 const sec = (us: number) => formatSeconds(us, 3).replace('.', ',');
-const NAME = EMIT_LEFT_WIDTH - 2;
-
-/** "EFTERNAMN Förnamn", kapat som hos SSF Timing (9 tecken). */
-function racerName(b: Bracket, id: string | null | undefined): string {
-  const r = id ? b.racers[id] : undefined;
-  return r ? `${r.lastName.toUpperCase()} ${r.firstName}`.slice(0, NAME).trimEnd() : '';
+/** Namnet i vald form. "EFTERNAMN Förnamn" är som SSF Timing; skylten kapar efter vänsterfältet. */
+export function displayName(r: { firstName: string; lastName: string }, form: DisplayLayout['name']): string {
+  const last = r.lastName.toUpperCase(), first = r.firstName.trim();
+  switch (form) {
+    case 'efternamn': return last;
+    case 'efternamn-f': return first ? `${last} ${first[0]!.toUpperCase()}` : last;
+    case 'f-efternamn': return first ? `${first[0]!.toUpperCase()} ${last}` : last;
+    // "Ada E": mindre formellt, bättre för barnen (Hampus 2026-12-10).
+    case 'fornamn-e': {
+      const l = r.lastName.trim();
+      const f = first ? first[0]!.toUpperCase() + first.slice(1) : '';
+      return f ? (l ? `${f} ${l[0]!.toUpperCase()}` : f) : l.toUpperCase();
+    }
+    default: return first ? `${last} ${first}` : last;
+  }
 }
-const row = (mark: string, name: string, right: string): DisplayRow => ({ left: `${mark.trim() ? `${mark} ` : ' '}${name}`, right: right.slice(0, EMIT_RIGHT_WIDTH) });
-const text = (left: string, right = ''): DisplayRow => ({ left: left.slice(0, DISPLAY_WIDTH - (right ? EMIT_RIGHT_WIDTH + 1 : 0)), right });
+
+/** Det som står före namnet: plats (eventuellt inom parentes), startnummer eller inget. */
+export function markText(L: Pick<DisplayLayout, 'mark' | 'parens'>, place: number | null, bib: string): string {
+  if (L.mark === 'inget') return '';
+  if (L.mark === 'startnr') return bib;
+  return place === null ? '' : L.parens ? `(${place})` : String(place);
+}
+
+/** En rad: märke och namn till vänster (högst 11 tecken med högertext), högertexten på x = 4A. */
+export const row = (mark: string, name: string, right: string): DisplayRow => {
+  const m = mark.trim() ? `${mark} ` : ' ';
+  const width = right ? EMIT_LEFT_WIDTH : DISPLAY_WIDTH;
+  return { left: `${m}${name}`.slice(0, width).trimEnd(), right: right.slice(0, EMIT_RIGHT_WIDTH) };
+};
+export const text = (left: string, right = ''): DisplayRow => ({ left: left.slice(0, DISPLAY_WIDTH - (right ? EMIT_RIGHT_WIDTH + 1 : 0)), right });
+
+function racerName(b: Bracket, id: string | null | undefined, L: DisplayLayout): string {
+  const r = id ? b.racers[id] : undefined;
+  return r ? displayName(r, L.name) : '';
+}
 
 export interface DisplayRowsOptions {
   /** Före start: namn och bana (standard) eller heatnummer och startnummer. */
   preStart?: 'banor' | 'heat';
+  layout?: DisplayLayout;
 }
 
 function bibOf(b: Bracket, id: string): string {
@@ -43,19 +72,19 @@ function heatRows(b: Bracket, slot: { heatNo: number; runIndex: number }, lanes:
   return [{ left: `HEAT ${slot.heatNo}`, right: `ÅK ${slot.runIndex + 1}` }, text(second)];
 }
 
-function lanesRows(b: Bracket, lanes: Record<Lane, string>): DisplayRows {
-  return [
-    lanes.red ? row(' ', racerName(b, lanes.red), 'RÖD') : text(''),
-    lanes.blue ? row(' ', racerName(b, lanes.blue), 'BLÅ') : text(''),
-  ];
+function lanesRows(b: Bracket, lanes: Record<Lane, string>, L: DisplayLayout): DisplayRows {
+  const one = (id: string, lane: string) => (id ? row(markText(L, null, bibOf(b, id)), racerName(b, id, L), lane) : text(''));
+  return [one(lanes.red, 'RÖD'), one(lanes.blue, 'BLÅ')];
 }
 
 /** Plats, vinnare och marginal för ett åk (bekräftat eller väntande). */
-function resultRows(b: Bracket, h: Heat, runIndex: 0 | 1, run: RunRecord): DisplayRows {
+function resultRows(b: Bracket, h: Heat, runIndex: 0 | 1, run: RunRecord, L: DisplayLayout): DisplayRows {
+  const name = (id: string | null | undefined) => racerName(b, id, L);
+  const mk = (place: number | null, id: string | null | undefined) => markText(L, place, id ? bibOf(b, id) : '');
   const status = (lane: Lane) => (lane === 'red' ? run.redResult : run.blueResult).status;
   if (!run.red || !run.blue) {
     const lane: Lane = run.red ? 'red' : 'blue';
-    const r = row('1', racerName(b, run[lane]), status(lane) === 'OK' ? 'VIDARE' : status(lane));
+    const r = row(mk(1, run[lane]), name(run[lane]), status(lane) === 'OK' ? 'VIDARE' : status(lane));
     return lane === 'red' ? [r, text('')] : [text(''), r];
   }
   const sc = scoreRun(run, runIndex, b.penaltyUs);
@@ -74,16 +103,17 @@ function resultRows(b: Bracket, h: Heat, runIndex: 0 | 1, run: RunRecord): Displ
   const one = (lane: Lane): DisplayRow => {
     const id = run[lane];
     const st = status(lane);
-    if (!winner) return row(' ', racerName(b, id), st !== 'OK' ? st : 'JURY');
-    if (id === winner) return row('1', racerName(b, id), winText);
-    return row('2', racerName(b, id), st !== 'OK' ? st : loserText(id));
+    if (!winner) return row(mk(null, id), name(id), st !== 'OK' ? st : 'JURY');
+    if (id === winner) return row(mk(1, id), name(id), winText);
+    return row(mk(2, id), name(id), st !== 'OK' ? st : loserText(id));
   };
   return [one('red'), one('blue')];
 }
 
 export function displayRows(s: Snapshot, opt: DisplayRowsOptions = {}): DisplayRows {
+  const L = opt.layout ?? DEFAULT_LAYOUT;
   const before = (b: Bracket, slot: { heatNo: number; runIndex: number }, lanes: Record<Lane, string>) =>
-    opt.preStart === 'heat' ? heatRows(b, slot, lanes) : lanesRows(b, lanes);
+    opt.preStart === 'heat' ? heatRows(b, slot, lanes) : lanesRows(b, lanes, L);
   const cur = s.current;
   const bracketOf = (classId: string) => s.classes.find(c => c.id === classId)?.bracket ?? null;
   if (!s.classes.length) return [text(s.name.toUpperCase()), text('')];
@@ -93,7 +123,7 @@ export function displayRows(s: Snapshot, opt: DisplayRowsOptions = {}): DisplayR
     const h = getHeat(b, cur.slot.heatId);
     if (v.phase === 'both-finished') {
       const run: RunRecord = { red: cur.lanes.red, blue: cur.lanes.blue, redResult: v.red, blueResult: v.blue };
-      try { return resultRows(b, h, cur.slot.runIndex, run); } catch { /* visa heatet */ }
+      try { return resultRows(b, h, cur.slot.runIndex, run, L); } catch { /* visa heatet */ }
     }
     return before(b, cur.slot, cur.lanes);
   }
@@ -103,11 +133,25 @@ export function displayRows(s: Snapshot, opt: DisplayRowsOptions = {}): DisplayR
     if (b) {
       const h = getHeat(b, last.heatId);
       const run = h.runs[last.runIndex];
-      if (run) { try { return resultRows(b, h, last.runIndex, run); } catch { /* nästa heat */ } }
+      if (run) { try { return resultRows(b, h, last.runIndex, run, L); } catch { /* nästa heat */ } }
     }
   }
   if (cur) return before(bracketOf(cur.slot.classId)!, cur.slot, cur.lanes);
   return [text(s.name.toUpperCase()), text('TÄVLINGEN ÄR KLAR')];
+}
+
+/** PSL resultatvisning: de senaste åken (högst 8), ett åk per sida med heatet som rubrik. */
+export function pslPages(s: Snapshot, L: DisplayLayout): DisplayRows[] {
+  const pages: DisplayRows[] = [];
+  for (const r of s.recent.filter(x => !x.voided).slice(0, 8)) {
+    const b = s.classes.find(c => c.id === r.classId)?.bracket;
+    if (!b) continue;
+    const h = getHeat(b, r.heatId);
+    const run = h.runs[r.runIndex];
+    if (!run) continue;
+    try { pages.push(resultRows(b, h, r.runIndex, run, L)); } catch { /* hoppa över */ }
+  }
+  return pages;
 }
 
 /** Raderna som 24 tecken: vänstertexten och högertexten högerställd. */

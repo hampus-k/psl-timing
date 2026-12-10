@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { nav } from '../lib/nav.svelte';
   import type { ClassLadder, ClassRanking, RankRule, ScheduledRun, SlEntry, SlRun } from '@psl/psl';
   import { classBibOrder, numberByRanking, parseBibSeries, formatSeconds, seriesSize, OPEN_BIB_END } from '@psl/core';
   import { applyPrequal, startedSl, buildSchedule, createBracket, defaultClassOrder, getHeat, rankAll } from '@psl/psl';
@@ -16,6 +17,10 @@
   import { tick } from 'svelte';
 
   let { conn }: { conn: Connection } = $props();
+  // Flikar (Hampus 2026-12-10): Tävling, Anmälda, Ranking och nummerlappar, Klassordning och stegar.
+  type Tab = 'tavling' | 'anmalda' | 'ranking' | 'klassordning';
+  const tab = $derived<Tab>(nav.route === 'anmalda' || nav.route === 'ranking' || nav.route === 'klassordning' ? nav.route : 'tavling');
+  const TITLE: Record<Tab, string> = { tavling: 'Tävling', anmalda: 'Anmälda', ranking: 'Ranking och nummerlappar', klassordning: 'Klassordning och stegar' };
 
   let name = $state('');
   let penalty = $state('0,50');
@@ -296,9 +301,12 @@
 </script>
 
 <main>
-  <h1>Startlista</h1>
+  <h1>{TITLE[tab]}</h1>
 
-  {#if serverPrint && !(hasList && rosterDone)}
+  {#if tab === 'ranking' && !(hasList && rosterDone) && !serverPrint}
+    <p class="muted">Läs in anmälningarna och tryck "Klar, ranka" under <a href="#/anmalda">Anmälda</a> först.</p>
+  {/if}
+  {#if tab === 'ranking' && serverPrint && !(hasList && rosterDone)}
     <section class="card">
       <h2>Ranking för {conn.state?.name || 'tävlingen'}</h2>
       <p class="muted">Rankingen som stegarna skapades med. Kan skrivas ut när som helst, även när tävlingen har börjat.</p>
@@ -309,8 +317,9 @@
     </section>
   {/if}
 
+  {#if tab === 'anmalda'}
   <section class="card">
-    <h2>1. Läs in anmälningar</h2>
+    <h2>Läs in filer</h2>
     <p class="muted">
       <strong>Resultat från slalom (Excel)</strong> med kolumnerna Startnr, Förnamn, Efternamn, Klubb, Klass, Tid Åk 1, Status 1, Tid Åk 2 och Status 2.
       <strong>Eller en startlista</strong> (CSV eller Excel) med Startnr, Namn, Klubb och gärna Klass. Tävlar klasserna i olika tävlingar kan du läsa in en fil per tävling, en i taget eller flera på en gång.
@@ -347,7 +356,7 @@
   </section>
 
   <section class="card">
-    <h2>2. Anmälda till PSL</h2>
+    <h2>Anmälda till PSL</h2>
     <div class="row">
       <label class="grow">Nummerlappar till parallellen<input bind:value={seriesText} placeholder="t.ex. 2-99, 121-188" /></label>
       <label>Kvalregel
@@ -430,14 +439,16 @@
       </details>
       {#if shared.length}<p class="muted small">Startnummer som finns i flera filer: {shared.join(', ')}. Det gör inget, åkarna hålls isär och får nya nummerlappar efter rankingen.</p>{/if}
       {#if hasList}
-        <div class="row"><button class="btn go" onclick={() => { rosterDone = true; rosterMsg = ''; }} disabled={!rosterCount}>Klar, ranka {rule === 'msr' ? 'enligt MSR' : 'efter startnummer'} ({rosterCount} åkare)</button></div>
+        <div class="row"><button class="btn go" onclick={() => { rosterDone = true; rosterMsg = ''; location.hash = '#/ranking'; }} disabled={!rosterCount}>Klar, ranka {rule === 'msr' ? 'enligt MSR' : 'efter startnummer'} ({rosterCount} åkare)</button></div>
       {/if}
     {/if}
   </section>
 
-  {#if hasList && rosterDone}
+  {/if}
+
+  {#if tab === 'ranking' && hasList && rosterDone}
     <section class="card">
-      <h2>3. Ranking per klass ({rule === 'msr' ? 'MSR PSL' : 'standard'})</h2>
+      <h2>Ranking per klass ({rule === 'msr' ? 'MSR PSL' : 'standard'})</h2>
       {#if rule === 'msr'}
         <p class="muted">Rankingen: ¼ av stegen på åk 1, ¼ på åk 2, ¼ på åk 1, resten på åk 2, sist lottning på startnummer i SL. Bockar du ur någon här flyttar alla under upp ett steg.</p>
       {:else}
@@ -495,7 +506,7 @@
         </ol>
         <button class="btn small" onclick={() => (bibOrder = classBibOrder(bibOrder))}>Standardordning</button>
       {/if}
-      {#if numbering.missing}<p class="note">Nummerlapparna räcker inte: {numbering.missing} åkare saknar nummer. Utöka serierna i steg 2.</p>{/if}
+      {#if numbering.missing}<p class="note">Nummerlapparna räcker inte: {numbering.missing} åkare saknar nummer. Utöka serierna under Anmälda.</p>{/if}
       <div class="row">
         <button class="btn" onclick={() => printOut('list')}>Skriv ut rankinglista för nummerlappar</button>
         <button class="btn" onclick={() => printOut('report')}>Skriv ut rankingrapport</button>
@@ -503,12 +514,18 @@
       <p class="muted small">Utskrifterna går i nummerlappsordning. Välj "Spara som PDF" i utskriftsrutan för att få en fil.</p>
       {#each [...ladderErrors, ...tooFew] as w}<p class="note">{w}</p>{/each}
       {#if missingPrequal}<p class="note">Förkval: fyll i bästa tid för dem som körde. Saknas tider fylls platserna efter rankingen.</p>{/if}
+      <p><a class="btn" href="#/klassordning">Vidare till klassordning och stegar ›</a></p>
     </section>
   {/if}
 
-  {#if ladders.length > 1 && hasList && rosterDone}
+  {#if tab === 'klassordning' && !(hasList && rosterDone) && serverLadders.length <= 1}
+    <p class="muted">{serverLadders.length ? 'Stegen är skapad. Med en klass finns ingen ordning att välja.' : 'Läs in anmälningar och ranka först (Anmälda, sedan Ranking och nummerlappar).'}</p>
+  {/if}
+  {#if tab !== 'klassordning'}
+    <!-- inget -->
+  {:else if ladders.length > 1 && hasList && rosterDone}
     <section class="card">
-      <h2>4. Klassordning och körschema</h2>
+      <h2>Klassordning och körschema</h2>
       <p class="muted">Standard är utifrån och in: stora stegar börjar och de mindre klasserna kommer in när de stora nått samma omgång. Inom varje omgång går klasserna i ordningen nedan. Heaten numreras i körordning.</p>
       <ClassOrder items={ladders.map(l => ({ id: l.id, name: l.name, size: l.bracket.size, count: Object.keys(l.bracket.racers).length }))}
         {order} onchange={o => (order = o)} onreset={() => (order = defaultClassOrder(ladders))} {schedule} labelOf={labelOf(ladders)} />
@@ -523,6 +540,7 @@
     </section>
   {/if}
 
+  {#if tab === 'tavling'}
   <section class="card">
     <h2>Tävling</h2>
     <div class="row">
@@ -532,11 +550,16 @@
     <p class="muted">Tidspåslaget är högsta differensen i åk 1 och straffet för fel i åk 1. Rekommenderat 0,50 s (618.1).</p>
     <label class="check"><input type="checkbox" bind:checked={soloRun} disabled={started && !fresh} /> Ensamåk när motståndare saknas</label>
     <p class="muted">När stegen inte är full och en åkare saknar motståndare åker åkaren åk 1 ensam och går vidare; åk 2 utgår. Ensamåket får heatnummer. Utan bock går åkaren vidare utan att åka (walk over). Gäller när stegarna skapas.</p>
-    <p class="muted">Klockans anslutning, kanaler och skylten ställs in under <a href="#/utrustning">Klocka och skylt</a>.</p>
+    <p class="muted">Klockans anslutning och kanaler ställs in under ⚙ <a href="#/utrustning">Klocka</a>, skylten under ⚙ <a href="#/skylt">Skylt</a>.</p>
+    <p class="muted small">Tävlingens namn och tidspåslag används när stegarna skapas under <a href="#/klassordning">Klassordning och stegar</a>.</p>
   </section>
+  {/if}
 
 
-  {#if hasList && rosterDone}
+  {#if tab === 'klassordning' && hasList && rosterDone && ladders.length <= 1}
+    <p class="muted">{ladders.length ? `En klass (${ladders[0]?.name}), så det finns ingen ordning att välja.` : 'Ingen klass har minst två åkare.'} Stegen får namnet och tidspåslaget under <a href="#/start">Tävling</a>.</p>
+  {/if}
+  {#if tab === 'klassordning' && hasList && rosterDone}
     <section class="actions">
       <button class="btn go" onclick={create} disabled={busy || !canCreate}>{started ? 'Starta ny tävling' : ladders.length > 1 ? 'Skapa stegarna' : 'Skapa stegen'}</button>
       {#if started}

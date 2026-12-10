@@ -7,6 +7,10 @@ export interface ClockTime {
   recalled: boolean;
   receivedAtMs: number;
   source: string;
+  /** Allt annat klockan skickade, för klockloggen. */
+  info?: Record<string, string | number | boolean>;
+  /** Meddelandet som det kom (hex eller textrad). */
+  raw?: string;
 }
 
 /** En byte-ström till klockan: USB eller serieport. */

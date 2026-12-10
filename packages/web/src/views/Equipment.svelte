@@ -1,16 +1,15 @@
 <script lang="ts">
   import ChannelSettings from '../components/ChannelSettings.svelte';
   import ClockSettings from '../components/ClockSettings.svelte';
-  import DisplaySettings from '../components/DisplaySettings.svelte';
   import StationSettings from '../components/StationSettings.svelte';
   import type { Connection } from '../lib/conn.svelte';
 
-  /* Klocka och skylt: datorns utrustning, gäller alla tävlingar. */
+  /* Klocka: datorns utrustning, gäller alla tävlingar. Skylten har en egen sida (Skylt). */
   let { conn }: { conn: Connection } = $props();
 </script>
 
 <main>
-  <h1>Klocka och skylt</h1>
+  <h1>Klocka</h1>
   {#if conn.cloud}
     <p class="muted">Klocka och skylt sitter på tidtagardatorn. Inställningarna sparas där och gäller alla tävlingar.</p>
     <StationSettings {conn} />
@@ -19,7 +18,7 @@
   {/if}
   <ClockSettings {conn} />
   <ChannelSettings {conn} />
-  <DisplaySettings {conn} />
+  <p class="muted">Skylten ställs in under <a href="#/skylt">Skylt</a>.</p>
 </main>
 
 <style>

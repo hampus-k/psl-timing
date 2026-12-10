@@ -35,6 +35,7 @@ import { BridgeManager } from './bridge-manager.js';
 import { DisplayManager } from './display-manager.js';
 import { Library } from './library.js';
 import { startServer } from './server.js';
+import { ClockLog } from './clock-log.js';
 import { Station } from './station.js';
 import { StationHub } from './station-hub.js';
 import { EventStore } from './store.js';
@@ -97,6 +98,7 @@ function runLocal(): void {
     ...(bridgeManager ? { bridgeManager } : {}),
     ...(displayManager ? { displayManager } : {}),
     library,
+    clockLog: new ClockLog(join(dataDir, 'klocklogg')),
   });
 
   srv.http.on('error', (err: NodeJS.ErrnoException) => {
@@ -168,6 +170,7 @@ async function runCloud(): Promise<void> {
     library,
     auth,
     station,
+    clockLog: new ClockLog(join(dataDir, 'klocklogg')),
   });
   srv.http.on('error', err => { console.error(err); process.exit(1); });
   srv.http.on('listening', () => {

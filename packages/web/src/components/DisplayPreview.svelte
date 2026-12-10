@@ -1,7 +1,8 @@
 <script lang="ts">
   import { parseEmit } from '@psl/core';
   import type { Connection } from '../lib/conn.svelte';
-  let { conn }: { conn: Connection; } = $props();
+  /** small: liten kopia i tidtagningen, utan bytes och texter under. */
+  let { conn, small = false }: { conn: Connection; small?: boolean } = $props();
 
   /*
    * Kopia av skylten, ritad ur exakt de bytes som skickas till den.
@@ -20,13 +21,16 @@
 
 {#if conn.display}
   {#if conn.display.protocol === 'emit'}
-    {#each addresses as a}
+    {#each small ? addresses.slice(0, 1) : addresses as a}
       {@const f = frames.filter(x => x.address === a).at(-1)!}
-      <svg class="board" viewBox="0 0 {W} {H}" role="img" aria-label="Skylten visar (adress {pad(a)}): {f.segments.map(g => g.text).join(' ')}">
+      <svg class="board" class:small viewBox="0 0 {W} {H}" role="img" aria-label="Skylten visar (adress {pad(a)}): {f.segments.map(g => g.text).join(' ')}">
         <rect width={W} height={H} fill="#000" />
         {#each f.segments as g}
           {#if g.font === 0x63 && g.raw?.includes(0x94)}
             <rect width={W} height={H} fill="#ffe000" />
+          {:else if g.font === 0x6b}
+            <!-- Klockan: stora siffror över hela skyltens höjd (som på riktiga skylten, Hampus foto 2026-12-09). -->
+            <text x={g.x} y={H - 2} font-size={H * 1.25} textLength={g.text.length * 8.7} lengthAdjust="spacingAndGlyphs" xml:space="preserve">{g.text}</text>
           {:else}
             {@const cw = charW[g.font] ?? 6}
             <text x={g.x} y={g.y + 12} font-size={cw / 0.6} xml:space="preserve">{g.text}</text>
@@ -42,12 +46,14 @@
       <div>{conn.display.lines[1]}</div>
     </div>
   {/if}
-  {#if conn.display.test}<div class="muted small">Testtext i 15 s</div>{/if}
-  <details class="small"><summary class="muted">Bytes till skylten</summary><code>{hex}</code></details>
+  {#if conn.display.motionUntilMs}<div class="muted small">Motionering pågår</div>
+  {:else if conn.display.test}<div class="muted small">Testtext i 15 s</div>{/if}
+  {#if !small}<details class="small"><summary class="muted">Bytes till skylten</summary><code>{hex}</code></details>{/if}
 {/if}
 
 <style>
   .board { display: block; width: 100%; max-width: 512px; border-radius: 4px; }
+  .board.small { max-width: 240px; }
   .board text { fill: #ffe000; font-family: 'Consolas', 'DejaVu Sans Mono', ui-monospace, monospace; font-weight: 700; white-space: pre; }
   .emit { background: #111; color: #ffb000; font-family: ui-monospace, 'Consolas', monospace; font-size: 15px; letter-spacing: 1px;
     padding: 8px 10px; border-radius: 6px; white-space: pre; width: max-content; max-width: 100%; overflow: hidden; }

@@ -4,6 +4,8 @@ import {
 } from '@psl/fds';
 import type { ClockTime, Protocol, Transport } from './types.js';
 
+const hex = (p: Uint8Array) => Array.from(p, b => b.toString(16).padStart(2, '0')).join(' ');
+
 type Emit = (time: Omit<ClockTime, 'source'>) => void;
 type Log = (msg: string) => void;
 
@@ -23,7 +25,14 @@ export class FdsBinaryProtocol implements Protocol {
       try {
         const ev = parseTimeEvent(p);
         if (ev && ev.source !== 'unknown') {
-          emit({ stampUs: ev.stampUs, channel: ev.channel, seq: ev.seq, manual: ev.source === 'manual', recalled: ev.kind !== 'new', receivedAtMs: Date.now() });
+          emit({
+            stampUs: ev.stampUs, channel: ev.channel, seq: ev.seq, manual: ev.source === 'manual', recalled: ev.kind !== 'new', receivedAtMs: Date.now(),
+            info: {
+              meddelande: ev.kind, nummerlapp: ev.bib, källa: ev.source, ingång: ev.input, radio: ev.radioRx,
+              missadeFöre: ev.missedBefore, vidarebefordrad: ev.relayed, ...(ev.rssiDbm !== undefined ? { rssiDbm: ev.rssiDbm } : {}),
+            },
+            raw: hex(p),
+          });
         }
         if (ev?.missedBefore) log('Klockan rapporterar missade tider (radio-timeout)');
       } catch (err) { log((err as Error).message); }
@@ -55,7 +64,7 @@ export class FdsTimerProtocol implements Protocol {
     const split = new LineSplitter(line => {
       try {
         const l = parseTimerLine(line);
-        if (l) emit({ stampUs: l.stampUs, channel: l.channel, seq: l.seq, manual: l.manual, recalled: l.kind === 'recalled', receivedAtMs: Date.now() });
+        if (l) emit({ stampUs: l.stampUs, channel: l.channel, seq: l.seq, manual: l.manual, recalled: l.kind === 'recalled', receivedAtMs: Date.now(), info: { meddelande: l.kind, nummerlapp: l.bib }, raw: line });
         else if (/^[TA]N/.test(line)) log(`Kunde inte tolka raden från klockan: ${JSON.stringify(line)}`);
       } catch (err) { log((err as Error).message); }
     });

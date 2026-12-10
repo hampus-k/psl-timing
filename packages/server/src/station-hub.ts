@@ -15,7 +15,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { WebSocket } from 'ws';
 import type { ClockConfig, PortInfo } from './bridge-manager.js';
-import { DEFAULT_MODE, type DisplayConfig, type DisplayMode } from './display-manager.js';
+import { sanitizeMode, type DisplayConfig, type DisplayMode } from './display-manager.js';
 
 /** Det servern behöver av klockans styrning (BridgeManager lokalt, stationen i molnet). */
 export interface ClockControl {
@@ -69,7 +69,7 @@ export class StationHub {
   private listeners = new Set<() => void>();
   private clockCfg: ClockConfig | null = null;
   private displayCfg: DisplayConfig | null = null;
-  private displayMode: DisplayMode = { ...DEFAULT_MODE };
+  private displayMode: DisplayMode = sanitizeMode(null);
   private readonly modePath: string | null;
   status: StationStatus = { connected: false };
 
@@ -77,7 +77,7 @@ export class StationHub {
     this.makeControls();
     this.modePath = dataDir ? join(dataDir, 'skylt-lage.json') : null;
     try {
-      if (this.modePath && existsSync(this.modePath)) this.displayMode = { ...DEFAULT_MODE, ...(JSON.parse(readFileSync(this.modePath, 'utf8')) as Partial<DisplayMode>) };
+      if (this.modePath && existsSync(this.modePath)) this.displayMode = sanitizeMode(JSON.parse(readFileSync(this.modePath, 'utf8')) as Partial<DisplayMode>);
     } catch { /* standardläget */ }
   }
 
@@ -167,13 +167,7 @@ export class StationHub {
   }
 
   private setMode(m: DisplayMode): void {
-    const t = Array.isArray(m.text) ? m.text : ['', ''];
-    this.displayMode = {
-      mode: (['tavling', 'klocka', 'text', 'slackt'] as const).includes(m.mode) ? m.mode : 'tavling',
-      preStart: m.preStart === 'heat' ? 'heat' : 'banor',
-      text: [String(t[0] ?? '').slice(0, 24), String(t[1] ?? '').slice(0, 24)],
-      clock: m.clock === 'tidtagarklocka' ? 'tidtagarklocka' : 'dator',
-    };
+    this.displayMode = sanitizeMode(m);
     try { if (this.modePath) writeFileSync(this.modePath, JSON.stringify(this.displayMode, null, 2)); }
     catch (err) { this.log(`Kunde inte spara skyltens läge: ${(err as Error).message}`); }
   }

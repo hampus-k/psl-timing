@@ -39,6 +39,13 @@ export interface ClockTime {
   receivedAtMs: number;
   /** Vilken klocka/anslutning, t.ex. "fds-binary:COM3". */
   source: string;
+  /**
+   * Allt annat klockan skickade, för klockloggen (nummerlapp, radiokvalitet m.m.).
+   * Sparas inte i tävlingens händelselogg.
+   */
+  info?: Record<string, string | number | boolean>;
+  /** Meddelandet som det kom från klockan (hex för FDS-Binary, raden för Tag Heuer-läget). */
+  raw?: string;
 }
 
 /** En klass med sina åkare. `rank` på åkarna styr seedningen (MSR), annars startnumret. */
