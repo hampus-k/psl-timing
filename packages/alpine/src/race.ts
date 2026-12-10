@@ -16,7 +16,7 @@
 import type { RacerId } from '@psl/core';
 import { run1Order, run2Order } from './draw.js';
 import { checkAlpineChannels, checkAlpineSetup } from './validate.js';
-import type { AlpineAction, AlpineChannels, AlpineSetup, Position, Publication, Ride, RunNo, Unpaired } from './types.js';
+import type { AlpineAction, AlpineChannels, AlpineSetup, GateLock, Position, Publication, Ride, RunNo, Unpaired } from './types.js';
 import { DEFAULT_ALPINE_CHANNELS, DEFAULT_MIN_FINISH_S } from './types.js';
 
 /** Kortaste godtagbara åktid. Kortare målimpulser blir oparade (t.ex. funktionär över mållinjen). */
@@ -45,6 +45,8 @@ export interface AlpineView {
   drawSeed: number | null;
   /** Spärrad start eller mål (impulserna blir oparade). */
   locked: { start: boolean; finish: boolean };
+  /** Spärrarnas detaljer; null = öppen. */
+  locks: { start: GateLock | null; finish: GateLock | null };
   /** Föråkarläge: startimpulser blir föråkare. */
   forerunnerMode: boolean;
 }
@@ -72,6 +74,7 @@ export class AlpineRace {
   publications: Publication[] = [];
   drawSeed: number | null = null;
   locked = { start: false, finish: false };
+  locks: { start: GateLock | null; finish: GateLock | null } = { start: null, finish: null };
   forerunnerMode = false;
   /** Alla impulser per id, så att de kan läggas tillbaka bland de oparade. */
   private readonly impulses = new Map<string, AlpineImpulse>();
@@ -153,8 +156,11 @@ export class AlpineRace {
     const u: Unpaired = { id: i.id, channel: i.channel, stampUs: i.stampUs, manual: i.manual };
     if (this.run === 0) { this.unpaired.push(u); return true; }
     const run = this.run;
-    if ((i.channel === this.channels.start && this.locked.start) || (i.channel === this.channels.finish && this.locked.finish)) {
+    const gate = i.channel === this.channels.start && this.locked.start ? 'start' : i.channel === this.channels.finish && this.locked.finish ? 'finish' : null;
+    if (gate) {
       this.unpaired.push(u);
+      const l = this.locks[gate];
+      this.locks = { ...this.locks, [gate]: { atMs: l?.atMs ?? null, blocked: (l?.blocked ?? 0) + 1 } };
       return true;
     }
     if (i.channel === this.channels.start && this.forerunnerMode) {
@@ -280,7 +286,12 @@ export class AlpineRace {
 
   private doAct(x: AlpineAction): void {
     const run = this.run;
-    if (x.a === 'lock') { this.locked = { ...this.locked, [x.gate]: x.on }; return; }
+    if (x.a === 'lock') {
+      if (this.locked[x.gate] === x.on) return;
+      this.locked = { ...this.locked, [x.gate]: x.on };
+      this.locks = { ...this.locks, [x.gate]: x.on ? { atMs: typeof x.atMs === 'number' ? x.atMs : null, blocked: 0 } : null };
+      return;
+    }
     if (run === 0 && x.a !== 'discard' && x.a !== 'discardAll') throw new Error('Åk 1 har inte startat.');
     const cur = (id: RacerId, r?: RunNo) => this.ride(r ?? (run as RunNo), id);
     switch (x.a) {
@@ -484,6 +495,7 @@ export class AlpineRace {
       publications: this.publications.slice(),
       drawSeed: this.drawSeed,
       locked: { ...this.locked },
+      locks: { start: this.locks.start && { ...this.locks.start }, finish: this.locks.finish && { ...this.locks.finish } },
       forerunnerMode: this.forerunnerMode,
     };
   }

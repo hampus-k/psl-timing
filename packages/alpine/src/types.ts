@@ -119,6 +119,9 @@ export interface Unpaired {
 
 export type Position = 'start' | 'finish' | number;
 
+/** En spärrad grind: sedan när (datorns ms, om känt) och hur många impulser som blivit oparade av spärren. */
+export interface GateLock { atMs: number | null; blocked: number }
+
 /** Tidtagarens handgrepp. */
 export type AlpineAction =
   /** Ej start: från startkön till mål med DNS. */
@@ -143,7 +146,8 @@ export type AlpineAction =
   /** Släng alla oparade starttider ('start') eller alla övriga, dvs. mål och okända kanaler ('finish'). */
   | { a: 'discardAll'; side: 'start' | 'finish' }
   /** Spärra eller öppna start eller mål: impulser därifrån blir oparade och ingen åkare flyttas. */
-  | { a: 'lock'; gate: 'start' | 'finish'; on: boolean }
+  /** atMs: datorns klocka när spärren slogs på (visas som "sedan"). */
+  | { a: 'lock'; gate: 'start' | 'finish'; on: boolean; atMs?: number }
   /** Lägg till nästa föråkare (A, B, C …) överst i startkön, efter föråkare som redan står där. */
   | { a: 'forerunner' }
   /**

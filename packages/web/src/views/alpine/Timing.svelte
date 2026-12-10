@@ -9,6 +9,7 @@
   import { cubicOut } from 'svelte/easing';
   import logo from '../../assets/sslk-rund.png';
   import SimBar from '../../components/SimBar.svelte';
+  import GateBar from '../../components/GateBar.svelte';
   import DisplayControl from '../../components/DisplayControl.svelte';
   import MiniDisplay from '../../components/MiniDisplay.svelte';
   import { prefs } from '../../lib/prefs.svelte';
@@ -150,22 +151,17 @@
       {#if a.setup.runs === 2 && run === 1 && !canRun2}<span class="muted small">Åk 2 kan startas när startkön och banan är tomma.</span>{/if}
       {#if conn.displayConfig?.enabled || prefs.displayInTiming}<span class="skylt"><DisplayControl {conn} compact preview={false} /><MiniDisplay {conn} /></span>{/if}
     </div>
+    <GateBar {a} {send} disabled={!!conn.state?.readonly} />
     <SimBar {conn} labels={simLabels} />
     {#if conn.error}<p class="note" role="alert">{conn.error}</p>{/if}
     {#if a.forerunnerMode}
       <div class="foreband" role="status">
         <strong>FÖRÅK PÅ</strong>
         <span>Varje startimpuls blir en föråkare. Nästa start: <strong>{nextForerunner}</strong>. Startkön väntar.</span>
-        <span class="forelocks">{@render lockBtn('start')}{@render lockBtn('finish')}</span>
         <button class="btn" onclick={() => send({ a: 'forerunnerMode', on: false })}>Slå av föråk</button>
       </div>
     {/if}
 
-    {#snippet lockBtn(gate: 'start' | 'finish')}
-      {@const on = a!.locked[gate]}
-      <button class="btn small lock" class:on aria-pressed={on} onclick={() => send({ a: 'lock', gate, on: !on })}>
-        {on ? (gate === 'start' ? 'Öppna start' : 'Öppna mål') : (gate === 'start' ? 'Spärra start' : 'Spärra mål')}</button>
-    {/snippet}
     {#snippet unpairedCol(side: 'start' | 'finish')}
       {@const all = side === 'start' ? unpStart : unpFinish}
       {@const list = all.slice(0, MAX_UNPAIRED)}
@@ -194,12 +190,12 @@
 
     <div class="cols">
       {@render unpairedCol('start')}
-      <section class="col">
-        <div class="chead"><h2>Startkö</h2><span class="hbtns">{@render lockBtn('start')}</span></div>
-        {#if a.locked.start}<div class="lockednote">Startgrinden är spärrad. Startimpulser blir oparade och åkaren står kvar.</div>{/if}
+      <section class="col" class:locked={a.locked.start}>
+        {#if a.locked.start}<div class="lockband" role="status">⛔ START SPÄRRAD – INGEN STARTAR</div>{/if}
+        <div class="chead"><h2>Startkö</h2></div>
         <p class="muted small">Nästa startimpuls går till den översta.</p>
         <!-- Bara kön tonas ner i föråksläget; spärrknappen ska gå att nå (Hampus 2026-12-09). -->
-        <ol class="list" class:waiting={a.forerunnerMode}>
+        <ol class="list" class:waiting={a.forerunnerMode} class:dim={a.locked.start}>
           {#each showAll ? a.queue : a.queue.slice(0, 12) as id, i (id)}
             <li class="q" class:first={i === 0} class:picked={pick?.id === id && pick.where === 'start'} in:slideIn={{ key: id }} out:slideOut={{ key: id }} animate:flip={{ duration: 250 }} class:dragging={dragId === id} class:over={overIdx === i && dragId !== id}
               class:below={overIdx === i && dragFrom < i}
@@ -247,9 +243,9 @@
         </ol>
       </section>
 
-      <section class="col">
-        <div class="chead"><h2>Mål</h2>{@render lockBtn('finish')}</div>
-        {#if a.locked.finish}<div class="lockednote">Målet är spärrat. Målimpulser blir oparade och ingen går i mål.</div>{/if}
+      <section class="col" class:locked={a.locked.finish}>
+        {#if a.locked.finish}<div class="lockband" role="status">⛔ MÅL SPÄRRAT – INGEN GÅR I MÅL</div>{/if}
+        <div class="chead"><h2>Mål</h2></div>
         <p class="muted small">Senast klar överst. Klicka på en åkare för att flytta tillbaka till banan eller start.</p>
         <ol class="list">
           {#each doneList as d, i (d.run + d.racerId)}
@@ -330,12 +326,10 @@
   @media (prefers-reduced-motion: reduce) { .foreband { animation: none; } }
   .foreon { border: 2px solid #5b21b6; color: #5b21b6; }
   .list.waiting { opacity: .45; }
-  .forelocks { display: flex; gap: 6px; margin-left: auto; }
-  .forelocks + .btn { margin-left: 0; }
-  .hbtns { display: flex; gap: 6px; }
   .chead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .lock.on { background: var(--red); color: #fff; border-color: var(--red); }
-  .lockednote { background: #fdecef; color: var(--red-ink); border: 1px solid var(--red); border-radius: 8px; padding: 6px 10px; font-size: 14px; font-weight: 600; }
+  .col.locked { border: 2px solid var(--red); padding-top: 0; }
+  .lockband { margin: 0 -12px 6px; padding: 7px 12px; background: repeating-linear-gradient(-45deg, var(--red) 0 12px, #e11d48 12px 24px); color: #fff; font-weight: 800; font-size: 14px; letter-spacing: .04em; border-radius: 9px 9px 0 0; }
+  .list.dim { opacity: .55; }
   .unp { background: var(--bg-2); }
   .unp.has { border-color: var(--warn); background: var(--warn-bg); }
   .unp.target { border: 2px solid var(--blue); background: #eef4ff; }
