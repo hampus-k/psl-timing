@@ -386,7 +386,7 @@
         {/if}
         {#if drawn}<p class="small">{missingBibs ? `! ${missingBibs} åkare saknar startnummer. Lotta om eller skriv in nummer nedan.` : '✓ Lottad. Alla åkare har startnummer.'}</p>{/if}
         <details class="help"><summary>Hur lottningen går till</summary>
-          <p class="muted small">Lottningen sker inom varje klass. Numren delas ut i klassernas ordning ur serierna, t.ex. 1-99, 105-150, 201- (sista utan slut). En klass som inte får plats i serien börjar på nästa serie. Vill du att en klass ska börja på ett visst nummer anger du det under Första nr i Klasser. Vakanta nummer hoppas över mellan klasserna. Startnummer kan också ändras för hand i listorna nedan.</p>
+          <p class="muted small">Lottningen sker inom varje klass. Numren delas ut i klassernas ordning ur serierna, t.ex. 1-99, 105-150, 201- (sista utan slut). Räcker inte serien fortsätter klassen på nästa serie. Vill du att en klass ska börja på ett visst nummer anger du det under Första nr i Klasser. Vakanta nummer hoppas över mellan klasserna. Startnummer kan också ändras för hand i listorna nedan.</p>
         </details>
       </section>
 
