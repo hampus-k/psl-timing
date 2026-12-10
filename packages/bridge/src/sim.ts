@@ -2,7 +2,7 @@
  * Simulerad TBox som talar FDS-Binary. För att prova hela kedjan utan klocka.
  *
  * Reglerna för hur tiderna genereras går att ställa in (SimRules, flaggor till
- * bryggan och frågor i "Starta klocksimulator …cmd", Hampus 2026-12-09).
+ * bryggan Hampus 2026-12-09). Bara för utveckling (npm run demo); i appen ersatt av manuell simulering (0.22.0).
  *
  * PSL: varje heat målgång röd och blå bana (standardkanalerna 1 och 4) efter
  * åktiden, med en liten differens. Var N:e heat kommer målgångarna i omvänd
